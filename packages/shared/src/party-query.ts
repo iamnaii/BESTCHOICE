@@ -40,13 +40,20 @@ export type ManagedCustomerQueryKpis =
       externalFinance: number | null;
       overdue: number | null;
       fromChat: number | null;
+      /** ลูกค้าที่มีสัญญาผ่อนครบหรือปิดก่อนกำหนด (CRM ก้อน 1B) */
+      closed: number | null;
+      /** เกณฑ์ "ประกันร้านเหลือไม่เกิน N วัน" — SystemConfig `crm_shop_warranty_ending_days` */
+      shopWarrantyEndingDays: number;
     }
   | {
       total: number;
       contacted7d: number | null;
       checkingCredit: number | null;
-      prechecked: number | null;
+      creditApproved: number | null;
       silent30d: number | null;
+      creditApprovedOverdue: number | null;
+      /** เกณฑ์ "ค้างเกิน N วัน" ของการ์ดเครดิตผ่าน — SystemConfig `crm_credit_approved_followup_days` */
+      creditApprovedOverdueDays: number;
     };
 
 export interface ManagedCustomerPurchaseCounts {

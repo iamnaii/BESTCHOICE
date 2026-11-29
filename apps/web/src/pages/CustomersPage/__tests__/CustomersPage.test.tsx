@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CustomersPage from '../index';
-import { formatLastContact } from '../components/CustomerCells';
+import { formatLastContact, WarrantyCell } from '../components/CustomerCells';
 import type { CustomerRow, ProspectRow } from '../types';
 import { pickComboOption } from '@/test/combobox';
 
@@ -34,6 +34,8 @@ const mocks = vi.hoisted(() => ({
   empty: false,
   /** บังคับ `total` ของ `/customers` ให้ต่างจาก `rows.length` — ใช้ทดสอบด่านส่งออกเกิน 10,000 */
   total: null as number | null,
+  /** `summary.shopWarrantyEndingDays` ของแท็บลูกค้า (SystemConfig ฝั่ง API) */
+  warrantyDays: 14,
 }));
 
 vi.mock('@/lib/api', () => ({
@@ -153,6 +155,8 @@ function prospect(overrides: Partial<ProspectRow> = {}): ProspectRow {
     tags: [{ tag: 'NEW' }, { tag: 'VIP' }],
     creditCheckStatus: 'UNDER_REVIEW',
     latestCreditScore: null,
+    creditStage: null,
+    creditStageSince: null,
     lastContactAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
     lastContactSource: 'CUSTOMER',
     assignedTo: { id: 'u9', name: 'พนักงาน ขายเก่ง' },
@@ -203,8 +207,27 @@ function show(initialPath = '/customers?zone=shop') {
         const rows = mocks.empty
           ? []
           : isProspects
-            ? [prospect(), prospectNoChat]
-            : [customer(), customerNoChat];
+            ? params.credit === 'APPROVED_WAITING'
+              ? [
+                  prospect({
+                    creditCheckStatus: 'NONE',
+                    creditStage: 'APPROVED_WAITING',
+                    creditStageSince: new Date(Date.now() - 9 * 86_400_000).toISOString(),
+                  }),
+                ]
+              : [prospect(), prospectNoChat]
+            : params.warranty === 'SHOP_ENDING'
+              ? [
+                  customer({
+                    shopWarrantyEnding: { endDate: '2026-11-30T05:00:00.000Z', daysLeft: 2 },
+                  }),
+                  customer({
+                    id: 'c-late',
+                    name: 'ลูกค้า ประกันอีกนาน',
+                    shopWarrantyEnding: { endDate: '2026-12-09T05:00:00.000Z', daysLeft: 11 },
+                  }),
+                ]
+              : [customer(), customerNoChat];
         return {
           data: {
             data: rows,
@@ -213,8 +236,14 @@ function show(initialPath = '/customers?zone=shop') {
             limit: 50,
             totalPages: 1,
             summary: isProspects
-              ? { total: 30, contacted7d: 4, checkingCredit: 2, prechecked: 5, silent30d: 11 }
-              : { total: 10, installment: 6, cash: 3, externalFinance: 1, overdue: 2, fromChat: 4 },
+              ? {
+                  total: 30, contacted7d: 4, checkingCredit: 2, creditApproved: 5, silent30d: 11,
+                  creditApprovedOverdue: 3, creditApprovedOverdueDays: 3,
+                }
+              : {
+                  total: 10, installment: 6, cash: 3, externalFinance: 1, overdue: 2, fromChat: 4,
+                  closed: 7, shopWarrantyEndingDays: mocks.warrantyDays,
+                },
             viewCounts: { customers: 10, prospects: 30 },
           },
         };
@@ -223,6 +252,21 @@ function show(initialPath = '/customers?zone=shop') {
       if (url === '/users') return { data: [{ id: 'u9', name: 'พนักงาน ขายเก่ง' }] };
       if (url === '/customers/export') {
         return { data: { data: [customer()], total: 1, asOf: ISO_PURCHASE } };
+      }
+      if (url === '/customers/credit-funnel') {
+        return {
+          data: {
+            period: options?.params?.period ?? '30d',
+            since: '2026-10-30T17:00:00.000Z',
+            asOf: '2026-11-29T03:00:00.000Z',
+            total: {
+              // ว่างเปล่าโดยตั้งใจ: ตารางของส่วนนี้มีหัว "ที่มา"/"เครดิต" ซึ่งชนกับเทสหัวคอลัมน์ของหน้า
+              checked: 0, approved: 0, contracted: 0,
+              avgDaysCheckToApproved: null, avgDaysApprovedToContract: null, avgDaysCheckToContract: null,
+            },
+            bySource: [],
+          },
+        };
       }
       throw new Error(`Unexpected read: ${url}`);
     },
@@ -250,6 +294,7 @@ beforeEach(() => {
   mocks.mobile = false;
   mocks.empty = false;
   mocks.total = null;
+  mocks.warrantyDays = 14;
 });
 
 // ─── แท็บ ─────────────────────────────────────────────────────────────────────
@@ -295,7 +340,7 @@ describe('แท็บ ลูกค้า | ผู้สนใจ', () => {
       expect(screen.queryByRole('columnheader', { name: new RegExp(label) })).not.toBeInTheDocument();
     }
     // ตัวกรองเฉพาะแท็บ
-    for (const label of ['ที่มา', 'ผล pre-check', 'แท็ก', 'ติดต่อล่าสุด', 'ผู้ดูแล']) {
+    for (const label of ['ที่มา', 'ผลตรวจเครดิต', 'แท็ก', 'ติดต่อล่าสุด', 'ผู้ดูแล']) {
       expect(screen.getByRole('combobox', { name: label })).toBeInTheDocument();
     }
     for (const label of ['การซื้อ', 'ซื้อล่าสุด', 'ระดับลูกค้า', 'สาขา']) {
@@ -332,6 +377,19 @@ describe('แท็บ ลูกค้า | ผู้สนใจ', () => {
 });
 
 // ─── URL state ────────────────────────────────────────────────────────────────
+
+describe('อัตราผ่านแต่ละช่วง (CRM ก้อน 1B-2)', () => {
+  it('อัตราผ่านแต่ละช่วงอยู่แท็บผู้สนใจเท่านั้น (CRM ก้อน 1B-2)', async () => {
+    show('/customers?view=prospects');
+    expect(await screen.findByRole('region', { name: 'อัตราผ่านแต่ละช่วง' })).toBeInTheDocument();
+  });
+
+  it('แท็บลูกค้าไม่โหลดอัตราผ่าน', async () => {
+    show('/customers?zone=shop');
+    await screen.findByRole('group', { name: 'ตัวเลขสรุป' });
+    expect(mocks.get.mock.calls.some(([url]) => url === '/customers/credit-funnel')).toBe(false);
+  });
+});
 
 describe('URL state', () => {
   it('อ่านตัวกรองจาก URL แล้วส่งเป็น query param ของ API (ไป-กลับครบ)', async () => {
@@ -495,12 +553,12 @@ describe('คอลัมน์ที่ซ่อนเป็นค่าเร�
 // ─── KPI ──────────────────────────────────────────────────────────────────────
 
 describe('การ์ด KPI กดเพื่อกรอง', () => {
-  it('แท็บลูกค้า: 6 ใบ (5 ใบเดิม + "มาจากแชท") พร้อมตัวเลขจาก summary และเขียน URL ชุดเดียวกับดรอปดาวน์', async () => {
+  it('แท็บลูกค้า: 7 ใบ (6 ใบเดิม + "ผ่อนหมด") พร้อมตัวเลขจาก summary และเขียน URL ชุดเดียวกับดรอปดาวน์', async () => {
     show();
     await screen.findByText('สมชาย ผ่อนดี');
     const kpis = within(screen.getByRole('group', { name: 'ตัวเลขสรุป' }));
     expect(screen.getByRole('group', { name: 'ตัวเลขสรุป' }).querySelectorAll('button')).toHaveLength(
-      6,
+      7,
     );
     for (const [label, value] of [
       ['ลูกค้าทั้งหมด', '10'],
@@ -508,6 +566,7 @@ describe('การ์ด KPI กดเพื่อกรอง', () => {
       ['เงินสด', '3'],
       ['ไฟแนนซ์นอก', '1'],
       ['ค้างชำระ', '2'],
+      ['ผ่อนหมด', '7'],
     ] as const) {
       const card = kpis.getByRole('button', { name: new RegExp(label) });
       expect(within(card).getByText(value)).toBeInTheDocument();
@@ -525,7 +584,7 @@ describe('การ์ด KPI กดเพื่อกรอง', () => {
     expect(locationText()).not.toContain('state=');
   });
 
-  it('แท็บผู้สนใจ: ผ่านการตรวจเบื้องต้น ยิง FULL_CHECK_PASSED (PRE_CHECK_PASSED ไม่มีข้อมูลจริง)', async () => {
+  it('แท็บผู้สนใจ: การ์ดเครดิตยิงตัวกรองขั้นเครดิต และบอกจำนวนที่ค้างเกินเกณฑ์', async () => {
     show('/customers?view=prospects');
     await screen.findByText('ผู้สนใจ หนึ่ง');
     const kpis = within(screen.getByRole('group', { name: 'ตัวเลขสรุป' }));
@@ -533,27 +592,105 @@ describe('การ์ด KPI กดเพื่อกรอง', () => {
       ['ผู้สนใจทั้งหมด', '30'],
       ['คุยกันใน 7 วัน', '4'],
       ['กำลังเช็คเครดิต', '2'],
-      ['ผ่านการตรวจเบื้องต้น', '5'],
+      ['เครดิตผ่าน รอทำสัญญา', '5'],
       ['เงียบเกิน 30 วัน', '11'],
     ] as const) {
       const card = kpis.getByRole('button', { name: new RegExp(label) });
       expect(within(card).getByText(value)).toBeInTheDocument();
     }
-    fireEvent.click(kpis.getByRole('button', { name: /ผ่านการตรวจเบื้องต้น/ }));
-    await waitFor(() => expect(locationText()).toContain('precheck=FULL_CHECK_PASSED'));
-    await waitFor(() => expect(lastListParams().creditCheckStatus).toBe('FULL_CHECK_PASSED'));
+    expect(kpis.getByText('ค้างเกิน 3 วัน 3 ราย')).toBeInTheDocument();
+    expect(kpis.queryByText(/ผ่านการตรวจเบื้องต้น/)).not.toBeInTheDocument();
 
+    fireEvent.click(kpis.getByRole('button', { name: /กำลังเช็คเครดิต/ }));
+    await waitFor(() => expect(lastListParams().credit).toBe('CHECKING'));
+
+    fireEvent.click(kpis.getByRole('button', { name: /เครดิตผ่าน รอทำสัญญา/ }));
+    await waitFor(() => expect(locationText()).toContain('credit=APPROVED_WAITING'));
+    await waitFor(() => expect(lastListParams().credit).toBe('APPROVED_WAITING'));
+    expect(lastListParams().creditCheckStatus).toBeUndefined();
+
+    // การ์ดเงียบยังยิงตัวกรองติดต่อล่าสุดเดิม (ก่อนแผน CRM 1B มี assertion นี้อยู่แล้ว)
     fireEvent.click(kpis.getByRole('button', { name: /เงียบเกิน 30 วัน/ }));
+    await waitFor(() => expect(locationText()).toContain('contacted=silent30'));
     await waitFor(() => expect(lastListParams().contacted).toBe('silent30'));
   });
 
-  // จอแท็บเล็ต: 6 ใบแบ่ง 3+3 ส่วน 5 ใบต้องอยู่แถวเดียว — md:grid-cols-3 กับ 5 ใบ = ตัดแถว 3+2
-  it('แท็บลูกค้า (6 ใบ): 3 คอลัมน์บนแท็บเล็ต แล้ว 6 คอลัมน์บนจอใหญ่', async () => {
+  it('แท็บผู้สนใจ: กรองเครดิตผ่าน = ช่อง "ค้างมากี่วัน" + ป้ายเกินเกณฑ์ + เรียงค้างนานก่อน', async () => {
+    show('/customers?view=prospects&credit=APPROVED_WAITING');
+    expect(await screen.findByText('9 วัน')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /ค้างมากี่วัน/ })).toBeInTheDocument();
+    expect(screen.getByText('เกิน 3 วัน')).toBeInTheDocument();
+    expect(screen.getByText(/อนุมัติยอดผ่อนเมื่อ/)).toBeInTheDocument();
+    // ช่องเครดิตใช้ขั้นสด ไม่ใช่ creditCheckStatus = NONE ("ยังไม่เคยตรวจ")
+    expect(screen.getByText('ผ่านเต็ม')).toBeInTheDocument();
+    expect(screen.queryByText('ยังไม่เคยตรวจ')).not.toBeInTheDocument();
+    expect(screen.getByText(/เรียงตามค้างมากี่วัน มากไปน้อย/)).toBeInTheDocument();
+  });
+
+  it('แท็บผู้สนใจ: ไม่กรองเครดิตผ่าน = ไม่มีช่อง "ค้างมากี่วัน"', async () => {
+    show('/customers?view=prospects');
+    await screen.findByText('ผู้สนใจ หนึ่ง');
+    expect(screen.queryByRole('columnheader', { name: /ค้างมากี่วัน/ })).not.toBeInTheDocument();
+  });
+
+  it('ลิงก์เก่า ?precheck= ไม่ถูกส่งต่อ (การ์ดเลิกอ่าน creditCheckStatus)', async () => {
+    show('/customers?view=prospects&precheck=FULL_CHECK_PASSED');
+    await screen.findByText('ผู้สนใจ หนึ่ง');
+    expect(lastListParams().creditCheckStatus).toBeUndefined();
+    expect(lastListParams().credit).toBeUndefined();
+  });
+
+  // จอแท็บเล็ต: 7 ใบแบ่ง 4+3 ส่วน 5 ใบต้องอยู่แถวเดียว
+  it('แท็บลูกค้า (7 ใบ): 4 คอลัมน์บนแท็บเล็ต แล้ว 7 คอลัมน์บนจอใหญ่', async () => {
     show();
     await screen.findByText('สมชาย ผ่อนดี');
     const group = screen.getByRole('group', { name: 'ตัวเลขสรุป' });
-    expect(group).toHaveClass('grid-cols-2', 'md:grid-cols-3', 'lg:grid-cols-6');
+    expect(group).toHaveClass('grid-cols-2', 'md:grid-cols-4', 'lg:grid-cols-7');
     expect(group).not.toHaveClass('md:grid-cols-5');
+  });
+
+  it('แท็บลูกค้า: การ์ดผ่อนหมดยิงตัวกรอง ปิดสัญญาแล้ว ที่มีอยู่', async () => {
+    show();
+    await screen.findByText('สมชาย ผ่อนดี');
+    const kpis = within(screen.getByRole('group', { name: 'ตัวเลขสรุป' }));
+    const card = kpis.getByRole('button', { name: /ผ่อนหมด/ });
+    expect(within(card).getByText('7')).toBeInTheDocument();
+    fireEvent.click(card);
+    await waitFor(() =>
+      expect(lastListParams()).toMatchObject({ purchase: 'INSTALLMENT', state: 'CLOSED' }),
+    );
+    expect(pressedKpiLabels()).toEqual(['ผ่อนหมด']);
+  });
+
+  it('แท็บลูกค้า: ตัวกรองประกันร้านใกล้หมด = ป้ายวันที่เหลือ (แดง ≤ 7 · เหลือง 8–14) + เรียงหมดใกล้ก่อน', async () => {
+    show('/customers?zone=shop&warranty=SHOP_ENDING');
+    expect(await screen.findByText('เหลือ 2 วัน')).toBeInTheDocument();
+    expect(lastListParams().warranty).toBe('SHOP_ENDING');
+    expect(screen.getByText('เหลือ 2 วัน')).toHaveClass('text-destructive');
+    expect(screen.getByText('เหลือ 11 วัน')).toHaveClass('text-warning-strong');
+    expect(screen.getByText(/เรียงตามประกันถึง ใกล้ไปไกล/)).toBeInTheDocument();
+  });
+
+  it('แท็บลูกค้า: ตัวเลือกประกันอ่านเกณฑ์วันจาก summary (ค่าตั้งของระบบ) ไม่ใช่เลขตายตัว', async () => {
+    mocks.warrantyDays = 21;
+    show('/customers?zone=shop&warranty=SHOP_ENDING');
+    await screen.findByText('เหลือ 2 วัน');
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'ประกัน' })).toHaveTextContent(
+        'ประกันร้านเหลือไม่เกิน 21 วัน',
+      ),
+    );
+  });
+
+  it('ป้ายวันที่เหลือของประกันร้าน: ขอบ 0 / 7 / 8 วัน', () => {
+    const ending = (daysLeft: number) => ({ endDate: '2026-11-30T05:00:00.000Z', daysLeft });
+    const { rerender } = render(<WarrantyCell ending={ending(0)} />);
+    expect(screen.getByText('หมดวันนี้')).toHaveClass('text-destructive');
+    rerender(<WarrantyCell ending={ending(7)} />);
+    expect(screen.getByText('เหลือ 7 วัน')).toHaveClass('text-destructive');
+    rerender(<WarrantyCell ending={ending(8)} />);
+    expect(screen.getByText('เหลือ 8 วัน')).toHaveClass('text-warning-strong');
+    expect(screen.getByText('เหลือ 8 วัน')).not.toHaveClass('text-destructive');
   });
 
   it('แท็บผู้สนใจ (5 ใบ): 5 คอลัมน์ตั้งแต่แท็บเล็ต ไม่ตัดแถว 3+2', async () => {
@@ -570,13 +707,13 @@ describe('การ์ด KPI กดเพื่อกรอง', () => {
 // ─── ผู้สนใจจากแชท (สเปค 3.6) ───────────────────────────────────────────────
 
 describe('ผู้สนใจจากแชท — KPI/ตัวกรอง/ส่งออก (สเปค 3.6)', () => {
-  it('แท็บลูกค้ามีการ์ดใบที่ 6 "มาจากแชท" กดแล้วเขียน ?fromChat=true และส่ง fromChat=true ให้ API', async () => {
+  it('แท็บลูกค้ามีการ์ด "มาจากแชท" กดแล้วเขียน ?fromChat=true และส่ง fromChat=true ให้ API', async () => {
     show();
     // รอข้อมูลจริงโหลดก่อน (เหมือนเทสต์อื่นทั้งไฟล์) — ป้ายการ์ด "มาจากแชท" ขึ้นตั้งแต่เรนเดอร์แรก
     // ด้วยค่า ?? 0 อยู่แล้ว การรอแค่ป้ายจึงชนะ summary ที่ยังโหลดไม่เสร็จ (race)
     await screen.findByText('สมชาย ผ่อนดี');
     await screen.findByText('มาจากแชท');
-    expect(screen.getByRole('group', { name: 'ตัวเลขสรุป' }).querySelectorAll('button')).toHaveLength(6);
+    expect(screen.getByRole('group', { name: 'ตัวเลขสรุป' }).querySelectorAll('button')).toHaveLength(7);
     expect(screen.getByText('มาจากแชท').closest('button')).toHaveTextContent('4');
     fireEvent.click(screen.getByText('มาจากแชท'));
     await waitFor(() => expect(locationText()).toContain('fromChat=true'));
@@ -953,17 +1090,16 @@ describe('หน้าจอว่าง', () => {
 
 // ─── ตัวเลือก "ผล pre-check" ──────────────────────────────────────────────────
 
-describe('ดรอปดาวน์ ผล pre-check', () => {
-  it('ไม่มี PRE_CHECK_PASSED ที่ข้อมูลจริงไปไม่ถึง และค่าของการ์ด KPI อยู่ในรายการ', async () => {
-    const { PROSPECT_PRECHECK_OPTIONS } = await import('../components/ProspectFilterBar');
+describe('ดรอปดาวน์ ผลตรวจเครดิต', () => {
+  it('ตัวเลือกตรงกับขั้นเครดิต และค่าของการ์ดเครดิตอยู่ในรายการ', async () => {
+    const { PROSPECT_CREDIT_OPTIONS } = await import('../components/ProspectFilterBar');
     const { prospectKpiCards } = await import('../components/CustomerKpiCards');
-    const values = PROSPECT_PRECHECK_OPTIONS.map((option) => option.value);
-
-    expect(values).not.toContain('PRE_CHECK_PASSED');
-    const card = prospectKpiCards().find((spec) => spec.key === 'prechecked');
-    expect(card).toBeDefined();
-    // ดรอปดาวน์ต้องเสนอค่าเดียวกับที่การ์ดยิง ไม่งั้นสองทางให้ผลต่างกันบนแนวคิดเดียวกัน
-    expect(values).toContain(card!.params.precheck);
+    const values = PROSPECT_CREDIT_OPTIONS.map((option) => option.value);
+    expect(values).toEqual(['CHECKING', 'APPROVED_WAITING']);
+    for (const key of ['checkingCredit', 'creditApproved']) {
+      const card = prospectKpiCards().find((spec) => spec.key === key);
+      expect(values).toContain(card!.params.credit);
+    }
   });
 
   it('ยังเก็บ PRE_CHECK_PASSED ใน badge map (ข้อมูลเก่าต้องอ่านออก)', async () => {

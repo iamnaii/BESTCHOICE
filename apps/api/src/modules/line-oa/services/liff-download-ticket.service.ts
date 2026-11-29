@@ -2,9 +2,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 
-/** เอกสารที่หน้า LIFF การเงินเปิดด้วยลิงก์ธรรมดา (`<a href>` แท็บใหม่ — แนบ header `X-Liff-Id-Token` ไม่ได้) */
-export const LIFF_DOWNLOAD_KINDS = ['contract-document', 'receipt'] as const;
+/** เอกสารที่หน้า LIFF การเงินเปิดด้วยลิงก์ธรรมดา (`<a href>` แท็บใหม่ — แนบ header `X-Liff-Id-Token` ไม่ได้) ·
+ * `sale-receipt` = ใบเสร็จขายสด/ไฟแนนซ์นอก (CRM ก้อน 2 — เรนเดอร์สดจาก `Sale` ไม่มีแถว EDocument) */
+export const LIFF_DOWNLOAD_KINDS = ['contract-document', 'receipt', 'sale-receipt'] as const;
 export type LiffDownloadKind = (typeof LIFF_DOWNLOAD_KINDS)[number];
+/** ชนิดที่เปิดจากแถว EDocument (`resolveDownloadDocumentId`) */
+export type LiffEDocumentKind = Exclude<LiffDownloadKind, 'sale-receipt'>;
 
 /** อายุตั๋ว — หน้าเว็บขอตั๋วแล้วเปิดลิงก์ทันที (ไม่กี่ร้อยมิลลิวินาที) */
 export const LIFF_DOWNLOAD_TICKET_TTL_MS = 60_000;

@@ -1130,7 +1130,7 @@ it('keeps global credit status and KPIs stable until fixed company coverage auth
     latestCreditScore: 70,
     availability: { credit: 'partial' },
   });
-  expect(before.summary).toMatchObject({ checkingCredit: null, prechecked: null });
+  expect(before.summary).toMatchObject({ checkingCredit: null, creditApproved: null, creditApprovedOverdue: null });
   expect(
     (await http('get', path + '&creditCheckStatus=FULL_CHECK_PASSED', undefined, id).expect(200))
       .body.total,
@@ -1162,7 +1162,7 @@ it('keeps global credit status and KPIs stable until fixed company coverage auth
     latestCreditScore: 99,
     availability: { credit: 'complete' },
   });
-  expect(complete.summary).toMatchObject({ checkingCredit: 0, prechecked: 1 });
+  expect(complete.summary).toMatchObject({ checkingCredit: 0, creditApproved: 0, creditApprovedOverdue: 0 });
   expect(
     (await http('get', path + '&creditCheckStatus=FULL_CHECK_PASSED', undefined, id).expect(200))
       .body.total,
@@ -1188,7 +1188,7 @@ it('makes credit KPIs unavailable for unknown history outside the returned page'
   expect(result.total).toBe(2);
   expect(result.data[0].name).toBe('Credit page A known');
   expect(result.data[0].availability.credit).toBe('complete');
-  expect(result.summary).toMatchObject({ checkingCredit: null, prechecked: null });
+  expect(result.summary).toMatchObject({ checkingCredit: null, creditApproved: null, creditApprovedOverdue: null });
 });
 
 it('fix1 excludes archived current Product fields and IMEI while retaining historical purchase and SHOP warranty', async () => {
@@ -1300,7 +1300,7 @@ it('fix1 no-credit prospect search does not scan unrelated visible customer cred
   const before = await creditQueryCount(path, id);
   for (let i = 0; i < 24; i++) await customer({ name: 'Unrelated no credit ' + i });
   const after = await creditQueryCount(path, id);
-  expect(after.result.summary).toMatchObject({ checkingCredit: null, prechecked: null });
+  expect(after.result.summary).toMatchObject({ checkingCredit: null, creditApproved: null, creditApprovedOverdue: null });
   expect(after.result.total).toBe(1);
   expect(after.creditReads).toBeLessThanOrEqual(1);
   expect(after.creditReads).toBe(before.creditReads);
@@ -1334,7 +1334,7 @@ it('fix1 batches complete credit status for filtered candidates without per-cust
   for (let i = 0; i < 24; i++) await customer({ name: 'Unrelated full credit ' + i });
   const after = await creditQueryCount(path, id);
   expect(after.result.total).toBe(212);
-  expect(after.result.summary).toMatchObject({ checkingCredit: 0, prechecked: 0 });
+  expect(after.result.summary).toMatchObject({ checkingCredit: 0, creditApproved: 0 });
   expect(after.creditReads).toBeLessThanOrEqual(6);
   expect(after.statusReads).toBeLessThanOrEqual(6);
   expect(after.creditReads).toBe(before.creditReads);
@@ -1350,6 +1350,6 @@ it('fix1 batches complete credit status for filtered candidates without per-cust
   await db.creditCheck.create({ data: { customerId: unknown.id, status: 'PENDING' } });
   const partial = await creditQueryCount(path, id);
   expect(partial.result.data[0].availability.credit).toBe('complete');
-  expect(partial.result.summary).toMatchObject({ checkingCredit: null, prechecked: null });
+  expect(partial.result.summary).toMatchObject({ checkingCredit: null, creditApproved: null, creditApprovedOverdue: null });
   expect(partial.creditReads).toBeLessThanOrEqual(6);
 });

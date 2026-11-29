@@ -2,6 +2,7 @@ import { CustomerDocumentsService } from './services/customer-documents.service'
 import { UploadDocumentDto } from './dto/document.dto';
 import { Optional } from '@nestjs/common';
 import { Injectable } from '@nestjs/common';
+import type { CreditFunnelPeriod } from '@installment/shared';
 import { CreateCustomerDto, UpdateCustomerDto } from './dto/customer.dto';
 import { FillProspectContactDto } from './dto/fill-prospect-contact.dto';
 import { CustomerQueryService, type CustomersReadFilters } from './services/customer-query.service';
@@ -65,6 +66,10 @@ export class CustomersService {
 
   getReferralStats(limit = 10) {
     return this.analytics.getReferralStats(limit);
+  }
+
+  getCreditFunnel(period: CreditFunnelPeriod) {
+    return this.analytics.getCreditFunnel(period);
   }
 
   search(q: string) {

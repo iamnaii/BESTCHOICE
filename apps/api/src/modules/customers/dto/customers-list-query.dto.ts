@@ -1,6 +1,8 @@
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { ContractStatus, CreditCheckStatus, CustomerCreditCheckStatus } from '@prisma/client';
 import {
+  CUSTOMER_CREDIT_STAGES,
+  CUSTOMER_WARRANTY_FILTERS,
   CUSTOMER_INSTALLMENT_STATES,
   CUSTOMER_PURCHASE_KINDS,
   CUSTOMER_PURCHASED_WITHIN,
@@ -57,6 +59,8 @@ export class CustomersListQueryDto extends PaginationDto {
   @IsOptional() @IsIn([...CUSTOMER_PURCHASED_WITHIN]) bought?: string;
   @IsOptional() @IsIn([...CUSTOMER_TIERS]) tier?: string;
   @IsOptional() @IsString() @MaxLength(128) branchId?: string;
+  /** SHOP_ENDING = ประกันร้านเหลือไม่เกิน N วัน (SystemConfig `crm_shop_warranty_ending_days` ค่าเริ่ม 14 — customer-warranty-ending.ts) */
+  @IsOptional() @IsIn([...CUSTOMER_WARRANTY_FILTERS]) warranty?: string;
 
   // ---- ที่มา (ร่วมสองแท็บ — Task 13 fix round, R16) -----------------------
   // 🔴 เคยอยู่ใต้หัวข้อ "แท็บ ผู้สนใจ" แต่ source ใช้ได้ทั้งสองแท็บมาตั้งแต่ Task 13
@@ -79,6 +83,11 @@ export class CustomersListQueryDto extends PaginationDto {
   @IsOptional() @IsIn(Object.values(CustomerCreditCheckStatus)) creditCheckStatus?: string;
   /** ชื่อพ้องของ creditCheckStatus (URL ใช้ ?precheck=) */
   @IsOptional() @IsIn(Object.values(CustomerCreditCheckStatus)) precheck?: string;
+  /**
+   * ขั้นเครดิตที่คำนวณสดจากใบตรวจเครดิต (CRM ก้อน 1B — `customer-credit-stage.ts`)
+   * หน้าเว็บใช้ตัวนี้แทน creditCheckStatus · creditCheckStatus ยังรับอยู่สำหรับลิงก์เก่า
+   */
+  @IsOptional() @IsIn([...CUSTOMER_CREDIT_STAGES]) credit?: string;
   /** แท็บผู้สนใจ: CustomerTagType คั่นด้วย comma เช่น VIP,HIGH_RISK */
   @IsOptional() @IsString() @MaxLength(200) tag?: string;
   @IsOptional() @IsIn([...PROSPECT_CONTACTED_WITHIN]) contacted?: string;

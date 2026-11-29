@@ -1,6 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { DEFAULT_RECEIPT_WARRANTY_TERMS, RECEIPT_WARRANTY_TERMS_KEY } from '@installment/shared';
 import * as puppeteer from 'puppeteer';
 import * as QRCode from 'qrcode';
 import { embeddedDocumentFonts } from '../../../assets/fonts/document-fonts';
@@ -11,16 +10,12 @@ import { buildSaleReceiptHtml, toSaleReceiptModel, type SaleForReceipt, type Sal
 import { SaleReceiptTokenService } from './sale-receipt-token.service';
 import { salesBranchWhere } from './sales-read-policy';
 import { SALE_TENDERS_SELECT } from './sales-query.service';
+import { loadReceiptTerms } from './receipt-terms';
+export { loadReceiptTerms };
 
 export const INSTALLMENT_RECEIPT_MSG = 'ใบขายผ่อนชำระใช้ใบเสร็จของสัญญา';
 
 type BundleRow = { id: string; name: string; imeiSerial: string | null; legacyProductCode: string | null };
-
-/** ข้อความเงื่อนไขประกันร้านท้ายใบเสร็จ — แก้ได้ที่ ตั้งค่า › สินค้า & การขาย › ใบเสร็จขายสด */
-export async function loadReceiptTerms(prisma: PrismaService): Promise<string> {
-  const row = await prisma.systemConfig.findUnique({ where: { key: RECEIPT_WARRANTY_TERMS_KEY } });
-  return row?.value?.trim() || DEFAULT_RECEIPT_WARRANTY_TERMS;
-}
 
 export const RECEIPT_SALE_INCLUDE = {
   customer: { select: { name: true, phone: true, legacyMemberCode: true } },

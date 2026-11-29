@@ -6,7 +6,7 @@ import FilterSelect from './FilterSelect';
 import { SOURCE_LABELS } from './sourceLabels';
 
 /**
- * ตัวกรองแท็บ "ลูกค้า" — ค้นหา · การซื้อ 168 · ซื้อล่าสุด 168 · ระดับลูกค้า 168 · สาขา 140
+ * ตัวกรองแท็บ "ลูกค้า" — ค้นหา · การซื้อ 168 · ซื้อล่าสุด 168 · ประกัน 168 · ระดับลูกค้า 168 · สาขา 140
  * **ไม่มีสถานะเครดิต** (mockup ที่เจ้าของเคาะถอดออก — ย้ายไปเป็นคอลัมน์ที่ซ่อนไว้)
  * และ **ไม่มีดรอปดาวน์ "เรียงโดย"** — การเรียงอยู่ที่หัวคอลัมน์
  */
@@ -33,6 +33,8 @@ export default function CustomerFilterBar({
   state,
   bought,
   tier,
+  warranty,
+  warrantyEndingDays,
   branchId,
   branches,
   canFilterBranch,
@@ -45,6 +47,9 @@ export default function CustomerFilterBar({
   state: string;
   bought: string;
   tier: string;
+  warranty: string;
+  /** เกณฑ์ "ประกันร้านเหลือไม่เกิน N วัน" — `summary.shopWarrantyEndingDays` (ค่าตั้งของระบบ) */
+  warrantyEndingDays: number;
   branchId: string;
   branches: { id: string; name: string }[];
   canFilterBranch: boolean;
@@ -69,7 +74,7 @@ export default function CustomerFilterBar({
         </div>
       }
     >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <FilterSelect
           ariaLabel="ที่มา"
           placeholder="ทุกที่มา"
@@ -116,6 +121,23 @@ export default function CustomerFilterBar({
                 { value: '90d', label: '90 วันที่ผ่านมา' },
                 { value: 'ytd', label: 'ปีนี้' },
                 { value: 'over1y', label: 'เกิน 1 ปี (ลูกค้าเก่าที่หายไป)' },
+              ],
+            },
+          ]}
+        />
+        <FilterSelect
+          ariaLabel="ประกัน"
+          placeholder="ทุกประกัน"
+          width={168}
+          value={warranty}
+          onChange={(value) => setFilters({ warranty: value })}
+          groups={[
+            {
+              options: [
+                {
+                  value: 'SHOP_ENDING',
+                  label: `ประกันร้านเหลือไม่เกิน ${warrantyEndingDays} วัน`,
+                },
               ],
             },
           ]}

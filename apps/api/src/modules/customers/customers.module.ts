@@ -9,6 +9,7 @@ import { CustomerPurchaseSummaryService } from './services/customer-purchase-sum
 import { CustomerChatRoomsService } from './services/customer-chat-rooms.service';
 import { CustomerTierService } from './customer-tier.service';
 import { SkipTracingService } from './skip-tracing.service';
+import { CrmFollowUpCron } from './crm-followup/crm-followup.cron';
 import { CustomerPiiModule } from './customer-pii.module';
 import { CustomerBlacklistModule } from './customer-blacklist.module';
 import { OverdueModule } from '../overdue/overdue.module';
@@ -35,6 +36,7 @@ import { CustomerJourneyModule } from '../customer-journey/customer-journey.modu
     CustomerChatRoomsService,
     CustomerTierService,
     SkipTracingService,
+    CrmFollowUpCron,
   ],
   exports: [
     CustomersService,

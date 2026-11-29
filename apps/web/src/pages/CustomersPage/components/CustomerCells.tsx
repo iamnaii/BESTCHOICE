@@ -12,6 +12,7 @@ import {
 import ChannelBadge from '@/components/chat/ChannelBadge';
 import CustomerTagChips from '@/pages/CollectionsPage/components/CustomerTagChips';
 import { getStatusBadgeProps, type StatusConfig } from '@/lib/status-badges';
+import { isOverdue, waitedDays, waitLabel } from '@/lib/credit-queue';
 import { formatDateShort } from '@/utils/formatters';
 import { formatNationalId, maskNationalId } from '@/utils/mask.util';
 import { cn } from '@/lib/utils';
@@ -20,6 +21,7 @@ import type {
   CustomerChatRoom,
   CustomerInstallmentBalance,
   CustomerPurchaseSummary,
+  CustomerShopWarrantyEnding,
   CustomerWarranty,
   ProspectRow,
   ProspectSource,
@@ -246,7 +248,30 @@ export function LastPurchaseCell({ row }: { row: { latestPurchase?: unknown } })
 
 // ─── ประกันถึง ────────────────────────────────────────────────────────────────
 
-export function WarrantyCell({ warranty }: { warranty?: CustomerWarranty | null }) {
+/**
+ * กรองประกันร้านใกล้หมด (`ending` มีค่า) = วันหมดที่ใกล้สุด + ป้ายวันที่เหลือ
+ * แดงเมื่อเหลือไม่เกิน 7 วัน · เหลือง 8 วันขึ้นไปจนถึงเกณฑ์ของตัวกรอง (ค่าเริ่ม 14 — เจ้าของรับแบบ 2026-11-28) — ป้ายมีตัวเลขเสมอ ไม่บอกด้วยสีอย่างเดียว
+ */
+export function WarrantyCell({
+  warranty,
+  ending,
+}: {
+  warranty?: CustomerWarranty | null;
+  ending?: CustomerShopWarrantyEnding | null;
+}) {
+  if (ending) {
+    return (
+      <span className="inline-flex flex-col items-start gap-0.5">
+        <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+          <span className="text-[11px] text-muted-foreground">ร้าน</span>
+          <span className="tabular-nums">{formatDateShort(ending.endDate)}</span>
+        </span>
+        <Badge variant={ending.daysLeft <= 7 ? 'destructive' : 'warning'} appearance="light" size="sm">
+          {ending.daysLeft === 0 ? 'หมดวันนี้' : `เหลือ ${ending.daysLeft} วัน`}
+        </Badge>
+      </span>
+    );
+  }
   if (!warranty?.endDate) return <Dash />;
   const prefix = warranty.source === 'CENTER' ? 'ศูนย์' : warranty.source === 'SHOP' ? 'ร้าน' : '';
   return (
@@ -400,6 +425,39 @@ export function CreditCell({
         {cfg.label}
       </Badge>
       {score != null && <span className="text-2xs text-muted-foreground">{score}/100</span>}
+    </span>
+  );
+}
+
+// ─── ค้างมากี่วัน (เครดิตผ่าน รอทำสัญญา) ─────────────────────────────────────
+
+/**
+ * นับจากวันที่ผู้จัดการยืนยันยอดผ่อน · ป้ายเกินเกณฑ์ใช้ขอบเดียวกับตัวนับ "ค้างเกิน N วัน" ของ API
+ * (ผ่านมาแล้วไม่น้อยกว่า N วัน) — เกณฑ์มาจาก `summary.creditApprovedOverdueDays` เสมอ
+ */
+export function CreditWaitingCell({
+  since,
+  overdueDays,
+  now = new Date(),
+}: {
+  since: string | null;
+  overdueDays: number;
+  now?: Date;
+}) {
+  if (!since) return <Dash />;
+  return (
+    <span className="inline-flex min-w-0 flex-col items-start gap-0.5">
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span className="tabular-nums">{waitLabel(waitedDays(since, now))}</span>
+        {isOverdue(since, now, overdueDays) && (
+          <Badge variant="warning" appearance="light" size="sm">
+            เกิน {overdueDays} วัน
+          </Badge>
+        )}
+      </span>
+      <span className="text-2xs leading-snug text-muted-foreground">
+        อนุมัติยอดผ่อนเมื่อ {formatDateShort(since)}
+      </span>
     </span>
   );
 }

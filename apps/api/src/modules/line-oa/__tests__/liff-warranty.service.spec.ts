@@ -150,4 +150,37 @@ describe('LiffWarrantyService.getMyWarranties', () => {
     const res = await service.getMyWarranties('U-shop-1');
     expect(res.devices).toEqual([]);
   });
+
+  it('CRM ก้อน 2: กรองสัญญาเฉพาะที่ลูกค้ายังถือเครื่อง และใบขายเฉพาะขายสด/ไฟแนนซ์นอก', async () => {
+    prisma.customerLineLink.findFirst.mockResolvedValue({ customerId: 'c-1' });
+    await service.getMyWarranties('U-verified');
+    expect(prisma.contract.findMany.mock.calls[0][0].where).toEqual({
+      customerId: 'c-1',
+      deletedAt: null,
+      status: { in: ['ACTIVE', 'OVERDUE', 'DEFAULT', 'COMPLETED', 'EARLY_PAYOFF'] },
+    });
+    expect(prisma.sale.findMany.mock.calls[0][0].where).toEqual({
+      customerId: 'c-1',
+      contractId: null,
+      deletedAt: null,
+      saleType: { in: ['CASH', 'EXTERNAL_FINANCE'] },
+      product: { category: { in: ['PHONE_NEW', 'PHONE_USED', 'TABLET'] } },
+    });
+  });
+
+  it('CRM ก้อน 2: อุปกรณ์มีช่องช่วงเปลี่ยนเครื่องและจำนวนวันประกันร้าน', async () => {
+    prisma.customerLineLink.findFirst.mockResolvedValue({ customerId: 'c-1' });
+    prisma.contract.findMany.mockResolvedValue([
+      {
+        createdAt: past(3),
+        deviceReceivedAt: past(2),
+        shopWarrantyStartDate: past(2),
+        shopWarrantyEndDate: future(58),
+        product: { ...PRODUCT, category: 'PHONE_USED' },
+      },
+    ]);
+    const res = await service.getMyWarranties('U-verified');
+    expect(res.devices[0]).toMatchObject({ shopWarrantyDays: 60, exchangeDaysLeft: 5 });
+    expect(res.devices[0].exchangeUntil).not.toBeNull();
+  });
 });

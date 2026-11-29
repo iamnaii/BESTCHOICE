@@ -15,6 +15,8 @@ export function enrichmentMocks() {
     contract: { groupBy: jest.fn().mockResolvedValue([]), findMany: jest.fn().mockResolvedValue([]) },
     payment: { groupBy: jest.fn().mockResolvedValue([]), findMany: jest.fn().mockResolvedValue([]) },
     chatRoom: { findMany: jest.fn().mockResolvedValue([]) },
+    // ขั้นเครดิตของแท็บผู้สนใจ (customer-credit-stage.ts) — ไม่มีผู้สมัคร = ไม่ยิงคำค้นต่อ
+    creditCheck: { findMany: jest.fn().mockResolvedValue([]) },
   };
 }
 

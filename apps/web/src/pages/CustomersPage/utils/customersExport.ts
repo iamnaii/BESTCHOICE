@@ -9,8 +9,9 @@ import {
 } from '@/lib/fetch-export-pages';
 import { exportToExcel, type ExcelColumn } from '@/utils/excel.util';
 import { formatDateShort } from '@/utils/formatters';
-import { customerCreditStatusMap, getStatusBadgeProps } from '@/lib/status-badges';
+import { getStatusBadgeProps } from '@/lib/status-badges';
 import { TIER_LABELS } from '@/types/customer-tier';
+import { PROSPECT_CREDIT_MAP, prospectCreditStatus } from '../components/creditStageLabels';
 import { SOURCE_LABELS } from '../components/sourceLabels';
 import type { CustomerRow, CustomerView, ProspectRow } from '../types';
 
@@ -129,7 +130,8 @@ export async function exportCustomers({
             phone: p.phone || '-',
             source: p.source ? (SOURCE_LABELS[p.source] ?? p.source) : '-',
             tags: p.tags?.length ? p.tags.map((t) => t.tag).join(', ') : '-',
-            credit: getStatusBadgeProps(p.creditCheckStatus ?? '', customerCreditStatusMap).label,
+            // ป้ายเดียวกับช่องเครดิตในตาราง — ขั้นสดก่อน (`?credit=` กรองด้วยขั้น ไม่ใช่ creditCheckStatus)
+            credit: getStatusBadgeProps(prospectCreditStatus(p) ?? '', PROSPECT_CREDIT_MAP).label,
             creditScore: p.latestCreditScore != null ? `${p.latestCreditScore}/100` : '-',
             lastContact: p.lastContactAt ? formatDateShort(p.lastContactAt) : '-',
             assignee: p.assignedTo?.name ?? '-',
@@ -149,6 +151,7 @@ export async function exportCustomers({
         assertCurrent,
         columns: customerColumns(flags),
         data: (rows as CustomerRow[]).map((c) => {
+          const warrantyEnd = c.shopWarrantyEnding?.endDate ?? c.warranty?.endDate;
           const row: Record<string, unknown> = {
             name: c.name,
             nickname: c.nickname || '-',
@@ -159,7 +162,8 @@ export async function exportCustomers({
             lastPurchase: c.latestPurchase
               ? `${formatDateShort(c.latestPurchase.at)} · ${c.latestPurchase.productLabel}`
               : '-',
-            warranty: c.warranty?.endDate ? formatDateShort(c.warranty.endDate) : '-',
+            // ตัวกรอง "ประกันร้านใกล้หมด" → วันหมดที่ใกล้สุด (วันเดียวกับป้ายบนจอ) ไม่ใช่เครื่องล่าสุด
+            warranty: warrantyEnd ? formatDateShort(warrantyEnd) : '-',
             outstanding: c.installmentBalance?.outstanding ?? '-',
             nextDue: c.installmentBalance?.nextDueDate
               ? formatDateShort(c.installmentBalance.nextDueDate)

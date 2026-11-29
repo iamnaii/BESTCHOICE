@@ -24,12 +24,34 @@ import {
   CUSTOMER_BOUGHT_SALE_TYPES,
   CUSTOMER_INSTALLMENT_STATE_STATUSES,
   CHAT_SOURCE_PREFIX,
-  chatLogoOf,
-  chatSourceChannel,
+  CUSTOMER_CREDIT_STAGES,
+  SHOP_WARRANTY_ENDING_DAYS,
   chatSourceOf,
+  type CustomerCreditStage,
   type CustomerInstallmentState,
-  type ProspectSource,
 } from '@installment/shared';
+import { readIntFlag } from '../../../utils/config.util';
+import { overdueCutoff } from '../../credit-check/services/credit-queue';
+import {
+  CRM_CREDIT_APPROVED_DAYS_DEFAULT,
+  CRM_CREDIT_APPROVED_DAYS_KEY,
+  CRM_FOLLOWUP_MAX_DAYS,
+  CRM_FOLLOWUP_MIN_DAYS,
+} from '../crm-followup/crm-followup.rules';
+import {
+  customerIdsInStage,
+  loadCreditStages,
+  visibleCreditStages,
+  type CreditStageEntry,
+} from './customer-credit-stage';
+import {
+  CRM_SHOP_WARRANTY_ENDING_DAYS_KEY,
+  CRM_SHOP_WARRANTY_ENDING_MAX_DAYS,
+  CRM_SHOP_WARRANTY_ENDING_MIN_DAYS,
+  loadShopWarrantyEnding,
+  shopWarrantyEndingWhere,
+  type ShopWarrantyEnding,
+} from './customer-warranty-ending';
 import {
   isChatPlaceholder,
   PLACEHOLDER_FIELDS_SELECT,
@@ -56,13 +78,21 @@ import {
 import { CustomerChatRoomsService } from './customer-chat-rooms.service';
 import { CUSTOMER_TIERS } from '../dto/customers-list-query.dto';
 import { buildContractProgress } from './customer-contract-progress';
+import { deriveSource } from './customer-source';
 
 /** อ่านจาก enum ที่ Prisma generate — เพิ่มค่าใน schema แล้วรายการนี้ตามเองโดยไม่ต้องแก้ */
 const CREDIT_CHECK_STATUSES = Object.values(CreditCheckStatus) as string[];
 const CUSTOMER_CREDIT_CHECK_STATUSES = Object.values(CustomerCreditCheckStatus) as string[];
 
 const BOUGHT_CONTRACT_STATUSES = [...CUSTOMER_BOUGHT_CONTRACT_STATUSES] as ContractStatus[];
+/** การ์ด "ผ่อนหมด" = ถัง CLOSED เดียวกับตัวกรอง "ปิดสัญญาแล้ว" */
+const CLOSED_CONTRACT_STATUSES = [
+  ...CUSTOMER_INSTALLMENT_STATE_STATUSES.CLOSED,
+] as ContractStatus[];
 const BOUGHT_SALE_TYPES = [...CUSTOMER_BOUGHT_SALE_TYPES];
+
+/** ลำดับการ์ดเครดิตใน kpiPredicates ของแท็บผู้สนใจ — ระบบสิทธิ์รายคนปิดเป็น 0/null ทั้งชุด */
+const PROSPECT_CREDIT_KPI_INDEXES = new Set([1, 2, 4]);
 
 /**
  * "ซื้อกับเราแล้ว" — มีสัญญาที่ไม่ใช่ร่าง **หรือ** มีใบขายสด/ไฟแนนซ์นอก
@@ -228,6 +258,10 @@ export interface CustomersReadFilters {
   creditCheckStatus?: string;
   /** ชื่อพ้องของ creditCheckStatus */
   precheck?: string;
+  /** ขั้นเครดิต (CHECKING / APPROVED_WAITING) — แท็บผู้สนใจเท่านั้น */
+  credit?: string;
+  /** SHOP_ENDING — แท็บลูกค้าเท่านั้น */
+  warranty?: string;
   contractStatus?: string;
   /** สตริง 'true'/'false' จาก query string (boolean ยังรับได้สำหรับผู้เรียกในโค้ด) */
   hasOverdue?: boolean | string;
@@ -258,26 +292,6 @@ function purchasedWithinRange(window: string, asOf: Date): { gte?: Date; lt?: Da
 /** ต้นวันตามปฏิทินกรุงเทพของ "วันนี้ − n วัน" */
 function bkkDaysAgo(asOf: Date, days: number): Date {
   return bangkokDateRange(bangkokDateString(new Date(asOf.getTime() - days * 86_400_000))).gte!;
-}
-
-/**
- * "ที่มา" ของผู้สนใจ — อนุมาน ไม่ใช่คอลัมน์
- * ลำดับ: acquisitionSource ขึ้นต้น AI_CHAT → BOT · ไม่งั้นที่มาติดตัวจากตอนทักครั้งแรก
- * (acquisitionSource ขึ้นต้น CHAT_ — ยังกรองได้แม้ห้องแชทถูกลบไปแล้ว ชนะห้องล่าสุด)
- * · ไม่งั้นช่องทางห้องแชทล่าสุด · ไม่งั้นมีคนแนะนำ → REFERRAL · ไม่งั้น WALK_IN
- * (ดู packages/shared/customer-sort.ts)
- */
-function deriveSource(
-  acquisitionSource: string | null,
-  newestChannel: string | null,
-  referredById: string | null,
-): ProspectSource {
-  if (acquisitionSource?.startsWith('AI_CHAT')) return 'BOT';
-  const chatChannel = chatSourceChannel(acquisitionSource);
-  if (chatChannel) return chatLogoOf(chatChannel);
-  if (newestChannel) return chatLogoOf(newestChannel);
-  if (referredById) return 'REFERRAL';
-  return 'WALK_IN';
 }
 
 /**
@@ -417,6 +431,7 @@ export class CustomerQueryService {
     const branchId = isProspects ? undefined : filters.branchId;
     const contractStatus = isProspects ? undefined : filters.contractStatus;
     const creditStatus = isProspects ? undefined : filters.creditStatus;
+    const warrantyFilter = isProspects ? undefined : filters.warranty;
     // 🔴 `hasOverdue` มาจาก query string เป็น **สตริง** — DTO เก็บเป็น string เพราะ
     // ValidationPipe ของแอปเปิด enableImplicitConversion ซึ่งรัน Boolean('false') === true
     // ก่อน @Transform จะได้ทำงาน ⇒ ?hasOverdue=false เคยเปิดตัวกรอง (ดู DTO)
@@ -436,6 +451,36 @@ export class CustomerQueryService {
           .map((value) => value.trim())
           .filter(Boolean)
       : [];
+
+    // ขั้นเครดิต (CRM ก้อน 1B) — ชุดเดียวใช้ทั้งการ์ด ตัวกรอง ช่องในแถว และการเรียง
+    const creditStageFilter = isProspects ? filters.credit : undefined;
+    if (
+      creditStageFilter &&
+      !(CUSTOMER_CREDIT_STAGES as readonly string[]).includes(creditStageFilter)
+    ) {
+      throw new BadRequestException(
+        `ขั้นเครดิตไม่ถูกต้อง: "${creditStageFilter}" (ค่าที่รับได้: ${CUSTOMER_CREDIT_STAGES.join(', ')})`,
+      );
+    }
+    const creditApprovedDays = isProspects
+      ? await readIntFlag(
+          db,
+          CRM_CREDIT_APPROVED_DAYS_KEY,
+          CRM_CREDIT_APPROVED_DAYS_DEFAULT,
+          CRM_FOLLOWUP_MIN_DAYS,
+          CRM_FOLLOWUP_MAX_DAYS,
+        )
+      : CRM_CREDIT_APPROVED_DAYS_DEFAULT;
+    // เกณฑ์ "ประกันร้านเหลือไม่เกิน N วัน" — ค่าตั้งของระบบ อ่านครั้งเดียวต่อคำขอ (แท็บผู้สนใจไม่อ่าน)
+    const warrantyEndingDays = isProspects
+      ? SHOP_WARRANTY_ENDING_DAYS
+      : await readIntFlag(
+          db,
+          CRM_SHOP_WARRANTY_ENDING_DAYS_KEY,
+          SHOP_WARRANTY_ENDING_DAYS,
+          CRM_SHOP_WARRANTY_ENDING_MIN_DAYS,
+          CRM_SHOP_WARRANTY_ENDING_MAX_DAYS,
+        );
 
     const where: Prisma.CustomerWhereInput = { deletedAt: null };
     /** ตัวกรองทั้งหมด **ยกเว้น** มุมมอง — viewCounts นับจากชุดนี้ (ดู §2.7) */
@@ -677,6 +722,15 @@ export class CustomerQueryService {
       });
     }
 
+    if (warrantyFilter) {
+      if (warrantyFilter !== 'SHOP_ENDING') {
+        throw new BadRequestException(
+          `ตัวกรองประกันไม่ถูกต้อง: "${warrantyFilter}" (ค่าที่รับได้: SHOP_ENDING)`,
+        );
+      }
+      filterAnd.push(shopWarrantyEndingWhere(asOf, warrantyEndingDays));
+    }
+
     let filterBaseWhere: Prisma.CustomerWhereInput = filterAnd.length
       ? { ...where, AND: filterAnd }
       : where;
@@ -705,6 +759,23 @@ export class CustomerQueryService {
       };
       scopedWhere = { AND: [plan.customer, await scopePartyCustomerWhere(plan, scopedWhere)] };
     }
+
+    // ขั้นเครดิต (CRM ก้อน 1B) — โหลดหลังด่านระบบสิทธิ์รายคน:
+    // - ไม่มีสิทธิ์อ่านสถานะเครดิตครบ = ไม่อ่านตารางใบตรวจเครดิตเลย (การ์ดเป็น 0/null อยู่แล้ว)
+    // - อ่านเฉพาะคนที่คำขอนี้แสดงได้ (scopedWhere ก่อนกรองขั้นเครดิต) ⇒ การเตรียมเครดิตของระบบสิทธิ์รายคน
+    //   ใช้ชุดที่เตรียมไว้ข้างบนแล้ว ไม่อ่านคนที่ไม่เกี่ยว
+    let creditStages = new Map<string, CreditStageEntry>();
+    if (isProspects && (!plan || plan.creditAuthorityComplete())) {
+      creditStages = await loadCreditStages(db, scopedWhere);
+      if (plan && creditStages.size) creditStages = await visibleCreditStages(plan, creditStages);
+    }
+    if (creditStageFilter) {
+      const stageFilter: Prisma.CustomerWhereInput = {
+        id: { in: customerIdsInStage(creditStages, creditStageFilter as CustomerCreditStage) },
+      };
+      filterBaseWhere = { AND: [filterBaseWhere, stageFilter] };
+      scopedWhere = { AND: [scopedWhere, stageFilter] };
+    }
     if (limit > 200) assertExportRowCount(await db.customer.count({ where: scopedWhere }));
 
     // Determine sort order
@@ -726,7 +797,18 @@ export class CustomerQueryService {
     // here; PII and full customer rows remain bounded to the requested page.
     let matchedIds: string[] | undefined;
     let tierById: Awaited<ReturnType<CustomerTierService['getCustomerTiers']>> | undefined;
-    if (tier || sortBy === 'creditScore' || (plan && sortBy === 'contractCount')) {
+    // credit=APPROVED_WAITING ไม่ระบุการเรียง = ค้างนานก่อน (ช่อง "ค้างมากี่วัน") — วันเริ่มขั้นอยู่นอก Prisma
+    const creditWaitingSort = creditStageFilter === 'APPROVED_WAITING' && !sortBy;
+    // warranty=SHOP_ENDING ไม่ระบุการเรียง = หมดใกล้ก่อน — วันหมดที่ใกล้สุดเป็น aggregate ที่ Prisma orderBy ไม่ได้
+    const warrantySort = warrantyFilter === 'SHOP_ENDING' && !sortBy;
+    let warrantyEnding: Map<string, ShopWarrantyEnding> | undefined;
+    if (
+      tier ||
+      sortBy === 'creditScore' ||
+      (plan && sortBy === 'contractCount') ||
+      creditWaitingSort ||
+      warrantySort
+    ) {
       if (tier && !(CUSTOMER_TIERS as readonly string[]).includes(tier)) {
         throw new BadRequestException('ระดับลูกค้าไม่ถูกต้อง');
       }
@@ -768,6 +850,28 @@ export class CustomerQueryService {
             (order === 'asc' ? 1 : -1) * (a._count.contracts - b._count.contracts) ||
             a.id.localeCompare(b.id),
         );
+      if (creditWaitingSort)
+        matching.sort(
+          (a, b) =>
+            (creditStages.get(a.id)?.since.getTime() ?? Number.MAX_SAFE_INTEGER) -
+              (creditStages.get(b.id)?.since.getTime() ?? Number.MAX_SAFE_INTEGER) ||
+            a.id.localeCompare(b.id),
+        );
+      if (warrantySort) {
+        warrantyEnding = await loadShopWarrantyEnding(
+          db,
+          matching.map((customer) => customer.id),
+          asOf,
+          warrantyEndingDays,
+          plan,
+        );
+        matching.sort(
+          (a, b) =>
+            (warrantyEnding!.get(a.id)?.endDate.getTime() ?? Number.MAX_SAFE_INTEGER) -
+              (warrantyEnding!.get(b.id)?.endDate.getTime() ?? Number.MAX_SAFE_INTEGER) ||
+            a.id.localeCompare(b.id),
+        );
+      }
       matchedIds = matching.map((customer) => customer.id);
     }
     const selectedIds = matchedIds?.slice((page - 1) * limit, page * limit);
@@ -792,10 +896,19 @@ export class CustomerQueryService {
       : isProspects
         ? [
             contactedWithin(asOf, 6),
-            { creditCheckStatus: 'UNDER_REVIEW' },
-            // PRE_CHECK_PASSED เขียนไม่ได้จริงในโค้ดปัจจุบัน (checkType default FULL) ⇒ นับรวมสองค่า
-            { creditCheckStatus: { in: ['PRE_CHECK_PASSED', 'FULL_CHECK_PASSED'] } },
+            // การ์ดเครดิตนับจากใบตรวจเครดิตจริง (customer-credit-stage.ts) — ลำดับต้องตรง PROSPECT_CREDIT_KPI_INDEXES
+            { id: { in: customerIdsInStage(creditStages, 'CHECKING') } },
+            { id: { in: customerIdsInStage(creditStages, 'APPROVED_WAITING') } },
             silentBeyond(asOf, 29),
+            {
+              id: {
+                in: customerIdsInStage(
+                  creditStages,
+                  'APPROVED_WAITING',
+                  overdueCutoff(asOf, creditApprovedDays),
+                ),
+              },
+            },
           ]
         : [
             { contracts: { some: { deletedAt: null, status: { in: BOUGHT_CONTRACT_STATUSES } } } },
@@ -806,6 +919,8 @@ export class CustomerQueryService {
             // ⇒ ยังนับได้แม้ห้องแชทถูกลบไปแล้ว/ถูกรวมเข้าคนจริงแล้ว
             // 🔴 R16: ใช้ค่าคงที่เดียวกับตัวกรอง fromChat=true (CHAT_SOURCE_WHERE) ห้ามเขียนสูตรซ้ำ
             CHAT_SOURCE_WHERE,
+            // index 5 — การ์ด "ผ่อนหมด" (CRM ก้อน 1B)
+            { contracts: { some: { deletedAt: null, status: { in: CLOSED_CONTRACT_STATUSES } } } },
           ];
 
     const [data, total, kpiCounts, viewCountPair] = await Promise.all([
@@ -824,7 +939,10 @@ export class CustomerQueryService {
       // KPI ทุกใบผูกกับ where ของหน้านี้ (filter-scoped) — เดิมนับทั้งฐานโดยไม่สนตัวกรองเลย
       Promise.all(
         kpiPredicates.map(async (predicate, index) =>
-          plan && isProspects && (index === 1 || index === 2) && !plan.creditAuthorityComplete()
+          plan &&
+          isProspects &&
+          PROSPECT_CREDIT_KPI_INDEXES.has(index) &&
+          !plan.creditAuthorityComplete()
             ? 0
             : db.customer.count({
                 where: {
@@ -834,7 +952,9 @@ export class CustomerQueryService {
                       ? await scopePartyCustomerWhere(
                           plan,
                           predicate,
-                          !isProspects && (index === 0 || index === 3) ? 'finance' : 'purchase',
+                          !isProspects && (index === 0 || index === 3 || index === 5)
+                            ? 'finance'
+                            : 'purchase',
                         )
                       : predicate,
                     ...tierScope,
@@ -884,7 +1004,7 @@ export class CustomerQueryService {
     // 🔴 การเพิ่มข้อมูลต่อหน้าทั้งหมดอยู่ใน Promise.all เดียว และทุกตัวรับ `db` ต่อ
     // ⇒ จำนวน query คงที่ต่อหน้า และ export ไม่หลุดออกนอก snapshot ของตัวเอง
     // tier เรียกได้ **ครั้งเดียว** ต่อหน้า (e2e sales-export-snapshot ล็อกไว้)
-    const [pageTiers, purchaseById, chatById] = await Promise.all([
+    const [pageTiers, purchaseById, chatById, endingById] = await Promise.all([
       isProspects
         ? Promise.resolve(new Map<string, { tier: string }>())
         : (tierById ?? this.tierService.getCustomerTiers(pageIds, db, asOf)),
@@ -892,6 +1012,9 @@ export class CustomerQueryService {
         ? Promise.resolve(new Map<string, CustomerPurchaseSummary>())
         : this.purchaseSummary.forCustomers(pageIds, db),
       this.chatRooms.forCustomers(pageIds, db),
+      warrantyFilter === 'SHOP_ENDING'
+        ? (warrantyEnding ?? loadShopWarrantyEnding(db, pageIds, asOf, warrantyEndingDays, plan))
+        : Promise.resolve(new Map<string, ShopWarrantyEnding>()),
     ]);
 
     const summary: ManagedCustomerQueryKpis = isProspects
@@ -899,8 +1022,10 @@ export class CustomerQueryService {
           total,
           contacted7d: kpiCounts[0] ?? 0,
           checkingCredit: kpiCounts[1] ?? 0,
-          prechecked: kpiCounts[2] ?? 0,
+          creditApproved: kpiCounts[2] ?? 0,
           silent30d: kpiCounts[3] ?? 0,
+          creditApprovedOverdue: kpiCounts[4] ?? 0,
+          creditApprovedOverdueDays: creditApprovedDays,
         }
       : {
           total,
@@ -909,6 +1034,9 @@ export class CustomerQueryService {
           externalFinance: kpiCounts[2] ?? 0,
           overdue: kpiCounts[3] ?? 0,
           fromChat: kpiCounts[4] ?? 0,
+          closed: kpiCounts[5] ?? 0,
+          // ค่าตั้ง ไม่ใช่ข้อมูล ⇒ ระบบสิทธิ์รายคนไม่ตั้งเป็น null
+          shopWarrantyEndingDays: warrantyEndingDays,
         };
     const viewCounts = {
       customers: viewCountPair[0] as number | null,
@@ -918,6 +1046,7 @@ export class CustomerQueryService {
       if (!plan.has('contracts.read', 'FINANCE') && 'installment' in summary) {
         summary.installment = null;
         summary.overdue = null;
+        summary.closed = null;
       }
       if (!plan.has('sales.read', 'SHOP') && 'cash' in summary) {
         summary.cash = null;
@@ -937,7 +1066,8 @@ export class CustomerQueryService {
       )
         if ('checkingCredit' in summary) {
           summary.checkingCredit = null;
-          summary.prechecked = null;
+          summary.creditApproved = null;
+          summary.creditApprovedOverdue = null;
         }
       if (!plan.company('contracts.read', 'FINANCE') || !plan.company('sales.read', 'SHOP')) {
         viewCounts.prospects = null;
@@ -975,6 +1105,8 @@ export class CustomerQueryService {
           tags: (row.tags ?? []) as Array<{ tag: string }>,
           creditCheckStatus: row.creditCheckStatus as string,
           latestCreditScore: latestCredit?.aiScore ?? null,
+          creditStage: creditStages.get(row.id)?.stage ?? null,
+          creditStageSince: creditStages.get(row.id)?.since.toISOString() ?? null,
           lastContactAt: chat?.lastContactAt ?? null,
           lastContactSource: chat?.lastContactSource ?? null,
           assignedTo: chat?.assignedTo ?? null,
@@ -1031,6 +1163,12 @@ export class CustomerQueryService {
         purchase: purchaseSummary?.purchase ?? null,
         latestPurchase: purchaseSummary?.latestPurchase ?? null,
         warranty: purchaseSummary?.warranty ?? null,
+        shopWarrantyEnding: (() => {
+          const ending = endingById.get(row.id);
+          return ending
+            ? { endDate: ending.endDate.toISOString(), daysLeft: ending.daysLeft }
+            : null;
+        })(),
         installmentBalance: purchaseSummary?.installmentBalance ?? null,
         chatRooms,
       };

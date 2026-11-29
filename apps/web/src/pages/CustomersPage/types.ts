@@ -1,5 +1,6 @@
 import type {
   ChatLogo,
+  CustomerCreditStage,
   CustomerInstallmentState,
   CustomerPurchasedWithin,
   CustomerPurchaseKind,
@@ -12,6 +13,7 @@ import type { CustomerTier } from '@/types/customer-tier';
 
 export type {
   ChatLogo,
+  CustomerCreditStage,
   CustomerInstallmentState,
   CustomerPurchaseKind,
   CustomerPurchasedWithin,
@@ -65,6 +67,12 @@ export interface CustomerInstallmentBalance {
   openContracts: number;
 }
 
+/** วันหมดประกันร้านที่ใกล้สุดของคนนี้ — มีค่าเฉพาะเมื่อกรอง warranty=SHOP_ENDING (CRM ก้อน 1B) */
+export interface CustomerShopWarrantyEnding {
+  endDate: string;
+  daysLeft: number;
+}
+
 /** แท็บ "ลูกค้า" — PLAN §1.2 */
 export interface CustomerRow {
   id: string;
@@ -87,6 +95,7 @@ export interface CustomerRow {
   purchase?: CustomerPurchaseSummary;
   latestPurchase?: CustomerLatestPurchase | null;
   warranty?: CustomerWarranty | null;
+  shopWarrantyEnding?: CustomerShopWarrantyEnding | null;
   installmentBalance?: CustomerInstallmentBalance | null;
   chatRooms?: CustomerChatRoom[];
   /** ผู้สนใจอัตโนมัติจากแชท (API ตัดสินให้) — แท็บลูกค้าไม่มี แต่ตัวเลือกลูกค้า (ไม่ส่ง view) ได้แถวเดียวกัน */
@@ -108,6 +117,10 @@ export interface ProspectRow {
   tags: { tag: CustomerTagType }[];
   creditCheckStatus: string;
   latestCreditScore: number | null;
+  /** ขั้นเครดิตที่ API คำนวณสด (CRM ก้อน 1B) — null = ไม่มีขั้น หรือระบบสิทธิ์รายคนอ่านใบตรวจไม่ครบ */
+  creditStage?: CustomerCreditStage | null;
+  /** CHECKING = วันส่งใบตรวจ · APPROVED_WAITING = วันยืนยันยอดผ่อน */
+  creditStageSince?: string | null;
   lastContactAt: string | null;
   lastContactSource: 'CUSTOMER' | 'ROOM' | null;
   assignedTo: { id: string; name: string } | null;
@@ -122,14 +135,20 @@ export interface CustomerTabSummary {
   externalFinance: number;
   overdue: number;
   fromChat: number;
+  closed: number;
+  /** เกณฑ์ "ประกันร้านเหลือไม่เกิน N วัน" — SystemConfig `crm_shop_warranty_ending_days` */
+  shopWarrantyEndingDays: number;
 }
 
 export interface ProspectTabSummary {
   total: number;
   contacted7d: number;
   checkingCredit: number;
-  prechecked: number;
+  creditApproved: number;
   silent30d: number;
+  creditApprovedOverdue: number;
+  /** เกณฑ์ "ค้างเกิน N วัน" จาก API — ห้ามตั้งเลขเอง */
+  creditApprovedOverdueDays: number;
 }
 
 export interface CustomerViewCounts {

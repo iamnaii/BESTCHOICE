@@ -2,10 +2,16 @@ import { outstandingOf, UNPAID_INSTALLMENT_WHERE } from '../../contracts/contrac
 import { currentPartyQuery } from '../../employee-access/access-party-query-plan';
 import { domainAccessClient } from '../../employee-access/access-execution-context';
 import { calculatePaymentWatchRisk, LATE_PAYMENT_SQL } from '../../../utils/payment-watch-risk.util';
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import type { CreditFunnelPeriod, CreditFunnelResponse } from '@installment/shared';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CustomerQueryService } from './customer-query.service';
+import {
+  buildCreditFunnel,
+  creditFunnelSince,
+  loadCreditFunnelEntries,
+} from './customer-credit-funnel';
 
 /**
  * Read-only analytics / reporting slice of the decomposed CustomersService.
@@ -25,6 +31,21 @@ export class CustomerAnalyticsService {
 
   private get prisma() {
     return domainAccessClient(this.basePrisma);
+  }
+
+  /**
+   * ตาราง "อัตราผ่านแต่ละช่วง" (CRM ก้อน 1B-2) — นับทั้งระบบ ไม่แยกสาขา (คำตัดสินเจ้าของ 2026-11-29)
+   * route นี้ไม่มีขอบเขตของระบบสิทธิ์รายคน ⇒ พนักงานที่อยู่ในระบบนั้น (ไม่ใช่เจ้าของ) ได้ 403 จาก guard
+   * ถ้าวันหน้ามีคนต่อ boundary ให้ route นี้โดยไม่ทำขอบเขต ด่านนี้ปิดไว้ก่อน
+   */
+  async getCreditFunnel(
+    period: CreditFunnelPeriod,
+    asOf: Date = new Date(),
+  ): Promise<CreditFunnelResponse> {
+    if (currentPartyQuery()) throw new ForbiddenException('ไม่มีสิทธิ์เข้าถึงงานนี้');
+    const since = creditFunnelSince(period, asOf);
+    const entries = await loadCreditFunnelEntries(this.prisma, since, asOf);
+    return buildCreditFunnel(entries, period, since, asOf);
   }
 
   async getReferralStats(limit = 10) {

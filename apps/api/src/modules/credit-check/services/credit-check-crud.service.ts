@@ -7,6 +7,18 @@ import { CreditCheckRiskService } from './credit-check-risk.service';
 import { creditHistoryAccess, CreditHistoryActor } from './room-credit-access';
 import { approvalHistoryInclude } from './credit-approval';
 import { lockCreditCustomer } from './room-credit-history';
+import { readIntFlag } from '../../../utils/config.util';
+import {
+  awaitingConfirmWhere,
+  CREDIT_QUEUE_OVERDUE_DAYS_DEFAULT,
+  CREDIT_QUEUE_OVERDUE_DAYS_KEY,
+  CREDIT_QUEUE_OVERDUE_DAYS_MAX,
+  CREDIT_QUEUE_OVERDUE_DAYS_MIN,
+  loadAwaitingConfirmIds,
+  NEEDS_DECISION,
+  needsDecisionWhere,
+  overdueCutoff,
+} from './credit-queue';
 
 /**
  * CRUD sub-service for credit-check. Plain class (NOT @Injectable) —
@@ -34,8 +46,23 @@ export class CreditCheckCrudService {
     branchId?: string;
     checkedById?: string;
   }, actor?: CreditHistoryActor) {
+    // ชุด "รอยืนยันยอดผ่อน" ใช้ทั้งตัวกรองคิว ป้ายต่อแถว และตัวนับบนการ์ด (credit-queue.ts)
+    const [awaitingIds, overdueDays] = await Promise.all([
+      loadAwaitingConfirmIds(this.prisma),
+      readIntFlag(
+        this.prisma,
+        CREDIT_QUEUE_OVERDUE_DAYS_KEY,
+        CREDIT_QUEUE_OVERDUE_DAYS_DEFAULT,
+        CREDIT_QUEUE_OVERDUE_DAYS_MIN,
+        CREDIT_QUEUE_OVERDUE_DAYS_MAX,
+      ),
+    ]);
+    const isQueue = filters.status === NEEDS_DECISION;
+
     const where: Record<string, unknown> = { deletedAt: null, ...creditHistoryAccess(actor) };
-    if (filters.status) where.status = filters.status;
+    // ใช้ AND ไม่ใช่ OR ระดับบน — creditHistoryAccess(actor) อาจมี OR ของตัวเองอยู่แล้ว (ไม่มี AND)
+    if (isQueue) where.AND = [needsDecisionWhere(awaitingIds)];
+    else if (filters.status) where.status = filters.status;
     if (filters.search) {
       where.customer = { name: { contains: filters.search, mode: 'insensitive' } };
     }
@@ -50,17 +77,22 @@ export class CreditCheckCrudService {
     }
     if (filters.checkedById) where.checkedById = filters.checkedById;
 
-    // การ์ดสรุปนับทุกสถานะ — หน้าคิวเปิดมาที่ MANUAL_REVIEW ถ้ากรองสถานะด้วย การ์ดอื่นจะเป็น 0 เสมอ
+    // การ์ดสรุปนับทุกสถานะ — หน้าคิวเปิดมาที่คิวงาน ถ้ากรองสถานะด้วย การ์ดอื่นจะเป็น 0 เสมอ
     const summaryWhere = { ...where };
     delete summaryWhere.status;
+    delete summaryWhere.AND;
+    const cardsWhere = summaryWhere as Prisma.CreditCheckWhereInput;
 
     const page = filters.page || 1;
     const limit = Math.min(filters.limit || 50, 200);
 
-    const [data, total, summaryData] = await Promise.all([
+    const [rows, total, summaryData, awaitingConfirmCount, overdueCount] = await Promise.all([
       this.prisma.creditCheck.findMany({
         where,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        // คิวงานเรียงรายที่รอนานที่สุดก่อน — ตัวกรองอื่นเรียงใหม่ก่อนเหมือนเดิม
+        orderBy: isQueue
+          ? [{ createdAt: 'asc' }, { id: 'asc' }]
+          : [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
         include: {
@@ -75,7 +107,23 @@ export class CreditCheckCrudService {
         where: summaryWhere,
         select: { status: true, aiScore: true },
       }),
+      this.prisma.creditCheck.count({ where: { AND: [cardsWhere, awaitingConfirmWhere(awaitingIds)] } }),
+      this.prisma.creditCheck.count({
+        where: {
+          AND: [
+            cardsWhere,
+            needsDecisionWhere(awaitingIds),
+            { createdAt: { lte: overdueCutoff(new Date(), overdueDays) } },
+          ],
+        },
+      }),
     ]);
+    const awaitingSet = new Set(awaitingIds);
+    // เงื่อนไขเดียวกับ awaitingConfirmWhere — แถวที่ถูกตัดสิน/ผูกสัญญาหลังโหลดชุดเลขไม่ติดป้าย
+    const data = rows.map((row) => ({
+      ...row,
+      awaitingConfirm: awaitingSet.has(row.id) && row.status === 'APPROVED' && !row.contractId,
+    }));
 
     // Calculate summary stats
     const pendingAndReview = summaryData.filter((c) => c.status === 'PENDING' || c.status === 'MANUAL_REVIEW').length;
@@ -96,6 +144,9 @@ export class CreditCheckCrudService {
         approvedCount: approved,
         rejectedCount: rejected,
         avgScore,
+        awaitingConfirmCount,
+        overdueCount,
+        overdueDays,
       },
     };
   }

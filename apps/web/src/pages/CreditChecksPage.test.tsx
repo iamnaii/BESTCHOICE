@@ -20,6 +20,8 @@ const row = {
   },
 };
 let rows: unknown[] = [row];
+const baseSummary = { totalCount: 1, pendingCount: 1, approvedCount: 0, rejectedCount: 0, avgScore: 0 };
+let summary: Record<string, unknown> = baseSummary;
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { role: auth.role } }) }));
 vi.mock('@/lib/api', () => ({
   default: {
@@ -30,13 +32,7 @@ vi.mock('@/lib/api', () => ({
         total: 1,
         page: 1,
         totalPages: 1,
-        summary: {
-          totalCount: 1,
-          pendingCount: 1,
-          approvedCount: 0,
-          rejectedCount: 0,
-          avgScore: 0,
-        },
+        summary,
       },
     })),
   },
@@ -44,7 +40,13 @@ vi.mock('@/lib/api', () => ({
 }));
 import CreditChecksPage from './CreditChecksPage';
 import api from '@/lib/api';
-beforeEach(() => { rows = [row]; auth.role = 'OWNER'; vi.mocked(api.post).mockReset(); });
+beforeEach(() => {
+  rows = [row];
+  summary = baseSummary;
+  auth.role = 'OWNER';
+  vi.mocked(api.post).mockReset();
+  vi.mocked(api.get).mockClear();
+});
 function showQueue() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><CreditChecksPage /></MemoryRouter></QueryClientProvider>);
 }
@@ -139,4 +141,89 @@ it('distinguishes a debounced empty search from an empty review queue and restor
   expect(screen.queryByText(/เคลียร์หมดแล้ว|อีก 1 รายการยังรอผลวิเคราะห์/)).not.toBeInTheDocument();
   fireEvent.change(search, { target: { value: '' } });
   expect(await screen.findByText(/อีก 1 รายการยังรอผลวิเคราะห์/)).toBeInTheDocument();
+});
+
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000 - 60_000).toISOString();
+
+it('เปิดมาที่คิวงาน (NEEDS_DECISION) ไม่ใช่ MANUAL_REVIEW', async () => {
+  showQueue();
+  await screen.findByText('ลูกค้าทดสอบ');
+  expect(api.get).toHaveBeenCalledWith(
+    '/credit-checks',
+    expect.objectContaining({ params: expect.objectContaining({ status: 'NEEDS_DECISION' }) }),
+  );
+});
+
+it('บอกว่ารอมากี่วัน และติดป้ายเมื่อเกินเกณฑ์จาก API', async () => {
+  rows = [{ ...row, createdAt: daysAgo(3) }];
+  summary = { ...baseSummary, overdueCount: 1, overdueDays: 2 };
+  showQueue();
+  expect(await screen.findByText('3 วัน')).toBeInTheDocument();
+  expect(screen.getByText('เกิน 2 วัน')).toBeInTheDocument();
+  expect(screen.getByText('รอเกิน 2 วัน 1 ราย')).toBeInTheDocument();
+});
+
+it('ไม่ติดป้ายเมื่อยังไม่ถึงเกณฑ์', async () => {
+  rows = [{ ...row, createdAt: daysAgo(1) }];
+  summary = { ...baseSummary, overdueDays: 2 };
+  showQueue();
+  expect(await screen.findByText('1 วัน')).toBeInTheDocument();
+  expect(screen.queryByText('เกิน 2 วัน')).not.toBeInTheDocument();
+});
+
+it('ใบที่ AI ให้ผ่านแต่ยังไม่มีผลอนุมัติ: ป้ายบอกว่าทำสัญญาไม่ได้ และปุ่มยืนยันยอดผ่อนเปิดฟอร์มยอดผ่อน', async () => {
+  rows = [{ ...row, status: 'APPROVED', awaitingConfirm: true, approvals: [] }];
+  showQueue();
+  expect(await screen.findByText('AI ให้ผ่าน · รอยืนยันยอดผ่อน')).toBeInTheDocument();
+  expect(screen.getByText('ยังทำสัญญาไม่ได้จนกว่าจะยืนยันยอดผ่อน')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'ยืนยันยอดผ่อน' }));
+  expect(screen.getByLabelText(/รายได้ประจำที่ยืนยัน/)).toBeInTheDocument();
+});
+
+it('ใบที่ผลอนุมัติเดิมใช้ไม่ได้แล้ว: ป้ายรอยืนยันยอดผ่อนใหม่', async () => {
+  rows = [{
+    ...row,
+    status: 'APPROVED',
+    awaitingConfirm: true,
+    approvals: [{ id: 'old', approvedMonthlyPayment: '1500', salaryPayDay: 31, usedByContractId: 'deleted-draft', supersededAt: null }],
+  }];
+  showQueue();
+  expect(await screen.findByText('รอยืนยันยอดผ่อนใหม่')).toBeInTheDocument();
+  expect(screen.getByText('ผลอนุมัติเดิมใช้ไม่ได้แล้ว — ยังทำสัญญาไม่ได้จนกว่าจะยืนยันยอดผ่อนใหม่')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'ยืนยันยอดผ่อน' })).toBeInTheDocument();
+});
+
+it('การ์ดย้ายกลุ่มรอยืนยันจาก "ผ่าน" ไป "รอตรวจ"', async () => {
+  summary = { ...baseSummary, pendingCount: 4, approvedCount: 10, awaitingConfirmCount: 3 };
+  showQueue();
+  await screen.findByText('ลูกค้าทดสอบ');
+  expect(screen.getByText('รอตรวจ').parentElement).toHaveTextContent('7');
+  expect(screen.getByText('ผ่าน', { selector: 'div' }).parentElement).toHaveTextContent('7');
+});
+
+it('ใบรอผลวิเคราะห์บอกวันที่รอ แต่ไม่ติดป้ายเกินเกณฑ์ (ตัวนับบนการ์ดไม่นับกลุ่มนี้)', async () => {
+  rows = [{ ...row, status: 'PENDING', createdAt: daysAgo(5) }];
+  summary = { ...baseSummary, overdueDays: 2 };
+  showQueue();
+  expect(await screen.findByText('5 วัน')).toBeInTheDocument();
+  expect(screen.queryByText('เกิน 2 วัน')).not.toBeInTheDocument();
+});
+
+it('ใบรอยืนยันยอดผ่อนใหม่ไม่แสดงยอดอนุมัติเดิมที่ใช้ไม่ได้แล้ว', async () => {
+  rows = [{
+    ...row,
+    status: 'APPROVED',
+    awaitingConfirm: true,
+    approvals: [{ id: 'old', approvedMonthlyPayment: '1500', salaryPayDay: 31, usedByContractId: 'deleted-draft', supersededAt: null }],
+  }];
+  showQueue();
+  await screen.findByText('รอยืนยันยอดผ่อนใหม่');
+  expect(screen.queryByText(/อนุมัติค่างวดไม่เกิน/)).not.toBeInTheDocument();
+});
+
+it('หัวคอลัมน์เป็น "รอมาแล้ว" ในคิวงาน', async () => {
+  showQueue();
+  await screen.findByText('ลูกค้าทดสอบ');
+  expect(screen.getByText('รอมาแล้ว')).toBeInTheDocument();
+  expect(screen.queryByText('วันที่ตรวจ')).not.toBeInTheDocument();
 });

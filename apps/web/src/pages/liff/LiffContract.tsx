@@ -26,6 +26,10 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LIFF_ERRORS } from '@/constants/liff-errors';
 import LiffConsentModal from './components/LiffConsentModal';
+import LiffJourneyCard from './components/LiffJourneyCard';
+import LiffWarrantyCard from './components/LiffWarrantyCard';
+import LiffPurchasesSection from './components/LiffPurchasesSection';
+import LiffCashBuyerView from './components/LiffCashBuyerView';
 
 import type {
   LiffPayment as Payment,
@@ -226,7 +230,21 @@ export default function LiffContract() {
     );
   }
 
+  // API เก่า (ก่อน CRM ก้อน 2) ไม่ส่ง purchases/warrantyTerms — ถือว่าว่าง
+  const purchases = data?.purchases ?? [];
+  const warrantyTerms = data?.warrantyTerms ?? [];
+
   if (!data || data.contracts.length === 0) {
+    if (data && purchases.length > 0) {
+      return (
+        <LiffCashBuyerView
+          customerName={data.customer.name}
+          purchases={purchases}
+          terms={warrantyTerms}
+          lineId={lineId}
+        />
+      );
+    }
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
         <Card className="max-w-md w-full">
@@ -525,6 +543,13 @@ export default function LiffContract() {
           <div className="h-px flex-1 bg-gradient-to-r from-border to-transparent" />
         </div>
 
+        {/* CRM ก้อน 2 — สถานะของคุณ (API เก่าไม่ส่ง journey = ไม่แสดง) */}
+        {contract.journey && (
+          <section className="relative z-[1] mt-4 px-5">
+            <LiffJourneyCard journey={contract.journey} totalMonths={totalCount} />
+          </section>
+        )}
+
         {/* Contract detail card */}
         <section className="relative z-[1] mt-4 px-5">
           <div className="rounded-[22px] border border-border/50 bg-card p-5 shadow-sm">
@@ -597,6 +622,21 @@ export default function LiffContract() {
             </a>
           )}
         </section>
+
+        {/* CRM ก้อน 2 — ประกันเครื่องของสัญญาที่เลือก */}
+        {contract.warranty && (
+          <>
+            <div className="relative z-[1] mt-9 flex items-center gap-3 px-5">
+              <span className="text-[10.5px] font-semibold uppercase tracking-[0.18em] text-muted-foreground leading-snug">
+                ประกันเครื่อง
+              </span>
+              <div className="h-px flex-1 bg-gradient-to-r from-border to-transparent" />
+            </div>
+            <section className="relative z-[1] mt-4 px-5">
+              <LiffWarrantyCard device={contract.warranty} terms={warrantyTerms} />
+            </section>
+          </>
+        )}
 
         {/* Schedule section header */}
         <div className="relative z-[1] mt-9 flex items-center gap-3 px-5">
@@ -735,6 +775,11 @@ export default function LiffContract() {
             โปรไฟล์ของฉัน
           </a>
         </section>
+
+        {/* CRM ก้อน 2 — เครื่องซื้อสดของลูกค้าที่มีสัญญาด้วย (คำตัดสินเจ้าของ 29 พ.ย.: แสดงท้ายหน้า) */}
+        {purchases.length > 0 && (
+          <LiffPurchasesSection heading="เครื่องอื่นที่ซื้อกับร้าน" purchases={purchases} terms={warrantyTerms} />
+        )}
 
         {/* Trust footer */}
         <footer className="relative z-[1] mt-10 px-5">

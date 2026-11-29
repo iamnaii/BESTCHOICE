@@ -1,14 +1,22 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { LiffContractResponse } from '@installment/shared';
+import { splitWarrantyTerms } from '@installment/shared';
+import { SHOP_WARRANTY_CONTRACT_STATUSES } from '../customers/services/customer-warranty-ending';
+import { loadReceiptTerms } from '../sales/services/receipt-terms';
+import {
+  PURCHASE_SALE_SELECT,
+  PURCHASE_SALE_WHERE,
+  WARRANTY_PRODUCT_SELECT,
+  toDeviceWarranty,
+  toPurchases,
+} from './services/device-warranty-view';
+import { JOURNEY_APPROVAL_SELECT, buildContractJourney } from './services/contract-journey';
 import { unlinkFinanceLine } from './services/finance-line-link';
 import { findOtpVerifiedCustomerId } from './services/otp-verified-customer';
 import { GRANTED_LINE_FINANCE_CONSENT_WHERE } from '../pdpa/line-finance-consent';
-import type { LiffDownloadKind } from './services/liff-download-ticket.service';
+import type { LiffEDocumentKind } from './services/liff-download-ticket.service';
 import { toNum, calcOutstanding } from '../../utils/decimal.util';
-// Return types for LIFF API (mirrors packages/shared/src/liff-types.ts)
-interface LiffPaymentItem { installmentNo: number; dueDate: string; amountDue: number; amountPaid: number; lateFee: number; status: string; paidDate: string | null; paymentMethod: string | null; }
-interface LiffContractItem { id: string; contractNumber: string; status: string; dunningStage: string; daysOverdue: number; product: string; sellingPrice: number; downPayment: number; monthlyPayment: number; totalMonths: number; paidInstallments: number; totalOutstanding: number; createdAt: string; payments: LiffPaymentItem[]; }
-interface LiffContractResponse { customer: { name: string }; contracts: LiffContractItem[]; }
 interface LiffHistoryPayment { contractNumber: string; installmentNo: number; amountPaid: number; paidDate: string | null; paymentMethod: string | null; lateFee: number; receiptId: string | null; }
 interface LiffHistoryResponse { customer: { name: string }; payments: LiffHistoryPayment[]; }
 interface LiffProfileResponse { name: string; phone: string; lineDisplayName: string; contractCount: number; totalPoints: number; }
@@ -45,10 +53,8 @@ export class LiffApiService {
         id: true,
         name: true,
         contracts: {
-          where: {
-            status: { in: ['ACTIVE', 'OVERDUE', 'DEFAULT', 'COMPLETED', 'EARLY_PAYOFF'] },
-            deletedAt: null,
-          },
+          // CRM ก้อน 2 — รายการเดียวกับประกัน (สัญญาที่ลูกค้ายังถือเครื่อง)
+          where: { status: { in: SHOP_WARRANTY_CONTRACT_STATUSES }, deletedAt: null },
           orderBy: { createdAt: 'desc' },
           select: {
             id: true,
@@ -63,9 +69,11 @@ export class LiffApiService {
             monthlyPayment: true,
             totalMonths: true,
             createdAt: true,
-            product: {
-              select: { name: true, brand: true, model: true },
-            },
+            deviceReceivedAt: true,
+            shopWarrantyStartDate: true,
+            shopWarrantyEndDate: true,
+            product: { select: { name: true, ...WARRANTY_PRODUCT_SELECT } },
+            creditApprovals: JOURNEY_APPROVAL_SELECT,
             payments: {
               orderBy: { installmentNo: 'asc' },
               select: {
@@ -82,10 +90,15 @@ export class LiffApiService {
             },
           },
         },
+        // CRM ก้อน 2 — เครื่องที่ซื้อสด / ไฟแนนซ์นอก (การ์ดประกัน + ปุ่มดูใบเสร็จ)
+        sales: { where: PURCHASE_SALE_WHERE, orderBy: { createdAt: 'desc' }, select: PURCHASE_SALE_SELECT },
       },
     });
 
     if (!customer) return null;
+
+    const now = new Date();
+    const warrantyTerms = splitWarrantyTerms(await loadReceiptTerms(this.prisma));
 
     return {
       customer: { name: customer.name },
@@ -98,13 +111,12 @@ export class LiffApiService {
         // T4-C5 — compute days past due from the oldest unpaid installment.
         // The LIFF badge uses this number directly; service is the single
         // source of truth so the client never invents a count of its own.
-        const now = Date.now();
         const oldestUnpaid = c.payments
           .filter((p) => p.status !== 'PAID')
           .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())[0];
         const daysOverdue =
-          oldestUnpaid && oldestUnpaid.dueDate.getTime() < now
-            ? Math.floor((now - oldestUnpaid.dueDate.getTime()) / 86_400_000)
+          oldestUnpaid && oldestUnpaid.dueDate.getTime() < now.getTime()
+            ? Math.floor((now.getTime() - oldestUnpaid.dueDate.getTime()) / 86_400_000)
             : 0;
 
         return {
@@ -133,8 +145,12 @@ export class LiffApiService {
             paidDate: p.paidDate ? p.paidDate.toISOString() : null,
             paymentMethod: p.paymentMethod,
           })),
+          journey: buildContractJourney(c),
+          warranty: toDeviceWarranty(c.product, { contract: c }, now),
         };
       }),
+      purchases: toPurchases(customer.sales ?? [], now),
+      warrantyTerms,
     };
   }
 
@@ -291,7 +307,7 @@ export class LiffApiService {
    */
   async resolveDownloadDocumentId(
     lineId: string,
-    kind: LiffDownloadKind,
+    kind: LiffEDocumentKind,
     resourceId: string,
   ): Promise<string> {
     const customer = await this.findCustomerByLineId(lineId);
@@ -327,6 +343,20 @@ export class LiffApiService {
     });
     if (!doc) throw new NotFoundException('ไม่พบไฟล์ใบเสร็จ กรุณาติดต่อพนักงาน 063-134-6356');
     return doc.id;
+  }
+
+  /**
+   * ใบเสร็จขายสด/ไฟแนนซ์นอกของลูกค้าคนนี้ (CRM ก้อน 2) — ตรวจทั้งตอนออกตั๋วและตอนเปิด · ไม่ใช่ใบของเขา/ใบยกเลิก/ใบของสัญญาผ่อน = 404
+   * ตัวตน = แถว OTP (`findCustomerByLineId`) เหมือนเอกสารอื่นของหน้า LIFF การเงิน
+   */
+  async assertOwnSaleReceipt(lineId: string, saleId: string): Promise<void> {
+    const customer = await this.findCustomerByLineId(lineId);
+    if (!customer) throw new NotFoundException('ไม่พบข้อมูลลูกค้า');
+    const sale = await this.prisma.sale.findFirst({
+      where: { id: saleId, customerId: customer.id, ...PURCHASE_SALE_WHERE },
+      select: { id: true },
+    });
+    if (!sale) throw new NotFoundException('ไม่พบใบเสร็จ');
   }
 
   async countRecentPaymentLinks(contractId: string): Promise<number> {

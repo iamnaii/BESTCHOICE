@@ -1,13 +1,13 @@
 import { Search } from '@/lib/icons';
-import { PROSPECT_SOURCES } from '@installment/shared';
+import { CUSTOMER_CREDIT_STAGES, PROSPECT_SOURCES } from '@installment/shared';
 import ResponsiveFilterPanel from '@/components/ui/ResponsiveFilterPanel';
 import { Combobox } from '@/components/ui/combobox';
-import { customerCreditStatusMap } from '@/lib/status-badges';
+import { CREDIT_STAGE_LABELS } from './creditStageLabels';
 import FilterSelect, { type FilterOption } from './FilterSelect';
 import { SOURCE_LABELS } from './sourceLabels';
 
 /**
- * ตัวกรองแท็บ "ผู้สนใจ" — ค้นหา · ที่มา 148 · ผล pre-check 148 · แท็ก 148 ·
+ * ตัวกรองแท็บ "ผู้สนใจ" — ค้นหา · ที่มา 148 · ผลตรวจเครดิต 168 · แท็ก 148 ·
  * ติดต่อล่าสุด 156 · ผู้ดูแล 130
  */
 
@@ -16,17 +16,11 @@ export const PROSPECT_SEARCH_PLACEHOLDER = 'ค้นหาชื่อ, ชื�
 /** sentinel ของ "ยังไม่มีผู้ดูแล" — ใช้ได้ทุกบทบาทเพราะไม่ต้องมีรายชื่อพนักงาน */
 export const UNASSIGNED = 'unassigned';
 
-/**
- * `PRE_CHECK_PASSED` **ถอดจากดรอปดาวน์** (ยังอยู่ใน badge map เพื่ออ่านข้อมูลเก่า):
- * ไม่มีโค้ด production ที่ไหนเขียน `checkType: 'PRE'` เลย ⇒ ไม่มีแถวไหนในฐานข้อมูล
- * เป็นค่านี้ เลือกแล้วได้ 0 รายการทุกครั้ง — และการ์ด KPI "ผ่าน pre-check" ก็ยิง
- * `FULL_CHECK_PASSED` อยู่แล้ว (ดู `CustomerKpiCards.tsx`) ⇒ ดรอปดาวน์ต้องตรงกับการ์ด
- */
-const UNREACHABLE_PRECHECK = 'PRE_CHECK_PASSED';
-
-export const PROSPECT_PRECHECK_OPTIONS: FilterOption[] = Object.entries(customerCreditStatusMap)
-  .filter(([value]) => value !== UNREACHABLE_PRECHECK)
-  .map(([value, cfg]) => ({ value, label: cfg.label }));
+/** ค่าเดียวกับการ์ดเครดิต — ดรอปดาวน์กับการ์ดต้องให้ผลเดียวกัน */
+export const PROSPECT_CREDIT_OPTIONS: FilterOption[] = CUSTOMER_CREDIT_STAGES.map((value) => ({
+  value,
+  label: CREDIT_STAGE_LABELS[value],
+}));
 
 const TAG_LABELS: Record<string, string> = {
   VIP: 'VIP',
@@ -41,7 +35,7 @@ export default function ProspectFilterBar({
   search,
   setSearch,
   source,
-  precheck,
+  credit,
   tag,
   contacted,
   owner,
@@ -51,7 +45,7 @@ export default function ProspectFilterBar({
   search: string;
   setSearch: (value: string) => void;
   source: string;
-  precheck: string;
+  credit: string;
   tag: string;
   contacted: string;
   owner: string;
@@ -91,12 +85,12 @@ export default function ProspectFilterBar({
           ]}
         />
         <FilterSelect
-          ariaLabel="ผล pre-check"
-          placeholder="ทุกผล ตรวจเบื้องต้น"
-          width={148}
-          value={precheck}
-          onChange={(value) => setFilters({ precheck: value })}
-          groups={[{ options: PROSPECT_PRECHECK_OPTIONS }]}
+          ariaLabel="ผลตรวจเครดิต"
+          placeholder="ทุกผลตรวจเครดิต"
+          width={168}
+          value={credit}
+          onChange={(value) => setFilters({ credit: value })}
+          groups={[{ options: PROSPECT_CREDIT_OPTIONS }]}
         />
         <FilterSelect
           ariaLabel="แท็ก"

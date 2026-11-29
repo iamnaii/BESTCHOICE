@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RECEIPT_WARRANTY_TERMS, formatDefaultWarrantyTerms, resolveListingWarrantyTerms } from './sale-receipt';
+import {
+  DEFAULT_RECEIPT_WARRANTY_TERMS,
+  formatDefaultWarrantyTerms,
+  resolveListingWarrantyTerms,
+  splitWarrantyTerms,
+} from './sale-receipt';
 
 describe('shop warranty terms', () => {
   it('uses approved listing terms only for a covered device and preserves per-device terms', () => {
@@ -33,5 +38,22 @@ describe('shop warranty terms', () => {
         DEFAULT_RECEIPT_WARRANTY_TERMS,
       );
     }
+  });
+});
+
+describe('splitWarrantyTerms (CRM ก้อน 2 — หน้าต่างเงื่อนไขใน LINE)', () => {
+  it('ข้อความมาตรฐาน 6 ข้อ (เจ้าของเลือก 29 พ.ย.) แตกเป็นข้อละบรรทัด', () => {
+    const lines = splitWarrantyTerms(DEFAULT_RECEIPT_WARRANTY_TERMS);
+    expect(lines).toHaveLength(6);
+    expect(lines[0]).toMatch(/^1\. ระยะเวลารับประกัน/);
+    expect(lines[3]).toContain('เปลี่ยนเครื่องให้ภายใน 7 วันแรก');
+    expect(lines[5]).toBe('6. ระยะเวลาซ่อม 3–7 วันทำการ');
+  });
+
+  it('ค่าที่ตั้งทับ: ขึ้นบรรทัดใหม่หรือ "·" คั่นได้ · ไม่มีตัวคั่น = บรรทัดเดียว · ตัดช่องว่างและบรรทัดว่างทิ้ง', () => {
+    expect(splitWarrantyTerms('  ประกันร้าน 30 วัน  ')).toEqual(['ประกันร้าน 30 วัน']);
+    expect(splitWarrantyTerms('ก\r\n\nข')).toEqual(['ก', 'ข']);
+    expect(splitWarrantyTerms('ก ·· ข · ')).toEqual(['ก', 'ข']);
+    expect(splitWarrantyTerms('')).toEqual([]);
   });
 });

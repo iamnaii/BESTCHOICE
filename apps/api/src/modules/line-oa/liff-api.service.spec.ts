@@ -38,6 +38,8 @@ describe('LiffApiService', () => {
       customerLineLink: {
         findFirst: jest.fn().mockResolvedValue({ customerId: 'cust1' }),
       },
+      systemConfig: { findUnique: jest.fn().mockResolvedValue(null) },
+      sale: { findFirst: jest.fn() },
       $transaction: jest.fn(),
     };
     tx = {
@@ -130,6 +132,77 @@ describe('LiffApiService', () => {
       expect(c.payments).toHaveLength(2);
       expect(c.payments[0].status).toBe('PAID');
       expect(c.payments[1].lateFee).toBe(100);
+    });
+
+    it('CRM ก้อน 2: คืน journey + warranty ต่อสัญญา · purchases · warrantyTerms ค่าเริ่มต้น', async () => {
+      prisma.customer.findFirst.mockResolvedValue({
+        id: 'cust1',
+        name: 'สมชาย',
+        contracts: [
+          {
+            id: 'con1',
+            contractNumber: 'CT-1',
+            status: 'ACTIVE',
+            sellingPrice: new Prisma.Decimal('18000'),
+            downPayment: new Prisma.Decimal('0'),
+            monthlyPayment: new Prisma.Decimal('1515.83'),
+            totalMonths: 12,
+            createdAt: new Date('2026-11-25T03:00:00.000Z'),
+            deviceReceivedAt: new Date('2026-11-27T03:00:00.000Z'),
+            shopWarrantyStartDate: null,
+            shopWarrantyEndDate: new Date('2027-01-26T03:00:00.000Z'),
+            product: { name: 'iPhone 13', brand: 'Apple', model: 'iPhone 13', storage: '128GB', imeiSerial: 'I1', warrantyExpireDate: null, category: 'PHONE_USED' },
+            creditApprovals: [{ createdAt: new Date('2026-11-26T05:00:00.000Z'), creditCheck: { createdAt: new Date('2026-11-25T05:00:00.000Z') } }],
+            payments: [],
+          },
+        ],
+        sales: [
+          {
+            id: 'sale1',
+            saleType: 'CASH',
+            createdAt: new Date('2026-11-15T05:00:00.000Z'),
+            shopWarrantyStartDate: new Date('2026-11-15T05:00:00.000Z'),
+            shopWarrantyEndDate: new Date('2027-01-14T05:00:00.000Z'),
+            product: { brand: 'Samsung', model: 'A55', storage: '256GB', imeiSerial: 'I2', warrantyExpireDate: null, category: 'PHONE_USED' },
+          },
+        ],
+      });
+
+      const result = await service.findCustomerContractsFull('U_line');
+      const c = result!.contracts[0];
+      expect(c.journey.credit).toEqual({
+        checkedAt: '2026-11-25T05:00:00.000Z',
+        approvedAt: '2026-11-26T05:00:00.000Z',
+      });
+      expect(c.warranty).toMatchObject({ title: 'Apple iPhone 13 128GB', shopWarrantyDays: 60 });
+      expect(result!.purchases).toEqual([
+        expect.objectContaining({ saleId: 'sale1', saleType: 'CASH' }),
+      ]);
+      expect(result!.warrantyTerms).toHaveLength(6);
+
+      const select = prisma.customer.findFirst.mock.calls[0][0].select;
+      expect(select.contracts.where.status).toEqual({
+        in: ['ACTIVE', 'OVERDUE', 'DEFAULT', 'COMPLETED', 'EARLY_PAYOFF'],
+      });
+      // จากใบอนุมัติเลือกได้แค่วันที่ (คำตัดสินเจ้าของข้อ 2)
+      expect(select.contracts.select.creditApprovals.select).toEqual({
+        createdAt: true,
+        creditCheck: { select: { createdAt: true } },
+      });
+      expect(select.sales.where).toEqual({
+        contractId: null,
+        deletedAt: null,
+        saleType: { in: ['CASH', 'EXTERNAL_FINANCE'] },
+        product: { category: { in: ['PHONE_NEW', 'PHONE_USED', 'TABLET'] } },
+      });
+    });
+
+    it('CRM ก้อน 2: ค่าเงื่อนไขที่ตั้งทับชนะ', async () => {
+      prisma.customer.findFirst.mockResolvedValue({ id: 'cust1', name: 'ก', contracts: [], sales: [] });
+      prisma.systemConfig.findUnique.mockResolvedValue({ value: 'ประกันร้าน 30 วัน · ไม่รวมจอแตก' });
+      const result = await service.findCustomerContractsFull('U_line');
+      expect(result!.warrantyTerms).toEqual(['ประกันร้าน 30 วัน', 'ไม่รวมจอแตก']);
+      expect(result!.purchases).toEqual([]);
     });
 
     it('handles product with no brand (falls back to name)', async () => {
@@ -639,6 +712,28 @@ describe('LiffApiService', () => {
       prisma.paymentLink.count.mockResolvedValue(3);
       const result = await service.countRecentPaymentLinks('con1');
       expect(result).toBe(3);
+    });
+  });
+
+  describe('assertOwnSaleReceipt (CRM ก้อน 2)', () => {
+    it('ใบขายสดของลูกค้าคนนี้ ⇒ ผ่าน · where มีลูกค้า + ไม่ผูกสัญญา + ไม่ยกเลิก + ชนิดขายสด/ไฟแนนซ์นอก', async () => {
+      prisma.customer.findFirst.mockResolvedValue({ id: 'cust1' });
+      prisma.sale.findFirst.mockResolvedValue({ id: 'sale1' });
+      await expect(service.assertOwnSaleReceipt('U_line', 'sale1')).resolves.toBeUndefined();
+      expect(prisma.sale.findFirst.mock.calls[0][0].where).toEqual({
+        id: 'sale1',
+        customerId: 'cust1',
+        contractId: null,
+        deletedAt: null,
+        saleType: { in: ['CASH', 'EXTERNAL_FINANCE'] },
+        product: { category: { in: ['PHONE_NEW', 'PHONE_USED', 'TABLET'] } },
+      });
+    });
+
+    it('ไม่ใช่ใบของลูกค้าคนนี้ ⇒ 404 ไม่พบใบเสร็จ', async () => {
+      prisma.customer.findFirst.mockResolvedValue({ id: 'cust1' });
+      prisma.sale.findFirst.mockResolvedValue(null);
+      await expect(service.assertOwnSaleReceipt('U_line', 'sale-x')).rejects.toThrow('ไม่พบใบเสร็จ');
     });
   });
 });

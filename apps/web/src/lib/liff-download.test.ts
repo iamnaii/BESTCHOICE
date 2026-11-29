@@ -32,6 +32,7 @@ describe('liff-download', () => {
     expect(liffDownloadPath('contract-document', 'k1')).toBe(
       '/api/line-oa/liff/contracts/k1/document',
     );
+    expect(liffDownloadPath('sale-receipt', 's1')).toBe('/api/line-oa/liff/sales/s1/receipt');
   });
 
   it('ขอตั๋วด้วย liffApi (header) แล้วเปิด ?dl=<ตั๋ว> ในแท็บใหม่ — ไม่มี idToken ใน URL', async () => {

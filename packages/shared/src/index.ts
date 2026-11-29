@@ -26,6 +26,7 @@ export * from './installment-rounding';
 export * from './model-quote';
 export * from './stock-sort';
 export * from './customer-sort';
+export * from './credit-funnel';
 export * from './customer-journey';
 export * from './facebook-webhook-fields';
 export type * from './contract-quote';

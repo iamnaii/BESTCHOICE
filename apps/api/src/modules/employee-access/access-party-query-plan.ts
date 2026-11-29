@@ -93,11 +93,16 @@ const CUSTOMER_READ_FIELDS = new Set([
   'activeContractCount',
   'latestCreditStatus',
   'latestCreditScore',
+  // CRM ก้อน 1B — ขั้นเครดิตสด (identity ตั้งเป็น null เมื่ออ่านใบตรวจเครดิตไม่ครบ)
+  'creditStage',
+  'creditStageSince',
   'tags',
   'tier',
   'purchase',
   'latestPurchase',
   'warranty',
+  // CRM ก้อน 1B — วันหมดประกันร้านที่ใกล้ที่สุด (อ่านจากสัญญา/ใบขายในขอบเขตแล้ว)
+  'shopWarrantyEnding',
   'installmentBalance',
   'chatRooms',
   'lastContactAt',
@@ -665,6 +670,9 @@ export class PartyQueryPlan {
     const credit = await this.creditInfo(id);
     for (const key of ['creditCheckStatus', 'latestCreditStatus', 'latestCreditScore'] as const)
       if (key in result) result[key] = credit[key];
+    if (credit.availability !== 'complete')
+      for (const key of ['creditStage', 'creditStageSince'] as const)
+        if (key in result) result[key] = null;
     const tags = await this.tags(id);
     if ('tags' in result) result.tags = tags.manual ? tags.tags : null;
     const availability: CustomerQueryAvailability = {
@@ -841,8 +849,15 @@ function scopedContributorFilter(
   input: Record<string, unknown>,
 ): Record<string, unknown> {
   const fields = {
-    contracts: ['deletedAt', 'status', 'branchId', 'createdAt', 'contractNumber'],
-    sales: ['deletedAt', 'saleType', 'branchId', 'createdAt', 'saleNumber'],
+    contracts: [
+      'deletedAt',
+      'status',
+      'branchId',
+      'createdAt',
+      'contractNumber',
+      'shopWarrantyEndDate',
+    ],
+    sales: ['deletedAt', 'saleType', 'branchId', 'createdAt', 'saleNumber', 'shopWarrantyEndDate'],
     chatRooms: [
       'deletedAt',
       'channel',

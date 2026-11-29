@@ -14,7 +14,7 @@ import { BranchGuard } from '../auth/guards/branch.guard';
 
 describe('CustomersController PII (Phase 5)', () => {
   let controller: CustomersController;
-  let service: { findOne: jest.Mock; findDetail: jest.Mock; findAll: jest.Mock; search: jest.Mock; fillPlaceholderContact: jest.Mock; update: jest.Mock };
+  let service: { findOne: jest.Mock; findDetail: jest.Mock; findAll: jest.Mock; search: jest.Mock; fillPlaceholderContact: jest.Mock; update: jest.Mock; getCreditFunnel: jest.Mock };
   let piiAudit: { logDecryption: jest.Mock };
   let tierService: CustomerTierService;
   let merge: { absorbPlaceholder: jest.Mock; assertActorMayAbsorb: jest.Mock };
@@ -28,6 +28,7 @@ describe('CustomersController PII (Phase 5)', () => {
       search: jest.fn(),
       fillPlaceholderContact: jest.fn(),
       update: jest.fn(),
+      getCreditFunnel: jest.fn(),
     };
     piiAudit = { logDecryption: jest.fn().mockResolvedValue(undefined) };
     merge = {
@@ -310,6 +311,19 @@ describe('CustomersController PII (Phase 5)', () => {
       blacklist.evaluate.mockResolvedValue(none);
       await expect(controller.getBlacklist('c1')).resolves.toEqual(none);
       expect(blacklist.evaluate).toHaveBeenCalledWith('c1');
+    });
+  });
+
+  describe('GET /customers/credit-funnel (CRM ก้อน 1B-2)', () => {
+    it('ไม่ส่งช่วงเวลา = 30 วันล่าสุด', async () => {
+      service.getCreditFunnel.mockResolvedValue({ period: '30d' });
+      await controller.getCreditFunnel({});
+      expect(service.getCreditFunnel).toHaveBeenCalledWith('30d');
+    });
+    it('ส่งช่วงเวลาต่อให้ service', async () => {
+      service.getCreditFunnel.mockResolvedValue({ period: 'year' });
+      await controller.getCreditFunnel({ period: 'year' });
+      expect(service.getCreditFunnel).toHaveBeenCalledWith('year');
     });
   });
 });

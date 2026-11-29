@@ -94,12 +94,13 @@ export class StockOverviewService {
     const branchFilter = { ...(branchId ? { branchId } : {}), AND: [stockInventoryWhere(inventoryScope)] };
     const baseWhere = { deletedAt: null, ...branchFilter };
     const now = new Date();
+    const receiptWindow = { gte: stockAnalyticsWindow(now).start, lte: now };
 
     // --- Parallel batch queries ---
     const [
       allProducts,
       pendingTransfers,
-      newProducts,
+      receivedProducts,
     ] = await Promise.all([
       // All active products (for aging, breakdowns, condition grade, margin)
       this.prisma.product.findMany({
@@ -115,13 +116,17 @@ export class StockOverviewService {
       this.prisma.stockTransfer.count({
         where: { status: 'PENDING', deletedAt: null, product: { deletedAt: null, ...stockInventoryWhere(inventoryScope) }, ...(branchId ? { toBranchId: branchId } : {}) },
       }),
-      // Products created in last 6 months (stock in — includes soft-deleted to track total received volume)
+      // Receipt date determines the month, not when a migration created the record.
+      // Keep the legacy fallback for missing dates and include historical sold/deleted units.
       this.prisma.product.findMany({
         where: {
-          createdAt: { gte: stockAnalyticsWindow(now).start },
+          OR: [
+            { stockInDate: receiptWindow },
+            { stockInDate: null, createdAt: receiptWindow },
+          ],
           ...branchFilter,
         },
-        select: { createdAt: true },
+        select: { stockInDate: true, createdAt: true },
       }),
     ]);
 
@@ -189,7 +194,7 @@ export class StockOverviewService {
     const salesAnalytics = await new StockSalesAnalyticsService(this.basePrisma).read(branchId, inventoryScope, now, actor);
     const stockMovement = salesAnalytics.monthly.map(month => ({
       month: month.key,
-      in: newProducts.filter(p => bkkYearMonth(p.createdAt) === month.key).length,
+      in: receivedProducts.filter(p => bkkYearMonth(p.stockInDate ?? p.createdAt) === month.key).length,
       out: month.count,
     }));
     const soldThisMonth = salesAnalytics.current.count;

@@ -1,3 +1,4 @@
+import { formatThaiDate } from '@/lib/date';
 import { StockDashboard } from '../types';
 import { statusLabels, categoryLabels } from '@/lib/constants';
 import {
@@ -183,7 +184,15 @@ export function StockDashboardTab({ dashboard, isManager, unit = 'ชิ้น' 
         {/* Stock Movement chart */}
         <div className="rounded-xl border border-border/60 p-4 bg-card">
           <SectionTitle icon={<BarChart3 />} hint="6 mo">การเคลื่อนไหวสต็อค</SectionTitle>
-          <p className="mb-3 text-xs text-muted-foreground">ขาย / จ่าย: รวมประวัติ Tooltify ตามสิทธิ์ · รับเข้า: รายการที่สร้างใน BESTCHOICE รวมรอบนำเข้าคลัง</p>
+          <p className="mb-3 text-xs text-muted-foreground">{dashboard.intakeAnalytics?.coverage.length ? 'รับเข้าและขาย / จ่าย: รวมประวัติ Tooltify ตามสิทธิ์ · รับเข้าตามวันที่ต้นทาง' : 'ขาย / จ่าย: รวมประวัติ Tooltify ตามสิทธิ์ · รับเข้า: รายการใน BESTCHOICE (ประวัติรับเข้าเดิมยังไม่รวม)'}</p>
+          {!!dashboard.intakeAnalytics?.coverage.length && (
+            <p className="mb-2 text-xs text-muted-foreground">
+              ประวัติรับเข้า: {dashboard.intakeAnalytics.coverage.map((range) =>
+                `${formatThaiDate(range.from, 'Asia/Bangkok')} – ${formatThaiDate(range.to, 'Asia/Bangkok')}`
+              ).join(', ')}
+            </p>
+          )}
+          <p className="mb-3 text-xs text-muted-foreground">ยอดรับเข้าและขายแต่ละเดือนไม่จำเป็นต้องเท่ากัน การกระทบยอดคงเหลือต้องรวมยอดยกมา คืนสินค้า โอน และปรับสต๊อกด้วย</p>
           {(() => {
             const firstNonZero = dashboard.stockMovement.findIndex((m) => m.in > 0 || m.out > 0);
             const data = firstNonZero === -1 ? [] : dashboard.stockMovement.slice(firstNonZero);

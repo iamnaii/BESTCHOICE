@@ -853,6 +853,7 @@ enum RecurringBillStatus {
 }
 
 model Branch {
+  importedReceiptBatches ImportedStockReceiptBatch[]
   generatedDocumentIdentities GeneratedDocumentIdentity[]
 
   uploadedDocumentIdentities UploadedContractDocumentIdentity[]
@@ -2268,6 +2269,7 @@ enum PricingDeviceOrigin {
 }
 
 model Product {
+  importedReceiptLinks ImportedStockReceiptLink[]
   promotionBenefits   SalePromotionBenefit[]
   chatServiceRequests ChatServiceRequest[]
   id                  String                 @id @default(uuid())
@@ -10626,4 +10628,63 @@ model ChatDispatchMember {
   @@unique([staffId, company])
   @@index([company, readyUntil, position])
   @@map("chat_dispatch_members")
+}
+
+/// Historical evidence only; these records never receive stock or create a payable.
+model ImportedStockReceiptBatch {
+  id String @id @default(uuid())
+  manifestHash String @unique @map("manifest_hash")
+  storeKey String @map("store_key")
+  branchId String @map("branch_id")
+  rangeFrom DateTime @map("range_from")
+  rangeTo DateTime @map("range_to")
+  cutoverAt DateTime @map("cutover_at")
+  sourceFiles Json @map("source_files")
+  proof Json
+  status String @default("VERIFIED")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  branch Branch @relation(fields:[branchId], references:[id], onDelete:Restrict)
+  events ImportedStockReceipt[]
+  @@index([branchId, storeKey, rangeFrom, rangeTo])
+  @@map("imported_stock_receipt_batches")
+}
+
+model ImportedStockReceipt {
+  id String @id @default(uuid())
+  eventKey String @unique @map("event_key")
+  batchId String @map("batch_id")
+  barcode String
+  receivedAt DateTime @map("received_at")
+  occurrence Int
+  productName String @map("product_name")
+  rawCategory String @map("raw_category")
+  kind String
+  cost Decimal @db.Decimal(12,2)
+  payloadHash String @map("payload_hash")
+  sourceRefs Json @map("source_refs")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  batch ImportedStockReceiptBatch @relation(fields:[batchId], references:[id], onDelete:Restrict)
+  links ImportedStockReceiptLink[]
+  @@index([batchId, receivedAt, kind])
+  @@map("imported_stock_receipts")
+}
+
+/// Suppresses only the unchanged opening-stock copy of a receipt, not later re-entry.
+model ImportedStockReceiptLink {
+  id String @id @default(uuid())
+  receiptId String @unique @map("receipt_id")
+  productId String @map("product_id")
+  referenceStockInDate DateTime @map("reference_stock_in_date")
+  evidence Json
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  receipt ImportedStockReceipt @relation(fields:[receiptId], references:[id], onDelete:Restrict)
+  product Product @relation(fields:[productId], references:[id], onDelete:Restrict)
+  @@unique([productId, referenceStockInDate])
+  @@map("imported_stock_receipt_links")
 }

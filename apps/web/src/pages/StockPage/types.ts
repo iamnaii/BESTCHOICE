@@ -105,6 +105,7 @@ export interface StockDashboard {
   byBrand: BreakdownItem[];
   byColor: BreakdownItem[];
   byStorage: BreakdownItem[];
+  intakeAnalytics?: { importedIncluded: boolean; coverage: { from: string; to: string }[]; importedCount: number; suppressedOpeningCopies: number };
   stockMovement: { month: string; in: number; out: number }[];
   stockTurnover: {
     avgDaysInStock: number;

@@ -1,3 +1,4 @@
+import { tooltifyInventoryKind } from '../../imported-sales/tooltify-inventory-kind';
 import { completedSaleWhere } from '../../sales/services/completed-sale-policy';
 import { salesBranchWhere } from '../../sales/services/sales-read-policy';
 import { Prisma } from '@prisma/client';
@@ -16,13 +17,7 @@ import {
 } from '../../employee-access/access-imported-source';
 import { inventorySaleScopeWhere } from '../../employee-access/access-inventory-scope';
 
-const importedDevices = new Set([
-  'iPhone มือ 1',
-  'iPhone มือ 2',
-  'iPhone มือ 2 (เครื่องนอก)',
-  'iPad มือ 1',
-]);
-type Kind = 'devices' | 'accessories' | 'unknown';
+type Kind = 'devices' | 'accessories' | 'unknown' | 'non-stock';
 type Event = {
   source: 'native' | 'imported';
   date: Date;
@@ -35,12 +30,6 @@ const nativeKind = (category: string): Kind =>
   ['PHONE_NEW', 'PHONE_USED', 'TABLET'].includes(category)
     ? 'devices'
     : category === 'ACCESSORY'
-      ? 'accessories'
-      : 'unknown';
-const importedKind = (category: string): Kind =>
-  importedDevices.has(category.trim())
-    ? 'devices'
-    : category.trim() === 'Accessories'
       ? 'accessories'
       : 'unknown';
 
@@ -202,7 +191,7 @@ export class StockSalesAnalyticsService {
           (!companyAccess && !permittedBranches.has(origin.branchId))
         )
           continue;
-        const kind = importedKind(row.category);
+        const kind = tooltifyInventoryKind(row.category, row.productName);
         events.push({
           source: 'imported',
           date: row.soldAt,
@@ -219,14 +208,15 @@ export class StockSalesAnalyticsService {
       .filter((e) => scope === 'all' || e.kind === scope)
       .map((e) => ({ ...e, monthKey: bkkYearMonth(e.date) }));
     const summarize = (monthKey: string) => {
-      const rows = selected.filter((e) => e.monthKey === monthKey);
+      const monetaryRows = selected.filter((e) => e.monthKey === monthKey);
+      const rows = monetaryRows.filter((e) => e.kind !== 'non-stock');
       return {
         count: rows.length,
         nativeCount: rows.filter((e) => e.source === 'native').length,
         importedCount: rows.filter((e) => e.source === 'imported').length,
         giftCount: rows.filter((e) => e.gift).length,
         unknownCount: rows.filter((e) => e.kind === 'unknown').length,
-        revenue: rows.reduce((total, e) => total.plus(e.amount), new Prisma.Decimal(0)).toString(),
+        revenue: monetaryRows.reduce((total, e) => total.plus(e.amount), new Prisma.Decimal(0)).toString(),
       };
     };
     const monthly = Array.from({ length: 6 }, (_, i) => {
@@ -236,7 +226,7 @@ export class StockSalesAnalyticsService {
     });
     const sellers = new Map<string, number>();
     for (const e of selected)
-      if (e.name !== null) sellers.set(e.name, (sellers.get(e.name) ?? 0) + 1);
+      if (e.name !== null && e.kind !== 'non-stock') sellers.set(e.name, (sellers.get(e.name) ?? 0) + 1);
     return {
       asOf: asOf.toISOString(),
       month: key,

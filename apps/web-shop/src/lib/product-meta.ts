@@ -20,7 +20,7 @@ export interface ProductMetaInput {
   price?: number | null;
 }
 
-const DESCRIPTION_SUFFIX = 'ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี';
+export const DESCRIPTION_SUFFIX = 'ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี';
 
 function hasBattery(
   input: ProductMetaInput,

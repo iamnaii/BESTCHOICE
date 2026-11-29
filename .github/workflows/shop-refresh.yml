@@ -150,7 +150,7 @@ jobs:
           PRERENDER_STRICT: '1'
         run: npm run build:prerender --workspace=apps/web-shop
 
-      - name: หน้าเครื่องไม่หายเกินครึ่ง
+      - name: หน้าสินค้าไม่หายเกินครึ่ง
         if: ${{ !env.SKIP }}
         env:
           ALLOW_DROP: ${{ inputs.allow_big_drop && '--allow-drop' || '' }}
@@ -209,7 +209,7 @@ jobs:
           # ด่านเดียวกับ "Verify shop is actually live" ของ deploy-gcp.yml (เหตุผลของ case/pipefail อยู่ที่นั่น)
           check() {
             body=$(curl -fsS --max-time 20 "$1" 2>/dev/null || true)
-            case "$body" in *BESTCHOICE*) return 0 ;; *) return 1 ;; esac
+            case "$body" in *[Bb][Ee][Ss][Tt][Cc][Hh][Oo][Ii][Cc][Ee]*) return 0 ;; *) return 1 ;; esac  # ไม่สนตัวพิมพ์ — ชื่อร้านอาจเป็น "Bestchoice" (ร่างข้อความข้อ A/B)
           }
           www_ok=0; legacy_ok=0
           for i in 1 2 3; do
@@ -226,7 +226,7 @@ jobs:
           fi
           node "$RUNNER_TEMP/shop-refresh/sitemap-products.mjs" verify-live "$BUILT_SITEMAP" "$SHOP_SITEMAP" "$SHOP_SITEMAP_FALLBACK"
           count=$(node "$RUNNER_TEMP/shop-refresh/sitemap-products.mjs" count "$BUILT_SITEMAP")
-          echo "deploy แล้ว — หน้าเครื่องใน sitemap $count หน้า" >> "$GITHUB_STEP_SUMMARY"
+          echo "deploy แล้ว — หน้าสินค้าใน sitemap $count หน้า" >> "$GITHUB_STEP_SUMMARY"
 
       - name: สรุปเมื่อข้ามรอบ
         if: ${{ always() && env.SKIP }}

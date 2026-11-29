@@ -22,6 +22,7 @@
  * - ตั้ง window.__BC_PRERENDER__ = true ด้วย addInitScript — UI คุกกี้ไม่ render ตอน prerender
  * - tripwire: captureRoute ตรวจ html ของทุก snapshot หา TRACKER_MARKERS (สคริปต์ tracker,
  *   data-consent-ui ของแบนเนอร์คุกกี้) — เจอ = build แดง กันความยินยอมรั่วเข้า static HTML
+ * - หน้ารุ่น /products/<slug> (ผลตรวจ SEO ข้อ 9) เก็บทุกรุ่นที่เคยขึ้นเว็บ และเป็นหน้าสินค้าชุดเดียวใน sitemap
  * - โหมดเข้ม PRERENDER_STRICT=1 (รอบ build ตั้งเวลา .github/workflows/shop-refresh.yml เท่านั้น):
  *   ข้อมูลจาก API ต้องมาครบ ไม่งั้น build แดง — ดึงรายการสินค้าไม่ได้ · คำขอ /api ของหน้าใดล้ม (ต่อไม่ติด/5xx/429)
  *   หรือหน้ามีกล่อง error (ทั้งสองข้อลองเก็บหน้านั้นใหม่หนึ่งครั้งก่อน) · เก็บหน้าสินค้าที่ยังขายอยู่ได้ไม่ครบ. รอบตั้งเวลาไม่มีโค้ดเปลี่ยน ล้ม = เว็บคงของเดิม ซึ่งปลอดภัยกว่า
@@ -34,9 +35,11 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import {
   TINY_PNG,
+  canonicalMatches,
   createSpacer,
   isProductPhotoRequest,
   listInStockProductIds,
+  listModelPageSlugs,
   sitemapWithProducts,
   unexpectedlyMissingProducts,
 } from './prerender-products.mjs';
@@ -129,7 +132,9 @@ async function waitForServer(timeoutMs = 30_000) {
   throw new Error(`vite preview did not start on :${PORT} within ${timeoutMs}ms`);
 }
 
-async function captureRoute(context, { path: route, apiDependent, product = false }) {
+// kind: 'page' = หน้า marketing · 'unit' = หน้าเครื่อง /products/<uuid> · 'model' = หน้ารุ่น /products/<slug> (ข้อ 9)
+async function captureRoute(context, { path: route, apiDependent, kind = 'page' }) {
+  const product = kind !== 'page';
   const page = await context.newPage();
   try {
     await page.goto(`${BASE}${route}`, { waitUntil: 'networkidle', timeout: 45_000 });
@@ -144,11 +149,20 @@ async function captureRoute(context, { path: route, apiDependent, product = fals
       () => document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? '',
     );
 
+    const finalPath = new URL(page.url()).pathname;
+
     // Sanity gates — snapshot เสียต้องทำให้ build แดง ไม่ใช่ deploy หน้าเปล่าเงียบ ๆ
-    if (!title.includes('BESTCHOICE')) throw new Error(`${route}: title เพี้ยน ("${title}")`);
-    // หน้าสินค้า: title ต้องเป็นชื่อรุ่นแล้ว (usePageMeta ต่อท้าย " | BESTCHOICE ลพบุรี") —
+    // หน้าเครื่องที่ขายระหว่าง build ถูกพาไปหน้ารุ่น — ห้ามแช่หน้ารุ่นไว้ใต้ที่อยู่ของเครื่อง
+    if (finalPath !== encodeURI(route)) {
+      throw new Error(`${route}: ถูกพาไปหน้าอื่น (${decodeURI(finalPath)})`);
+    }
+    // ไม่สนตัวพิมพ์: ร่างข้อความหน้าร้านข้อ A/B (ยังรอเจ้าของ) เปลี่ยนชื่อร้านเป็น "Bestchoice" ได้
+    // โดยไม่ต้องแก้ด่านนี้พร้อมกัน — ทั้งสองแบบผ่าน
+    if (!/bestchoice/i.test(title)) throw new Error(`${route}: title เพี้ยน ("${title}")`);
+    // หน้าสินค้า: title ต้องเป็นชื่อรุ่นแล้ว (usePageMeta ต่อท้าย " | BESTCHOICE ลพบุรี" — ข้อ B อาจเป็น
+    // " | Bestchoice ลพบุรี" หรือ " | Bestchoice ผ่อนไอโฟนลพบุรี") —
     // ยังเป็นชื่อหน้าแรก = ข้อมูลยังไม่มา/ไม่พบเครื่อง ห้ามเก็บ
-    if (product && !/ \| BESTCHOICE ลพบุรี$/.test(title)) {
+    if (product && !/ \| bestchoice (ผ่อนไอโฟน)?ลพบุรี$/i.test(title)) {
       throw new Error(`${route}: ยังไม่ได้ชื่อรุ่น ("${title}")`);
     }
     // หน้าสินค้าต้องมี JSON-LD Product ใน HTML ดิบ (crawler ที่ไม่รัน JS อ่านจากตรงนี้) —
@@ -163,7 +177,7 @@ async function captureRoute(context, { path: route, apiDependent, product = fals
     if (rootLength < 200) throw new Error(`${route}: #root แทบว่าง (${rootLength} chars)`);
     // canonical จาก usePageMeta = window.location.pathname ซึ่ง percent-encode
     // อักษรไทยแล้ว — เทียบกับ route ที่ encode ให้ตรงกัน
-    if (canonical !== `https://www.bestchoicephone.com${encodeURI(route)}`) {
+    if (!canonicalMatches(route, canonical, kind)) {
       throw new Error(`${route}: canonical ไม่ตรง ("${canonical}")`);
     }
     // Tripwire — snapshot ต้องไม่มี tracker/แบนเนอร์คุกกี้ (ใช้ร่วมกับ block endpoint ด้านบน)
@@ -197,6 +211,62 @@ async function captureWithRetry(context, routeDef) {
   } catch (err) {
     console.warn(`↻ ${routeDef.path}: ${err.message} — ลองใหม่อีกครั้ง`);
     return captureRoute(context, routeDef);
+  }
+}
+
+const PRODUCT_CONCURRENCY = 4;
+
+/** ดึงรายการ — ไม่ได้ = โหมดเข้มล้ม / ปกติเตือนแล้วข้ามทั้งชุด */
+async function listOrSkip(label, load) {
+  try {
+    return await load();
+  } catch (err) {
+    if (STRICT) throw new Error(`โหมดเข้ม: ดึง${label}ไม่สำเร็จ — ${err.message}`);
+    console.warn(`⚠ ดึง${label}ไม่สำเร็จ — ข้าม snapshot ชุดนี้: ${err.message}`);
+    return [];
+  }
+}
+
+/** เก็บทีละ PRODUCT_CONCURRENCY หน้า · หน้าที่ล้มถูกข้าม · snapshot ติดป้าย `tag` = key ของหน้า */
+async function captureMany(context, keys, toPath, kind, tag) {
+  const out = [];
+  for (let i = 0; i < keys.length; i += PRODUCT_CONCURRENCY) {
+    const batch = keys.slice(i, i + PRODUCT_CONCURRENCY);
+    const results = await Promise.allSettled(
+      batch.map((key) => captureWithRetry(context, { path: toPath(key), apiDependent: true, kind })),
+    );
+    results.forEach((r, j) => {
+      if (r.status === 'fulfilled') out.push({ ...r.value, [tag]: batch[j] });
+      else console.warn(`⚠ ข้าม ${toPath(batch[j])}: ${r.reason?.message ?? r.reason}`);
+    });
+  }
+  return out;
+}
+
+/** สรุปบรรทัดเดียวต่อชุด — ข้ามทีละหน้าเงียบเกินไปถ้าล้มทั้งชุด (build ไม่ล้ม ตั้งใจ best effort) */
+function reportCaptured(label, keys, snapshots, tag, emptyWarning) {
+  if (keys.length === 0) return;
+  const captured = snapshots.filter((s) => s[tag]).length;
+  const summary = `${label}: เก็บได้ ${captured} จาก ${keys.length} หน้า`;
+  if (captured === 0) console.warn(`⚠ ${summary}${emptyWarning ? ` — ${emptyWarning}` : ''}`);
+  else console.log(`${captured < keys.length ? '⚠' : '✓'} ${summary}`);
+}
+
+/** โหมดเข้ม: หน้าที่ตั้งใจเก็บแต่เก็บไม่ได้ และยังอยู่ในรายการรอบสอง ⇒ ล้ม (ดู unexpectedlyMissingProducts) */
+async function assertNoneMissing(label, keys, snapshots, tag, relist) {
+  const captured = snapshots.filter((s) => s[tag]).map((s) => s[tag]);
+  let stillListed;
+  if (captured.length < keys.length) {
+    try {
+      stillListed = await relist();
+    } catch (err) {
+      stillListed = null;
+      console.warn(`⚠ ดึงรายการ${label}รอบสองไม่สำเร็จ: ${err.message}`);
+    }
+  }
+  const missing = unexpectedlyMissingProducts(keys, captured, stillListed);
+  if (missing.length > 0) {
+    throw new Error(`โหมดเข้ม: เก็บ${label}ไม่ได้ ${missing.length} หน้าที่ยังอยู่ในรายการ (${missing.join(', ')})`);
   }
 }
 
@@ -267,52 +337,23 @@ try {
       snapshots.push(await captureWithRetry(context, routeDef));
     }
 
-    // หน้าสินค้าที่ขายอยู่ (ส่วน B6) — best effort ทั้งชุด: ล้มเฉพาะตัวไหนก็ข้ามตัวนั้น
-    let productIds = [];
-    try {
-      productIds = await listInStockProductIds(API_BASE);
-    } catch (err) {
-      if (STRICT) throw new Error(`โหมดเข้ม: ดึงรายการสินค้าไม่สำเร็จ — ${err.message}`);
-      console.warn(`⚠ ดึงรายการสินค้าไม่สำเร็จ — ข้าม snapshot หน้าสินค้า: ${err.message}`);
-    }
-    const PRODUCT_CONCURRENCY = 4;
-    for (let i = 0; i < productIds.length; i += PRODUCT_CONCURRENCY) {
-      const batch = productIds.slice(i, i + PRODUCT_CONCURRENCY);
-      const results = await Promise.allSettled(
-        batch.map((id) =>
-          captureWithRetry(context, { path: `/products/${id}`, apiDependent: true, product: true }),
-        ),
-      );
-      results.forEach((r, j) => {
-        if (r.status === 'fulfilled') snapshots.push({ ...r.value, productId: batch[j] });
-        else console.warn(`⚠ ข้าม /products/${batch[j]}: ${r.reason?.message ?? r.reason}`);
-      });
-    }
-    // สรุปบรรทัดเดียว — ข้ามทีละเครื่องเงียบเกินไปถ้าล้มทั้งชุด (build ไม่ล้ม ตั้งใจ best effort)
-    if (productIds.length > 0) {
-      const captured = snapshots.filter((s) => s.productId).length;
-      const summary = `หน้าสินค้า: เก็บได้ ${captured} จาก ${productIds.length} หน้า`;
-      if (captured === 0) console.warn(`⚠ ${summary} — sitemap รอบนี้ไม่มีหน้าสินค้าเลย`);
-      else console.log(`${captured < productIds.length ? '⚠' : '✓'} ${summary}`);
-    }
+    // หน้าเครื่องที่ขายอยู่ (ส่วน B6 — เก็บไว้ให้ลิงก์ในแชทมีตัวอย่างชื่อรุ่น) + หน้ารุ่น (ข้อ 9 — เข้า sitemap)
+    // best effort ทั้งชุด: ล้มเฉพาะตัวไหนก็ข้ามตัวนั้น · โหมดเข้มตัดสินท้ายรอบ
+    const productIds = await listOrSkip('รายการสินค้า', () => listInStockProductIds(API_BASE));
+    const modelSlugs = await listOrSkip('รายชื่อหน้ารุ่น', () => listModelPageSlugs(API_BASE));
+    snapshots.push(
+      ...(await captureMany(context, productIds, (id) => `/products/${id}`, 'unit', 'productId')),
+      ...(await captureMany(context, modelSlugs, (slug) => `/products/${slug}`, 'model', 'modelSlug')),
+    );
+    reportCaptured('หน้าเครื่อง', productIds, snapshots, 'productId');
+    reportCaptured('หน้ารุ่น', modelSlugs, snapshots, 'modelSlug', 'sitemap รอบนี้ไม่มีหน้าสินค้าเลย');
     if (STRICT) {
-      const capturedIds = snapshots.filter((s) => s.productId).map((s) => s.productId);
-      // เก็บไม่ครบเท่านั้นถึงต้องถามรายการรอบสอง — แยกเครื่องที่ขายออกระหว่าง build ออกจากหน้าที่พังจริง
-      let stillListed;
-      if (capturedIds.length < productIds.length) {
-        try {
-          stillListed = await listInStockProductIds(API_BASE);
-        } catch (err) {
-          stillListed = null;
-          console.warn(`⚠ ดึงรายการสินค้ารอบสองไม่สำเร็จ: ${err.message}`);
-        }
-      }
-      const missing = unexpectedlyMissingProducts(productIds, capturedIds, stillListed);
-      if (missing.length > 0) {
-        throw new Error(
-          `โหมดเข้ม: เก็บหน้าสินค้าไม่ได้ ${missing.length} เครื่องที่ยังขายอยู่ (${missing.join(', ')})`,
-        );
-      }
+      await assertNoneMissing('หน้าเครื่อง', productIds, snapshots, 'productId', () =>
+        listInStockProductIds(API_BASE),
+      );
+      await assertNoneMissing('หน้ารุ่น', modelSlugs, snapshots, 'modelSlug', () =>
+        listModelPageSlugs(API_BASE),
+      );
     }
   } finally {
     await browser.close();
@@ -328,15 +369,16 @@ try {
     await writeFile(outFile, `<!-- prerendered ${new Date().toISOString()} -->\n${html}`);
     console.log(`✓ ${route} → ${path.relative(WEB_SHOP_DIR, outFile)} (${title})`);
   }
-  // sitemap.xml = 14 หน้าเดิมจาก public + เครื่องที่ snapshot สำเร็จ (ส่วน B6)
-  const productIdsDone = snapshots.filter((s) => s.productId).map((s) => s.productId);
+  // sitemap.xml = 14 หน้าเดิมจาก public + หน้ารุ่นที่ snapshot สำเร็จ (ข้อ 9)
+  // หน้าเครื่องไม่เข้า sitemap แล้ว — canonical ของหน้าเครื่องชี้หน้ารุ่น
+  const modelSlugsDone = snapshots.filter((s) => s.modelSlug).map((s) => s.modelSlug);
   const sitemapPath = path.join(DIST, 'sitemap.xml');
   const today = new Date().toISOString().slice(0, 10);
   await writeFile(
     sitemapPath,
-    sitemapWithProducts(await readFile(sitemapPath, 'utf8'), productIdsDone, today),
+    sitemapWithProducts(await readFile(sitemapPath, 'utf8'), modelSlugsDone, today),
   );
-  console.log(`✓ sitemap.xml + ${productIdsDone.length} หน้าสินค้า`);
+  console.log(`✓ sitemap.xml + ${modelSlugsDone.length} หน้ารุ่น`);
   console.log(`\nPrerendered ${snapshots.length} routes + spa-shell.html`);
 } catch (err) {
   console.error(err);

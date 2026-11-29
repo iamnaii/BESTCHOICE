@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router';
+import { useParams, useSearchParams, Link, Navigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { AxiosError } from 'axios';
@@ -24,6 +24,7 @@ import {
   buildBreadcrumbJsonLd,
   buildProductJsonLd,
   jsonLdForScript,
+  modelPageUrl,
   productPageUrl,
 } from '@/lib/product-json-ld';
 import { buildProductMetaDescription, buildProductMetaTitle } from '@/lib/product-meta';
@@ -65,6 +66,8 @@ interface ProductDetail {
   tiers: Record<string, { minPrice: number; maxPrice: number; units: ProductUnit[] }>;
   cashPrice: number | null;
   installmentPrice: number | null;
+  /** slug ของหน้ารุ่น — API รุ่นเก่าไม่ส่ง */
+  modelSlug?: string | null;
 }
 
 // หัวข้อของหน้า "ไม่พบสินค้า" — ใช้เป็น title ของแท็บด้วย (ข้อความเดียวกับที่ลูกค้าเห็นบนหน้า)
@@ -137,6 +140,11 @@ export default function ProductDetailPage() {
   // card per device: /products/<thatDeviceId> must open on THAT device.
   const selectedUnit = flatUnits.find((u) => u.id === (selectedUnitId ?? id)) ?? cheapest;
 
+  // หน้ารุ่นของเครื่องนี้ (ผลตรวจ SEO ข้อ 9) — API รุ่นเก่าไม่ส่ง modelSlug = ทำงานแบบเดิมทุกอย่าง
+  const modelPath = data?.modelSlug ? `/products/${data.modelSlug}` : null;
+  // ลิงก์ของเครื่องที่ขายแล้ว (ไม่อยู่ในรายการพร้อมขาย) พาไปหน้ารุ่น — ตามที่หน้าแผนบอกเจ้าของ
+  const requestedGone = !!data && !flatUnits.some((u) => u.id === id);
+
   // Real "ผ่อนเริ่ม" figure from the pricing engine (12 งวด ดาวน์ 15% = default
   // shown in the calculator below) — never estimate with a made-up multiplier.
   // Re-keyed by the selected unit so the hero figure stays in sync with the
@@ -154,7 +162,8 @@ export default function ProductDetailPage() {
   });
 
   useEffect(() => {
-    if (data && id) {
+    // เครื่องที่ขายไปแล้วและกำลังพาไปหน้ารุ่น ไม่นับเป็นการดูสินค้า (หน้ารุ่นนับของมันเอง)
+    if (data && id && !(modelPath && requestedGone)) {
       const productName = [data.brand, data.model, data.storage].filter(Boolean).join(' ');
       const price =
         typeof data.cashPrice === 'number' && Number.isFinite(data.cashPrice) && data.cashPrice > 0
@@ -167,7 +176,7 @@ export default function ProductDetailPage() {
         ...(price !== undefined ? { price } : {}),
       });
     }
-  }, [data, id, track]);
+  }, [data, id, track, modelPath, requestedGone]);
 
   // Hook must run every render (rules-of-hooks) — call before the loading
   // early-return below, with an undefined title while data hasn't arrived
@@ -199,6 +208,8 @@ export default function ProductDetailPage() {
   usePageMeta(isGone ? PRODUCT_GONE_TITLE : metaTitle, metaDescription, {
     noindex: isGone,
     image: gallery[0] ? absoluteUrl(gallery[0]) : undefined,
+    // canonical ของหน้าเครื่องชี้หน้ารุ่น — Google เก็บหน้ารุ่นหน้าเดียวแทนหน้าเครื่องที่เกือบซ้ำกัน
+    canonicalPath: modelPath ?? undefined,
   });
 
   // B0: head query ของ getProductDetail ผ่าน readiness แล้ว → controller ตอบ 404 ได้จริง
@@ -292,6 +303,8 @@ export default function ProductDetailPage() {
     );
   }
 
+  if (modelPath && requestedGone) return <Navigate to={modelPath} replace />;
+
   const monthlyFrom =
     preview?.available && preview.monthlyPayment ? Math.ceil(preview.monthlyPayment) : null;
   const gradeKeys = selectedUnit?.conditionGrade && ['A', 'B', 'C', 'D'].includes(selectedUnit.conditionGrade) ? [selectedUnit.conditionGrade] : [];
@@ -301,7 +314,8 @@ export default function ProductDetailPage() {
   const gallery360 = unitGallery360.length > 0 ? unitGallery360 : data.gallery360;
   const stockCount = flatUnits.length;
   // B5 T12b: model นี้เหลือ 0 หน่วยพร้อมขาย (ทุกเครื่องถูกขาย/ไม่ IN_STOCK แล้ว) —
-  // permalink ยังเปิดได้ตามสเปก B4 (getProductDetail requireInStock:false บน head
+  // permalink ยังเปิดได้ตามสเปก B4 (เฉพาะ API ที่ยังไม่ส่ง modelSlug —
+  // มี modelSlug แล้วพาไปหน้ารุ่น) (getProductDetail requireInStock:false บน head
   // query) แต่หน้าเว็บต้องไม่ทำ CTA ให้ดูเหมือนซื้อได้จริง — ดู copy.product.soldOutNotice
   const isSoldOut = stockCount === 0;
   const shareTargetId = selectedUnit?.id ?? data.id;
@@ -314,10 +328,10 @@ export default function ProductDetailPage() {
   const crumbs: Crumb[] = [
     { label: 'หน้าแรก', to: '/' },
     { label: 'สินค้าทั้งหมด', to: '/products' },
-    { label: data.model },
+    { label: data.model, to: modelPath ?? undefined },
   ];
   // JSON-LD ต้องตรงกับที่แสดงบนหน้า: ชื่อ = หัวข้อ, ราคา = ราคาที่โชว์ (ไม่โชว์ราคา = ไม่มี offers)
-  const pageUrl = productPageUrl(id ?? data.id);
+  const pageUrl = data.modelSlug ? modelPageUrl(data.modelSlug) : productPageUrl(id ?? data.id);
   const productJsonLd = jsonLdForScript(
     buildProductJsonLd({
       name: displayName,

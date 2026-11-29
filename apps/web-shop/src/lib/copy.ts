@@ -405,6 +405,31 @@ export const copy = {
     backToLogin: 'กลับไปหน้าเข้าสู่ระบบ',
   },
 
+  // หน้ารุ่น /products/<slug> (ผลตรวจ SEO ข้อ 9) — ถ้อยคำเจ้าของอนุมัติ 29 พ.ย. 2569 (ร่าง จ1)
+  modelPage: {
+    summary: (count: number, newFrom: number | null, usedFrom: number | null) =>
+      [
+        `พร้อมขาย ${count} เครื่อง`,
+        newFrom != null ? `มือ 1 เริ่ม ฿${formatNumber(newFrom)}` : null,
+        usedFrom != null ? `มือ 2 เริ่ม ฿${formatNumber(usedFrom)}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    // ปุ่มกรองตาม mockup ที่อนุมัติ ("ทั้งหมด 6 · มือ 1 · 1 · มือ 2 · 5")
+    filterAll: (count: number) => `ทั้งหมด ${count}`,
+    filterNew: (count: number) => `มือ 1 · ${count}`,
+    filterUsed: (count: number) => `มือ 2 · ${count}`,
+    soldOut: (model: string) =>
+      `ตอนนี้ ${model} หมด ทักไลน์ไว้ได้ เครื่องเข้าเมื่อไรเจ้าหน้าที่แจ้งให้`,
+    soldOutCta: 'ทักไลน์',
+    // ข้อความเดียวกับการ์ด "ฝากหา" (WaitlistCard) ต่อด้วยชื่อรุ่น
+    soldOutLinePrefill: (model: string) => `อยากได้รุ่นนี้ครับ/ค่ะ: ${model}`,
+    relatedTitle: 'รุ่นใกล้เคียงที่มีตอนนี้',
+    // ประโยคเดียวกับการ์ดโหลดไม่สำเร็จของหน้าสินค้า (ProductDetailPage)
+    loadError:
+      'โหลดข้อมูลสินค้าไม่สำเร็จ อาจเป็นเพราะเน็ตหลุดหรือระบบขัดข้องชั่วคราว ลองใหม่อีกครั้งได้เลย',
+  },
+
   notFound: {
     pageTitle: 'ไม่พบหน้านี้',
     description: 'ลิงก์อาจพิมพ์ผิดหรือหน้าถูกย้ายไปแล้ว ลองกลับไปหน้าแรกหรือดูสินค้าทั้งหมด',

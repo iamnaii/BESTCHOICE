@@ -18,6 +18,49 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** เพดานกันรายการบวมจน deploy ช้า — วันนี้มีราว 30–40 เครื่อง */
 export const MAX_PRODUCT_ROUTES = 300;
 const PAGE_LIMIT = 100;
+const ORIGIN = 'https://www.bestchoicephone.com';
+/** slug หน้ารุ่น — กติกาเดียวกับ API (model-page.util.ts) และเว็บ (src/types/model-page.ts) */
+const MODEL_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** เพดานรายชื่อหน้ารุ่น — วันนี้ 19 รุ่น */
+export const MAX_MODEL_ROUTES = 200;
+
+/** หน้ารุ่นทุกหน้า (ผลตรวจ SEO ข้อ 9) — รุ่นที่เคยขึ้นเว็บ รวมรุ่นที่ขายหมด · เรียงรุ่นใหม่ก่อน */
+export async function listModelPageSlugs(apiBase) {
+  const res = await fetch(`${apiBase}/api/shop/model-pages`, {
+    headers: { accept: 'application/json' },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`GET /api/shop/model-pages → ${res.status}`);
+  const body = await res.json();
+  // API ห่อด้วย { success, data } — เผื่อรุ่นที่ไม่ห่อด้วย
+  const payload = body && typeof body === 'object' && 'success' in body ? body.data : body;
+  const rows = Array.isArray(payload) ? payload : [];
+  const slugs = [];
+  for (const row of rows) {
+    const slug = row?.slug;
+    if (
+      typeof slug === 'string' &&
+      slug.length <= 60 &&
+      MODEL_SLUG.test(slug) &&
+      !UUID.test(slug)
+    ) {
+      if (!slugs.includes(slug)) slugs.push(slug);
+    }
+  }
+  return slugs.slice(0, MAX_MODEL_ROUTES);
+}
+
+/**
+ * canonical ที่ยอมรับของ snapshot — หน้าทั่วไป/หน้ารุ่นต้องชี้ตัวเอง · หน้าเครื่อง (`unit`) ชี้ตัวเอง
+ * (API รุ่นเก่าที่ยังไม่ส่ง modelSlug) หรือชี้หน้ารุ่นได้ (ข้อ 9)
+ * canonical จาก usePageMeta percent-encode อักษรไทยแล้ว — เทียบกับ route ที่ encode ให้ตรงกัน
+ */
+export function canonicalMatches(route, canonical, kind) {
+  if (canonical === `${ORIGIN}${encodeURI(route)}`) return true;
+  if (kind !== 'unit') return false;
+  const m = /^https:\/\/www\.bestchoicephone\.com\/products\/([^/?#]+)$/.exec(canonical);
+  return !!m && MODEL_SLUG.test(m[1]) && !UUID.test(m[1]);
+}
 
 /** id ของการ์ดหน้ารวม (ตัวเดียวกับลิงก์ `/products/:id` บนการ์ด) เรียงเข้าใหม่ก่อน */
 export async function listInStockProductIds(apiBase) {
@@ -90,7 +133,10 @@ export const TINY_PNG = Buffer.from(
   'base64',
 );
 
-/** แทรก <url> ของเครื่องก่อน </urlset> — static 14 หน้าคงเดิมทุกตัวอักษร */
+/**
+ * แทรก <url> ของหน้าสินค้าก่อน </urlset> — static 14 หน้าคงเดิมทุกตัวอักษร
+ * ตั้งแต่ข้อ 9 ผู้เรียกส่ง slug ของหน้ารุ่น (หน้าเครื่องไม่เข้า sitemap แล้ว — canonical ชี้หน้ารุ่น)
+ */
 export function sitemapWithProducts(staticXml, ids, isoDate) {
   if (ids.length === 0) return staticXml;
   const eol = staticXml.includes('\r\n') ? '\r\n' : '\n';

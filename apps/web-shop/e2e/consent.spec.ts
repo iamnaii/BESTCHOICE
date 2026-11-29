@@ -87,7 +87,7 @@ test('1 first visit: banner, zero tracker requests incl. product page', async ({
   await page.goto('/');
   await expect(banner(page)).toBeVisible();
   await settle(page);
-  await page.goto('/products/phone-1');
+  await page.goto('/products/11111111-1111-4111-8111-111111111111');
   await settle(page);
   expect(net.tracker, JSON.stringify(net.tracker)).toEqual([]);
   console.log('case1 other external:', JSON.stringify(net.other));
@@ -102,7 +102,7 @@ test('2 reject: no tracker, banner gone, persists after reload', async ({ page }
   await page.reload();
   await settle(page);
   await expect(banner(page)).toHaveCount(0);
-  await page.goto('/products/phone-1');
+  await page.goto('/products/11111111-1111-4111-8111-111111111111');
   await settle(page);
   expect(net.tracker).toEqual([]);
 });
@@ -113,7 +113,7 @@ test('3 accept all: gtag + fbevents, view_item + ViewContent, no banner after re
   await page.goto('/');
   await btn(banner(page), 'ยอมรับทั้งหมด').click();
   await expect(banner(page)).toHaveCount(0);
-  await page.goto('/products/phone-1');
+  await page.goto('/products/11111111-1111-4111-8111-111111111111');
   await settle(page);
   expect(net.tracker.some((u) => u.includes(GTAG))).toBe(true);
   expect(net.tracker.some((u) => /connect\.facebook\.net\/.*fbevents\.js/.test(u))).toBe(true);
@@ -168,7 +168,7 @@ test('5 withdrawal: reload then zero tracker requests', async ({ page }) => {
   net.tracker.length = 0;
   await page.reload();
   await settle(page);
-  await page.goto('/products/phone-1');
+  await page.goto('/products/11111111-1111-4111-8111-111111111111');
   await settle(page);
   expect(net.tracker, JSON.stringify(net.tracker)).toEqual([]);
   await expect(banner(page)).toHaveCount(0);
@@ -218,7 +218,7 @@ test('7 mobile 360: equal buttons, no overflow, LINE button clear of banner, res
   await expect(dialog).toHaveCount(0);
 
   // product page: mobile sticky bottom bar and LINE button stay clear of the banner
-  await page.goto('/products/phone-1');
+  await page.goto('/products/11111111-1111-4111-8111-111111111111');
   await expect(banner(page)).toBeVisible();
   await page.waitForTimeout(500);
   const bb = await box(banner(page));

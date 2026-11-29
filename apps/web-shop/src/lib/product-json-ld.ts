@@ -73,6 +73,48 @@ export function buildBreadcrumbJsonLd(items: Crumb[], currentUrl: string): Recor
   };
 }
 
+/** URL เต็มของหน้ารุ่น (`/products/<slug>`) — canonical ของหน้ารุ่นและของหน้าเครื่องในรุ่นนั้น */
+export function modelPageUrl(slug: string): string {
+  return `${CANONICAL_ORIGIN}/products/${encodeURIComponent(slug)}`;
+}
+
+export interface ModelProductJsonLdInput {
+  name: string;
+  brand: string;
+  description?: string;
+  url: string;
+  images: string[];
+  /** ราคาของการ์ดที่แสดงบนหน้า */
+  prices: number[];
+  /** จำนวนเครื่องพร้อมขาย */
+  offerCount: number;
+}
+
+/** หน้ารุ่นรวมมือ 1 และมือ 2 จึงไม่ใส่ itemCondition · offers เฉพาะเมื่อหน้าแสดงราคา (มีของ) */
+export function buildModelProductJsonLd(input: ModelProductJsonLdInput): Record<string, unknown> {
+  const jsonLd: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: input.name,
+  };
+  if (input.description) jsonLd.description = input.description;
+  jsonLd.brand = { '@type': 'Brand', name: input.brand };
+  if (input.images.length > 0) jsonLd.image = input.images.map(absoluteUrl);
+  const prices = input.prices.filter((p) => p > 0);
+  if (prices.length > 0 && input.offerCount > 0) {
+    jsonLd.offers = {
+      '@type': 'AggregateOffer',
+      url: input.url,
+      priceCurrency: 'THB',
+      lowPrice: String(Math.min(...prices)),
+      highPrice: String(Math.max(...prices)),
+      offerCount: input.offerCount,
+      availability: 'https://schema.org/InStock',
+    };
+  }
+  return jsonLd;
+}
+
 /**
  * JSON ที่ฝังใน <script> — escape `<` กัน `</script>` breakout
  * (ชื่อ/รายละเอียดสินค้าเป็นข้อความที่แอดมินพิมพ์เอง) แบบเดียวกับ escapeJsonForScript ฝั่ง API

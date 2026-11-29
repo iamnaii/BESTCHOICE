@@ -858,7 +858,7 @@ jobs:
           # ทุก deploy ตั้งแต่หน้าร้าน prerender โตขึ้น — run 34558743170 / 34560494794) จึงเทียบในเชลล์ตรง ๆ
           check() {
             body=$(curl -fsS --max-time 20 "$1" 2>/dev/null || true)
-            case "$body" in *BESTCHOICE*) return 0 ;; *) return 1 ;; esac
+            case "$body" in *[Bb][Ee][Ss][Tt][Cc][Hh][Oo][Ii][Cc][Ee]*) return 0 ;; *) return 1 ;; esac  # ไม่สนตัวพิมพ์ — ชื่อร้านอาจเป็น "Bestchoice" (ร่างข้อความข้อ A/B)
           }
           www_ok=0; legacy_ok=0
           for i in 1 2 3; do

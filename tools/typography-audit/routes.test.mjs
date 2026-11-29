@@ -96,7 +96,7 @@ test('shopRoutes covers App.tsx', () => {
     const re = new RegExp(`^${r.path.replace(/\/\*$/, '(?:/.*)?').replace(/:[A-Za-z0-9_]+/g, '[^/]+')}$`);
     assert.ok(re.test(r.sample), `${r.sample} must match ${r.path}`);
   }
-  assert.equal(byPath['/products/:id'].sample, '/products/phone-1');
+  assert.equal(byPath['/products/:id'].sample, '/products/11111111-1111-4111-8111-111111111111');
 });
 
 const REGISTRY = `

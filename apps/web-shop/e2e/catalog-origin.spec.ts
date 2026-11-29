@@ -18,12 +18,12 @@ test.beforeEach(async ({ page }) => {
       data = { data: rows, total: rows.length, page: 1, limit: 24, minDownPct: null, monthsOptions: [] };
     }
     if (url.pathname.endsWith('/related')) data = [];
-    if (url.pathname === '/api/shop/products/phone-1') {
+    if (url.pathname === '/api/shop/products/11111111-1111-4111-8111-111111111111') {
       data = {
         ...stock[1], category: 'PHONE_USED', gallery: [], gallery360: [], cashPrice: 15000,
         installmentPrice: null,
         tiers: { A: { minPrice: 15000, maxPrice: 15000, units: [{
-          id: 'phone-1', deviceOrigin: 'IMPORTED', conditionGrade: 'A', cashPrice: 15000,
+          id: '11111111-1111-4111-8111-111111111111', deviceOrigin: 'IMPORTED', conditionGrade: 'A', cashPrice: 15000,
           installmentPrice: null, gallery: [], gallery360: [],
           shopWarrantyDays: 60, warrantyTerms: 'รับประกันโดยร้าน\nไม่รวมความเสียหายจากน้ำ',
         }, {
@@ -57,7 +57,7 @@ test('desktop filters, refreshes a shared link, clears and displays device origi
   await page.getByRole('button', { name: 'ล้างตัวกรองเครื่องไทย', exact: true }).click();
   await expect(page.locator('article')).toHaveCount(3);
   await expect(page).not.toHaveURL(/deviceOrigin/);
-  await page.goto('/products/phone-1');
+  await page.goto('/products/11111111-1111-4111-8111-111111111111');
   await expect(page.getByText('เครื่องนอก', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'รายละเอียดเครื่อง', exact: true })).toBeVisible();
 });
@@ -93,7 +93,7 @@ test('invalid origin in a URL does not send an unsupported filter to the API', a
 });
 
 test('warranty follows the selected device and distinguishes none from unverified', async ({ page }) => {
-  await page.goto('/products/phone-1');
+  await page.goto('/products/11111111-1111-4111-8111-111111111111');
   const warranty = page.getByRole('region', { name: 'ประกันเครื่องนี้' });
   await expect(warranty).toContainText('ประกันร้าน 60 วัน');
   await expect(warranty).toContainText('ไม่รวมความเสียหายจากน้ำ');

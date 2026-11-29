@@ -25,9 +25,13 @@ vi.mock('./lib/tracking', () => ({ trackPageView: vi.fn() }));
 vi.mock('./components/ScrollToTop', () => ({ ScrollToTop: () => null }));
 vi.mock('./pages/CatalogPage', () => ({ default: () => <Probe name="catalog" /> }));
 vi.mock('./pages/ProductDetailPage', () => ({ default: () => <Probe name="product" /> }));
+vi.mock('./pages/ModelPage', () => ({ default: () => <Probe name="model" /> }));
 vi.mock('./pages/HowItWorksPage', () => ({ default: () => <Probe name="how" /> }));
 vi.mock('./pages/account/AccountPage', () => ({ default: () => <Probe name="account" /> }));
 vi.mock('./pages/NotFoundPage', () => ({ default: () => <Probe name="notfound" /> }));
+
+/** id สินค้าจริงเป็น UUID — /products/<ไม่ใช่ UUID> คือหน้ารุ่น (ข้อ 9) */
+const PID = '00000000-0000-4000-8000-000000000001';
 
 function landed(url: string) {
   render(
@@ -46,7 +50,7 @@ describe('ลิงก์เก่าของฟีเจอร์ที่ถ�
     ['/apply', 'how|/how-it-works|'],
     ['/apply/status', 'how|/how-it-works|'],
     ['/apply/success/APP-1', 'how|/how-it-works|'],
-    ['/apply/abc-123', 'product|/products/abc-123|abc-123'],
+    [`/apply/${PID}`, `product|/products/${PID}|${PID}`],
     ['/saving-plan', 'how|/how-it-works|'],
     ['/saving-plan/create', 'how|/how-it-works|'],
     ['/saving-plan/0f0e1d2c', 'how|/how-it-works|'],
@@ -58,12 +62,21 @@ describe('ลิงก์เก่าของฟีเจอร์ที่ถ�
   // แยกเคสละเทสต์ — render สองครั้งในเทสต์เดียวจะมี <output> สองตัวในจอ
   it.each([
     ['/cart?utm_source=line', 'catalog|/products?utm_source=line|'],
-    ['/apply/abc-123?utm_source=fb', 'product|/products/abc-123?utm_source=fb|abc-123'],
+    [`/apply/${PID}?utm_source=fb`, `product|/products/${PID}?utm_source=fb|${PID}`],
   ])('ส่งต่อ query string (utm) ไปด้วย: %s', (from, expected) => {
     expect(landed(from)).toBe(expected);
   });
 
   it('path ที่ไม่รู้จักยังได้หน้า "ไม่พบหน้านี้" ตามเดิม', () => {
     expect(landed('/no-such-page')).toBe('notfound|/no-such-page|');
+  });
+});
+
+describe('/products/:id เลือกหน้าตามรูปแบบ', () => {
+  it.each([
+    [`/products/${PID}`, `product|/products/${PID}|${PID}`],
+    ['/products/iphone-15', 'model|/products/iphone-15|iphone-15'],
+  ])('%s → %s', (from, expected) => {
+    expect(landed(from)).toBe(expected);
   });
 });

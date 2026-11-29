@@ -5,6 +5,8 @@ export function tooltifyInventoryKind(
   category: string,
   name: string,
 ): 'devices' | 'accessories' | 'unknown' | 'non-stock' {
+  if (name.trim() === 'ส่วนลดลูกค้าต่างจังหวัด' && category.trim() === 'Accessories')
+    return 'non-stock';
   if (name.trim() === 'ส่วนลดเงินดาวน์ 500' && ['', '-'].includes(category.trim()))
     return 'non-stock';
   if (

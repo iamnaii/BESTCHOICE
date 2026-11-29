@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
@@ -14,6 +14,7 @@ const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ALLOWED_FILES = new Set([
   'hooks/usePageMeta.ts', // คำอธิบายหน้าตั้งต้น
   'lib/product-meta.ts', // ชื่อหน้าและคำอธิบายของหน้าสินค้า
+  'lib/model-page-meta.ts', // ชื่อหน้าและคำอธิบายของหน้ารุ่น
   'pages/landing/UsedIphoneLopburiPage.tsx', // หน้าเจาะคำค้น "iPhone มือสอง ลพบุรี"
 ]);
 
@@ -50,7 +51,8 @@ function withoutComments(code: string): string {
 it('ข้อความที่ลูกค้าเห็นใช้ "มือ 2" — "มือสอง" เหลือเฉพาะส่วนของ Google', () => {
   const leftovers: string[] = [];
   for (const file of sourceFiles(SRC)) {
-    const name = relative(SRC, file);
+    // เทียบด้วย / ทุกระบบ — บน Windows relative() คืนค่าเป็น backslash ซึ่งไม่ตรงกับ ALLOWED_FILES
+    const name = relative(SRC, file).split(sep).join('/');
     if (ALLOWED_FILES.has(name)) continue;
     withoutComments(readFileSync(file, 'utf8'))
       .split('\n')

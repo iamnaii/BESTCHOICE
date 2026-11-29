@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildBreadcrumbJsonLd, buildProductJsonLd, jsonLdForScript } from './product-json-ld';
+import {
+  buildBreadcrumbJsonLd,
+  buildModelProductJsonLd,
+  buildProductJsonLd,
+  jsonLdForScript,
+  modelPageUrl,
+} from './product-json-ld';
 
 const BASE = 'https://www.bestchoicephone.com';
 
@@ -83,5 +89,45 @@ describe('jsonLdForScript', () => {
     const out = jsonLdForScript(value);
     expect(out).not.toContain('<');
     expect(JSON.parse(out)).toEqual(value);
+  });
+});
+
+describe('หน้ารุ่น', () => {
+  const model = {
+    name: 'iPhone 15',
+    brand: 'Apple',
+    description: 'iPhone 15 พร้อมขาย 6 เครื่อง',
+    url: `${BASE}/products/iphone-15`,
+    images: ['/api/shop/products/u1/photos/front?v=1'],
+  };
+
+  it('modelPageUrl = URL เต็มของหน้ารุ่น', () => {
+    expect(modelPageUrl('iphone-15')).toBe(`${BASE}/products/iphone-15`);
+  });
+
+  it('มีของ = AggregateOffer ช่วงราคา + จำนวนเครื่อง · ไม่ระบุสภาพ (รวมมือ 1 และมือ 2)', () => {
+    const ld = buildModelProductJsonLd({ ...model, prices: [25900, 18900, 18900], offerCount: 6 });
+    expect(ld).toMatchObject({
+      '@type': 'Product',
+      name: 'iPhone 15',
+      brand: { '@type': 'Brand', name: 'Apple' },
+      image: [`${BASE}/api/shop/products/u1/photos/front?v=1`],
+      offers: {
+        '@type': 'AggregateOffer',
+        url: `${BASE}/products/iphone-15`,
+        priceCurrency: 'THB',
+        lowPrice: '18900',
+        highPrice: '25900',
+        offerCount: 6,
+        availability: 'https://schema.org/InStock',
+      },
+    });
+    expect(ld).not.toHaveProperty('itemCondition');
+  });
+
+  it('ขายหมด = ไม่มี offers (หน้าไม่แสดงราคา) และไม่มีรูป', () => {
+    const ld = buildModelProductJsonLd({ ...model, images: [], prices: [], offerCount: 0 });
+    expect(ld).not.toHaveProperty('offers');
+    expect(ld).not.toHaveProperty('image');
   });
 });

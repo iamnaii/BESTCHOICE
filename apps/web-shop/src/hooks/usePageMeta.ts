@@ -26,14 +26,16 @@ function setContent(el: HTMLMetaElement | null, value: string): void {
  * - `image` = URL เต็มของรูปตอนแชร์ (หน้าสินค้า) — ถอด og:image:width/height ของรูป default
  *   (1200×630) ออกระหว่างอยู่หน้านี้ เพราะรูปสินค้าเป็นจัตุรัส ประกาศขนาดผิดแย่กว่าไม่ประกาศ
  *   (Facebook/LINE อ่านขนาดจากไฟล์เอง) · cleanup คืนรูป default ตามกติกาข้างบน
+ * - `canonicalPath` = path ที่ canonical/og:url ชี้แทน path ของหน้า (หน้าเครื่องชี้หน้ารุ่น — ข้อ 9)
  */
 export function usePageMeta(
   title?: string,
   description?: string,
-  options?: { noindex?: boolean; image?: string },
+  options?: { noindex?: boolean; image?: string; canonicalPath?: string },
 ) {
   const noindex = options?.noindex === true;
   const image = options?.image;
+  const canonicalPath = options?.canonicalPath;
   useEffect(() => {
     let restoreRobots: (() => void) | null = null;
     if (noindex) {
@@ -66,7 +68,7 @@ export function usePageMeta(
       link.setAttribute('rel', 'canonical');
       document.head.appendChild(link);
     }
-    const canonicalUrl = `${CANONICAL_BASE}${window.location.pathname}`;
+    const canonicalUrl = `${CANONICAL_BASE}${canonicalPath ?? window.location.pathname}`;
     link.setAttribute('href', canonicalUrl);
 
     // OG ค้างเป็นค่าโฮมเพจถ้าไม่ stamp — prerender snapshot อ่านค่าพวกนี้ไปแช่ใน HTML ต่อ route
@@ -109,5 +111,5 @@ export function usePageMeta(
       setContent(ogUrl, CANONICAL_BASE);
       restoreImage?.();
     };
-  }, [title, description, noindex, image]);
+  }, [title, description, noindex, image, canonicalPath]);
 }

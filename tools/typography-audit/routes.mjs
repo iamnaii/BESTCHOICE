@@ -366,7 +366,7 @@ export function buildAdminInventory(octoberRows, appTsxSource, settingsRegistryS
 // stable synthetic values Task 5's fixture serves; splat redirects use their bare prefix; Thai paths
 // stay as written (the browser percent-encodes them).
 const SHOP_ROUTES = [
-  ['/'], ['/products'], ['/products/:id', '/products/phone-1'],
+  ['/'], ['/products'], ['/products/:id', '/products/11111111-1111-4111-8111-111111111111'],
   ['/how-it-works'], ['/shipping'], ['/returns'], ['/about'], ['/contact'],
   ['/orders'], ['/orders/:orderNumber', '/orders/BC-TEST-0001'],
   ['/account'], ['/account/addresses'],
@@ -375,7 +375,7 @@ const SHOP_ROUTES = [
   ['/buyback'], ['/buyback/quote'], ['/buyback/submit'], ['/buyback/:id', '/buyback/test-1'],
   ['/trade-in'], ['/trade-in/submit'], ['/trade-in/:id', '/trade-in/test-1'],
   ['/cart'], ['/checkout/*', '/checkout'],
-  ['/apply'], ['/apply/status'], ['/apply/success/*', '/apply/success'], ['/apply/:id', '/apply/test-1'],
+  ['/apply'], ['/apply/status'], ['/apply/success/*', '/apply/success'], ['/apply/:id', '/apply/11111111-1111-4111-8111-111111111111'],
   ['/saving-plan/*', '/saving-plan'], ['/account/saving-plans'],
   ['/ผ่อนไอโฟนลพบุรี'], ['/iphone-มือสอง-ลพบุรี'], ['/ผ่อนมือถือไม่ใช้บัตรเครดิต'],
   ['/login'],

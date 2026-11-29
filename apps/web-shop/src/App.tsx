@@ -5,7 +5,7 @@ import { ScrollToTop } from './components/ScrollToTop';
 import ConsentUi from './components/consent/ConsentUi';
 import HomePage from './pages/HomePage';
 import CatalogPage from './pages/CatalogPage';
-import ProductDetailPage from './pages/ProductDetailPage';
+import ProductRoute from './pages/ProductRoute';
 import HowItWorksPage from './pages/HowItWorksPage';
 import ShippingPage from './pages/ShippingPage';
 import ReturnsPage from './pages/ReturnsPage';
@@ -55,7 +55,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/products" element={<CatalogPage />} />
-        <Route path="/products/:id" element={<ProductDetailPage />} />
+        {/* UUID = หน้าเครื่อง · อื่น = หน้ารุ่น /products/<slug> (ข้อ 9) — sitemap/prerender มีหน้ารุ่นด้วย */}
+        <Route path="/products/:id" element={<ProductRoute />} />
         <Route path="/how-it-works" element={<HowItWorksPage />} />
         <Route path="/shipping" element={<ShippingPage />} />
         <Route path="/returns" element={<ReturnsPage />} />

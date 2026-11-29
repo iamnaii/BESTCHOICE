@@ -6,7 +6,7 @@ import { routeShopApi, seedCustomerSession, type ShopApiFixture } from './fixtur
 
 const images = ['/icon-media/front.svg', '/icon-media/back.svg'];
 const unit = {
-  id: 'icons-fixture',
+  id: '22222222-2222-4222-8222-222222222222',
   deviceOrigin: 'THAI',
   conditionGrade: 'A',
   cashPrice: 15000,
@@ -166,10 +166,10 @@ for (const width of [390, 1440]) {
     });
 
     test('product gallery, keyboard navigation, 360° drag, zoom and dismiss', async ({ page }) => {
-      await page.route('**/api/shop/products/icons-fixture', (route) =>
+      await page.route('**/api/shop/products/22222222-2222-4222-8222-222222222222', (route) =>
         route.fulfill({ json: product }),
       );
-      await page.route('**/api/shop/products/icons-single', (route) =>
+      await page.route('**/api/shop/products/33333333-3333-4333-8333-333333333333', (route) =>
         route.fulfill({
           json: {
             ...product,
@@ -177,7 +177,7 @@ for (const width of [390, 1440]) {
               A: {
                 minPrice: 15000,
                 maxPrice: 15000,
-                units: [{ ...unit, id: 'icons-single', gallery: images.slice(0, 1) }],
+                units: [{ ...unit, id: '33333333-3333-4333-8333-333333333333', gallery: images.slice(0, 1) }],
               },
             },
           },
@@ -189,7 +189,7 @@ for (const width of [390, 1440]) {
           body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="480"><rect x="30" y="20" width="240" height="440" rx="32" fill="${route.request().url().endsWith('front.svg') ? 'teal' : 'navy'}"/></svg>`,
         }),
       );
-      await page.goto('/products/icons-fixture');
+      await page.goto('/products/22222222-2222-4222-8222-222222222222');
       const gallery = page.getByRole('region', { name: 'รูปสินค้า' });
       const next = gallery.getByRole('button', { name: 'รูปถัดไป' });
       const expand = gallery.getByRole('button', { name: 'ดูรูปขยาย' });
@@ -237,7 +237,7 @@ for (const width of [390, 1440]) {
       await save(page, 'gallery-zoom');
       await close.press('Enter');
       await expect(dialog).toHaveCount(0);
-      await page.goto('/products/icons-single');
+      await page.goto('/products/33333333-3333-4333-8333-333333333333');
       await gallery.getByRole('button', { name: 'ดูรูปขยาย' }).click();
       const disabled = dialog.getByRole('button', { name: 'รูปถัดไป' });
       await glyph(disabled, 'caret-right', 20);

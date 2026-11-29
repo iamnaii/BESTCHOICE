@@ -39,7 +39,7 @@ const GROUPS = [
     monthlyPaymentFrom: 4580, downAmount: 7335, installmentMonths: 12, stock: stock('มีของ 4 เครื่อง', 'ok'),
   },
   {
-    kind: 'UNIT', id: 'phone-1', displayNo: '#0001', brand: 'Apple', model: 'iPhone 15', storage: '128GB',
+    kind: 'UNIT', id: '11111111-1111-4111-8111-111111111111', displayNo: '#0001', brand: 'Apple', model: 'iPhone 15', storage: '128GB',
     color: 'Blue', condition: 'USED', deviceOrigin: 'IMPORTED', conditionGrade: 'A', batteryHealth: 91,
     minPrice: 15900, stockCount: 1, images: [], monthlyPaymentFrom: 1590, downAmount: 2385,
     installmentMonths: 12, tags: ['แบต 91%', 'ประกันร้าน 60 วัน'], stock: stock('เครื่องนี้มีตัวเดียว', 'unique'),
@@ -89,7 +89,8 @@ const unit = (id: string, grade: string, cashPrice: number, extra: Record<string
   ...extra,
 });
 
-// Any id renders (/products/phone-1 and /apply/test-1 → /products/test-1); the requested id is the
+// Unit pages need a UUID id (/products/<uuid>); a non-UUID id goes to the model page instead.
+// Any UUID renders (and /apply/<uuid> → /products/<uuid>); the requested id is the
 // grade-A unit so the page opens on THAT device, like a real second-hand card link.
 function productDetail(id: string) {
   return {

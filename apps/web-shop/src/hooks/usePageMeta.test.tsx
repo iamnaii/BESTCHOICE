@@ -114,3 +114,32 @@ describe('usePageMeta — noindex', () => {
     expect(robots()).toBeNull();
   });
 });
+
+describe('usePageMeta — canonicalPath', () => {
+  const ogUrl = () => document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+
+  afterEach(() => {
+    ogUrl()?.remove();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('ส่ง canonicalPath = canonical และ og:url ชี้ path นั้นแทน path ของหน้า', () => {
+    const og = document.createElement('meta');
+    og.setAttribute('property', 'og:url');
+    document.head.appendChild(og);
+    window.history.replaceState(null, '', '/products/00000000-0000-4000-8000-000000000001');
+    renderHook(() => usePageMeta('t', 'd', { canonicalPath: '/products/iphone-15' }));
+    expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      'https://www.bestchoicephone.com/products/iphone-15',
+    );
+    expect(ogUrl()?.content).toBe('https://www.bestchoicephone.com/products/iphone-15');
+  });
+
+  it('ไม่ส่ง = path ของหน้าเหมือนเดิม', () => {
+    window.history.replaceState(null, '', '/products/abc');
+    renderHook(() => usePageMeta('t'));
+    expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      'https://www.bestchoicephone.com/products/abc',
+    );
+  });
+});

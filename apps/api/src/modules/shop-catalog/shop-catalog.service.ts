@@ -5,7 +5,7 @@ import { DeviceOrigin } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
 import Decimal from 'decimal.js';
 import { PrismaService } from '../../prisma/prisma.service';
-import { productReadinessWhere } from '../../utils/product-readiness.util';
+import { productReadinessWhere, SHOP_BRAND } from '../../utils/product-readiness.util';
 import { resolveShopWarrantyDays, SHOP_WARRANTY_DAYS_CONFIG_KEY } from '../warranty/shop-warranty-policy';
 import { readBoolFlag, readStringFlag } from '../../utils/config.util';
 import { calcBcInstallment } from '../../utils/installment-calc.util';
@@ -74,6 +74,24 @@ export interface ProductDetail {
   tiers: Record<string, { minPrice: number; maxPrice: number; units: ProductUnit[] }>;
   cashPrice: number | null;
   installmentPrice: number | null;
+  /** slug ของหน้ารุ่น `/products/<slug>` · null = ชื่อรุ่นทำ slug ไม่ได้ */
+  modelSlug: string | null;
+}
+
+/** หนึ่งแถวของ GET /shop/model-pages */
+export interface ModelPageListing {
+  slug: string;
+  model: string;
+  everNew: boolean;
+  everUsed: boolean;
+}
+
+/** GET /shop/model-pages/:slug — items ยังไม่มีป้ายสต๊อก (controller ใส่ด้วย stockLabelFor) */
+export interface ModelPage extends ModelPageListing {
+  brand: string;
+  items: ProductGroup[];
+  summary: ModelPageSummary;
+  related: RelatedModel[];
 }
 
 export interface ProductUnit {
@@ -106,6 +124,19 @@ import {
   modelRank,
   gradeRank,
 } from './catalog-item.util';
+import {
+  buildModelRegistry,
+  isModelSlug,
+  pickRelatedModels,
+  summarizeModelItems,
+  toModelSlug,
+  type ModelPageSummary,
+  type ModelRegistryEntry,
+  type RelatedModel,
+} from './model-page.util';
+
+/** การ์ดต่อชื่อรุ่นบนหน้ารุ่น — วันนี้รุ่นที่มากที่สุดมีไม่ถึง 10 ใบ */
+const MODEL_PAGE_ITEM_LIMIT = 100;
 
 const GROUP_BY = ['brand', 'model', 'storage', 'category', 'deviceOrigin'] as const;
 
@@ -515,6 +546,58 @@ export class ShopCatalogService {
     };
   }
 
+  /** รุ่นที่เคยขึ้นเว็บ (รวมเครื่องที่ขายแล้ว — การขายไม่ปิด isOnlineVisible) = รุ่นที่มีหน้าถาวร */
+  private async loadModelRegistry(): Promise<ModelRegistryEntry[]> {
+    const excludeDemo = await readBoolFlag(this.prisma, 'shop_hide_demo_products', false);
+    const rows = await this.prisma.product.groupBy({
+      by: ['model', 'category'],
+      where: productReadinessWhere({ requireInStock: false, excludeDemo }),
+      _count: { id: true },
+    });
+    return buildModelRegistry(
+      rows.map((r) => ({ model: r.model, category: r.category, count: r._count?.id ?? 0 })),
+    );
+  }
+
+  async listModelPages(): Promise<ModelPageListing[]> {
+    const registry = await this.loadModelRegistry();
+    return registry.map(({ slug, model, everNew, everUsed }) => ({ slug, model, everNew, everUsed }));
+  }
+
+  async getModelPage(slug: string): Promise<ModelPage | null> {
+    if (!isModelSlug(slug)) return null;
+    const entry = (await this.loadModelRegistry()).find((e) => e.slug === slug);
+    if (!entry) return null;
+
+    const lists = await Promise.all(
+      entry.models.map((model) => this.listGroupedByModel({ model, limit: MODEL_PAGE_ITEM_LIMIT })),
+    );
+    lists.forEach((list, i) => {
+      if (list.total > list.data.length) {
+        this.logger.warn(
+          `หน้ารุ่น ${slug}: ${entry.models[i]} มี ${list.total} การ์ด แสดงได้ ${list.data.length}`,
+        );
+      }
+    });
+    const items = lists.flatMap((list) => list.data);
+    const inStock = await this.listAvailableModels();
+
+    return {
+      slug: entry.slug,
+      model: entry.model,
+      everNew: entry.everNew,
+      everUsed: entry.everUsed,
+      brand: SHOP_BRAND,
+      items,
+      summary: summarizeModelItems(items),
+      related: pickRelatedModels(
+        entry.slug,
+        entry.model,
+        inStock.map((row) => row.model),
+      ),
+    };
+  }
+
   async listAvailableModels(): Promise<{ model: string; count: number }[]> {
     const excludeDemo = await readBoolFlag(this.prisma, 'shop_hide_demo_products', false);
     const rows = await this.prisma.product.groupBy({
@@ -700,6 +783,7 @@ export class ShopCatalogService {
       tiers,
       cashPrice: product.cashPrice !== null ? Number(product.cashPrice) : null,
       installmentPrice: product.installmentPrice !== null ? Number(product.installmentPrice) : null,
+      modelSlug: toModelSlug(product.model) || null,
     };
   }
 

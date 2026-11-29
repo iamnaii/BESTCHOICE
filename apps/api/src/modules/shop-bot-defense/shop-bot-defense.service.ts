@@ -27,7 +27,11 @@ const CATALOG_RATE_LIMIT_PER_MIN = 240;
 /** path (หลังตัด prefix /api แล้ว) ที่ถือเป็นการเดินดูสินค้าปกติ */
 function isCatalogPath(pagePath?: string): boolean {
   if (!pagePath) return false;
-  return pagePath.startsWith('/shop/products') || pagePath.startsWith('/products');
+  return (
+    pagePath.startsWith('/shop/products') ||
+    pagePath.startsWith('/shop/model-pages') ||
+    pagePath.startsWith('/products')
+  );
 }
 
 /**

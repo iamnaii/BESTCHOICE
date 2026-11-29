@@ -31,6 +31,22 @@ export class ShopCatalogController {
     return this.catalogService.listAvailableModels();
   }
 
+  // หน้ารุ่นถาวร /products/<slug> (ผลตรวจ SEO ข้อ 9) — รายชื่อใช้กับ prerender + sitemap
+  @Get('model-pages')
+  async modelPages() {
+    return this.catalogService.listModelPages();
+  }
+
+  @Get('model-pages/:slug')
+  async modelPage(@Param('slug') slug: string) {
+    const page = await this.catalogService.getModelPage(slug);
+    if (!page) throw new NotFoundException('ไม่พบรุ่นนี้');
+    return {
+      ...page,
+      items: page.items.map((g) => ({ ...g, stock: this.catalogService.stockLabelFor(g) })),
+    };
+  }
+
   @Get('products/:id/related')
   async related(@Param('id') id: string) {
     const groups = await this.catalogService.listRelated(id);

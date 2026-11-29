@@ -185,6 +185,19 @@ describe('ShopBotDefenseService', () => {
       expect(hashes[0]).not.toBe(hashes[1]);
     });
 
+    it('หน้ารุ่น /shop/model-pages อยู่ถัง catalog เดียวกับ /shop/products', async () => {
+      await service.recordRateLimit('1.2.3.4', 'Mozilla/5.0', '/shop/products');
+      await service.recordRateLimit('1.2.3.4', 'Mozilla/5.0', '/shop/model-pages');
+      await service.recordRateLimit('1.2.3.4', 'Mozilla/5.0', '/shop/model-pages/iphone-15');
+      await service.recordRateLimit('1.2.3.4', 'Mozilla/5.0', '/shop/checkout');
+      const hashes = prisma.ipRateLimit.upsert.mock.calls.map(
+        (c: any[]) => c[0].where.ipHash,
+      );
+      expect(hashes[1]).toBe(hashes[0]);
+      expect(hashes[2]).toBe(hashes[0]);
+      expect(hashes[3]).not.toBe(hashes[0]);
+    });
+
     it('IP เดียวกัน path กลุ่มเดียวกัน ต้องได้ ipHash เดิม', async () => {
       await service.recordRateLimit('1.2.3.4', 'Mozilla/5.0', '/shop/products');
       await service.recordRateLimit('1.2.3.4', 'Mozilla/5.0', '/shop/products/abc');

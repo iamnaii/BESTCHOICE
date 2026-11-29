@@ -119,6 +119,7 @@ beforeAll(async () => {
       price: 200,
     },
     { category: '-', soldAt: new Date('2026-11-01T00:00:00+07:00'), occurrence: 1, price: -5, name: 'ส่วนลดเงินดาวน์ 500' },
+    { category: 'Accessories', soldAt: new Date('2026-11-01T00:00:00+07:00'), occurrence: 1, price: 0, name: 'ส่วนลดลูกค้าต่างจังหวัด' },
   ].map((r, i) => ({
     id: randomUUID(),
     source: 'TOOLTIFY',

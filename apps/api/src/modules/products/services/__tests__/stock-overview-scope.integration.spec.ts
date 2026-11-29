@@ -173,3 +173,38 @@ it('uses the Bangkok six-month intake boundary and leaves zero-cost percentage u
   expect(dashboard.stockMovement[0]).toMatchObject({ month: '2026-06', in: 1 });
   expect(dashboard.marginOverview.avgMarginPct).toBeNull();
 });
+
+it('groups migrated stock by receipt date rather than migration date, preserving scope and legacy fallback', async () => {
+  const b = await db.branch.create({ data: { name: randomUUID() } });
+  const other = await db.branch.create({ data: { name: randomUUID() } });
+  const fixture = {
+    branchId: b.id,
+    name: 'Receipt date fixture', brand: 'TEST', model: 'TEST',
+    category: 'PHONE_USED' as const, costPrice: 100,
+    createdAt: now,
+  };
+  await db.product.createMany({ data: [
+    // Imported in November, physically received at Bangkok midnight in June.
+    { ...fixture, stockInDate: new Date('2026-06-01T00:00:00+07:00') },
+    { ...fixture, stockInDate: new Date('2026-05-31T23:59:59+07:00') },
+    // A product record can predate its actual receipt into stock.
+    { ...fixture, createdAt: new Date('2026-01-01T00:00:00+07:00'), stockInDate: new Date('2026-07-01T00:00:00+07:00') },
+    // Legacy rows without a receipt date keep the existing creation-date fallback.
+    { ...fixture, stockInDate: null },
+    { ...fixture, createdAt: new Date('2026-05-31T23:59:59+07:00'), stockInDate: null },
+    // Future receipt dates must not count as received yet.
+    { ...fixture, stockInDate: new Date(now.getTime() + 86400000) },
+    { ...fixture, stockInDate: null, createdAt: new Date(now.getTime() + 86400000) },
+    { ...fixture, category: 'ACCESSORY', stockInDate: new Date('2026-06-01T00:00:00+07:00') },
+    { ...fixture, branchId: other.id, stockInDate: new Date('2026-06-01T00:00:00+07:00') },
+    // Selling a unit does not erase its receipt history.
+    { ...fixture, status: 'SOLD_CASH', stockInDate: new Date('2026-08-01T00:00:00+07:00') },
+  ] });
+  const devices = await service.getStockDashboard(b.id, 'devices');
+  expect(devices.stockMovement.map(({ month, in: count }) => [month, count])).toEqual([
+    ['2026-06', 1], ['2026-07', 1], ['2026-08', 1],
+    ['2026-09', 0], ['2026-10', 0], ['2026-11', 1],
+  ]);
+  const accessories = await service.getStockDashboard(b.id, 'accessories');
+  expect(accessories.stockMovement.map(row => row.in)).toEqual([1, 0, 0, 0, 0, 0]);
+});

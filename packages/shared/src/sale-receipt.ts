@@ -33,6 +33,18 @@ export function resolveListingWarrantyTerms(
   return formatDefaultWarrantyTerms(standardTerms.trim() || DEFAULT_RECEIPT_WARRANTY_TERMS, days);
 }
 
+/**
+ * แตกข้อความเงื่อนไขเป็นบรรทัดของหน้าต่างเงื่อนไขใน LINE (CRM ก้อน 2) — ข้อความมาตรฐานคั่นข้อด้วยการขึ้นบรรทัดใหม่ ·
+ * ค่าที่ตั้งทับแบบบรรทัดเดียวคั่นด้วย "·" ได้ · ไม่มีตัวคั่น = บรรทัดเดียว
+ * (เจ้าของเลือกใช้ชุด 6 ข้อของ 24 พ.ย. ทั้งใบเสร็จและ LINE — 29 พ.ย. 2026)
+ */
+export function splitWarrantyTerms(terms: string): string[] {
+  return terms
+    .split(/\r?\n|·/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
 /** ป้ายวิธีรับเงินบนใบเสร็จ (คีย์ = Prisma enum `PaymentMethod`). */
 export const PAYMENT_METHOD_RECEIPT_LABEL: Record<string, string> = {
   CASH: 'เงินสด',

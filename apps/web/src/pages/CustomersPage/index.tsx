@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Plus, Download } from '@/lib/icons';
 import { toast } from 'sonner';
+import { SHOP_WARRANTY_ENDING_DAYS } from '@installment/shared';
 import PageHeader from '@/components/ui/PageHeader';
 import { Card, CardContent } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -21,6 +22,7 @@ import CustomerKpiCards, {
   customerKpiCards,
   prospectKpiCards,
 } from './components/CustomerKpiCards';
+import CreditFunnelPanel from './components/CreditFunnelPanel';
 import CustomerListTable from './components/CustomerListTable';
 import CustomerViewSwitch from './components/CustomerViewSwitch';
 import ProspectFilterBar from './components/ProspectFilterBar';
@@ -29,7 +31,13 @@ import { buildProspectColumns } from './components/prospectColumns';
 import { useCustomersQuery } from './hooks/useCustomersQuery';
 import { sortDirectionLabel, toApiSort, toColumnSort, type SortableColumn } from './sortKeys';
 import { exportCustomers } from './utils/customersExport';
-import type { AnyCustomerRow, CustomerRow, ProspectRow } from './types';
+import type {
+  AnyCustomerRow,
+  CustomerRow,
+  CustomerTabSummary,
+  ProspectRow,
+  ProspectTabSummary,
+} from './types';
 
 /**
  * หน้า /customers — สองแท็บ: **ลูกค้า** (ซื้อกับเราแล้ว) กับ **ผู้สนใจ** (ยังไม่เคยซื้อ)
@@ -163,6 +171,18 @@ export default function CustomersPage() {
     [isOwner, isOwnerOrManager, canViewSalary, canOpenChat, copyValue, navigate],
   );
 
+  // เกณฑ์ "เกิน N วัน" มาจาก API เท่านั้น — ยังไม่มี summary = ยังไม่แสดงช่อง
+  const creditOverdueDays = !isBuyers
+    ? (summary as ProspectTabSummary | undefined)?.creditApprovedOverdueDays
+    : undefined;
+  const creditWaiting = useMemo(
+    () =>
+      q.credit === 'APPROVED_WAITING' && creditOverdueDays != null
+        ? { overdueDays: creditOverdueDays }
+        : null,
+    [q.credit, creditOverdueDays],
+  );
+
   const prospectColumns = useMemo(
     () =>
       buildProspectColumns({
@@ -173,8 +193,9 @@ export default function CustomersPage() {
         onDelete: setDeleteTarget,
         onCopy: copyValue,
         navigate,
+        creditWaiting,
       }),
-    [isOwner, isOwnerOrManager, canOpenChat, canCreateSale, copyValue, navigate],
+    [isOwner, isOwnerOrManager, canOpenChat, canCreateSale, copyValue, navigate, creditWaiting],
   );
 
   // ── ส่งออก Excel ──────────────────────────────────────────────────────────────
@@ -205,7 +226,7 @@ export default function CustomersPage() {
     const specs = isBuyers ? customerKpiCards() : prospectKpiCards();
     const current: Record<string, string> = isBuyers
       ? { purchase: q.purchase, state: q.state, bought: q.bought, fromChat: q.fromChat, source: q.source }
-      : { contacted: q.contacted, precheck: q.precheck, source: q.source };
+      : { contacted: q.contacted, credit: q.credit, source: q.source };
     const match = specs.find(
       (spec) =>
         spec.key !== 'all' &&
@@ -214,7 +235,7 @@ export default function CustomersPage() {
     if (match) return match.key;
     const anyActive = Object.values(current).some(Boolean);
     return anyActive ? '' : 'all';
-  }, [isBuyers, q.purchase, q.state, q.bought, q.fromChat, q.contacted, q.precheck, q.source]);
+  }, [isBuyers, q.purchase, q.state, q.bought, q.fromChat, q.contacted, q.credit, q.source]);
 
   const rows: AnyCustomerRow[] = isBuyers
     ? (customerResult?.data ?? [])
@@ -234,14 +255,19 @@ export default function CustomersPage() {
   );
 
   const sortLabel = useMemo(() => {
-    if (!sort) return null;
+    // การเรียงเริ่มต้นที่ API ทำให้เมื่อไม่ได้เลือกเอง (customer-query.service.ts findAll)
+    if (!sort) {
+      if (!isBuyers && q.credit === 'APPROVED_WAITING') return 'เรียงตามค้างมากี่วัน มากไปน้อย';
+      if (isBuyers && q.warranty === 'SHOP_ENDING') return 'เรียงตามประกันถึง ใกล้ไปไกล';
+      return null;
+    }
     const columns = isBuyers ? customerColumns : prospectColumns;
     const hit = columns.find((c) => (c.sortKey ?? c.key) === sort.key);
     if (!hit) return null;
     // ทิศทางพูดต่อชนิดคอลัมน์ — ชื่อไม่มี "ใหม่ → เก่า" (คีย์ที่ไม่รู้จัก = ไม่บอกทิศ)
     const direction = sortDirectionLabel(sort.key, sort.direction);
     return `เรียงตาม${hit.label}${direction ? ` ${direction}` : ''}`;
-  }, [sort, isBuyers, customerColumns, prospectColumns]);
+  }, [sort, isBuyers, q.credit, q.warranty, customerColumns, prospectColumns]);
 
   const summaryNode = (
     <span className="text-xs leading-snug text-muted-foreground">
@@ -292,6 +318,8 @@ export default function CustomersPage() {
         onPick={setFilters}
       />
 
+      {!isBuyers && <CreditFunnelPanel />}
+
       {isBuyers ? (
         <CustomerFilterBar
           search={q.search}
@@ -301,6 +329,11 @@ export default function CustomersPage() {
           state={q.state}
           bought={q.bought}
           tier={q.tier}
+          warranty={q.warranty}
+          warrantyEndingDays={
+            (summary as CustomerTabSummary | undefined)?.shopWarrantyEndingDays ??
+            SHOP_WARRANTY_ENDING_DAYS
+          }
           branchId={q.branchId}
           branches={q.branches}
           canFilterBranch={q.canFilterBranch}
@@ -311,7 +344,7 @@ export default function CustomersPage() {
           search={q.search}
           setSearch={q.setSearch}
           source={q.source}
-          precheck={q.precheck}
+          credit={q.credit}
           tag={q.tag}
           contacted={q.contacted}
           owner={q.owner}

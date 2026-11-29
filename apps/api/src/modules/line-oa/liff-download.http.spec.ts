@@ -5,6 +5,7 @@ import request from 'supertest';
 import { configureApp } from '../../app.setup';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DocumentsService } from '../contracts/documents.service';
+import { SaleReceiptPdfService } from '../sales/services/sale-receipt-pdf.service';
 import { LiffTokenGuard } from './guards/liff-token.guard';
 import { LiffApiService } from './liff-api.service';
 import {
@@ -23,6 +24,7 @@ jest.mock('@sentry/nestjs', () => ({ captureException: jest.fn(), captureMessage
 const LINE = 'U-line-a';
 const RECEIPT = '0b9c1a52-2f0c-4b8e-9d55-6f0a8e1d2c3b';
 const CONTRACT = '7d4e2a10-1c3b-4f6a-8e2d-9b0c5a1f3e47';
+const SALE = '3f1c2b7a-5d4e-4c3b-9a8f-1e2d3c4b5a69';
 const PDF = '%PDF-1.4 ทดสอบ';
 
 type Row = { id: string; lineUserId: string; hash: string; expiresAt: Date };
@@ -52,7 +54,10 @@ describe('LIFF download GET ?dl= over HTTP (HEAD/prefetch ไม่เผาต�
       }),
     },
   };
-  const liff = { resolveDownloadDocumentId: jest.fn().mockResolvedValue('edoc-1') };
+  const liff = {
+    resolveDownloadDocumentId: jest.fn().mockResolvedValue('edoc-1'),
+    assertOwnSaleReceipt: jest.fn().mockResolvedValue(undefined),
+  };
   const documents = {
     getDocumentStream: jest.fn(async () => ({
       stream: Readable.from([Buffer.from(PDF)]),
@@ -69,6 +74,12 @@ describe('LIFF download GET ?dl= over HTTP (HEAD/prefetch ไม่เผาต�
         { provide: PrismaService, useValue: prisma },
         { provide: LiffApiService, useValue: liff },
         { provide: DocumentsService, useValue: documents },
+        {
+          provide: SaleReceiptPdfService,
+          useValue: {
+            generate: jest.fn(async () => ({ pdf: Buffer.from(PDF), saleNumber: 'S-1', voided: false })),
+          },
+        },
       ],
     })
       .overrideGuard(LiffTokenGuard)
@@ -87,6 +98,7 @@ describe('LIFF download GET ?dl= over HTTP (HEAD/prefetch ไม่เผาต�
   });
 
   const receiptUrl = (dl: string) => `/api/line-oa/liff/receipts/${RECEIPT}/download?dl=${dl}`;
+  const saleUrl = (dl: string) => `/api/line-oa/liff/sales/${SALE}/receipt?dl=${dl}`;
   const contractUrl = (dl: string) => `/api/line-oa/liff/contracts/${CONTRACT}/document?dl=${dl}`;
 
   it('HEAD ก่อน (prefetch) → 405 Allow: GET ไม่แตะตั๋ว · GET ต่อมายังได้ไฟล์', async () => {
@@ -128,5 +140,16 @@ describe('LIFF download GET ?dl= over HTTP (HEAD/prefetch ไม่เผาต�
   it('HEAD ด้วยตั๋วปลอม → 405 เหมือนกัน (ไม่บอกว่าตั๋วใช้ได้ไหม)', async () => {
     expect((await request(app.getHttpServer()).head(receiptUrl('nope'))).status).toBe(405);
     expect(prisma.chatbotOtpRequest.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('CRM ก้อน 2: HEAD บนเส้นใบเสร็จขายสด → 405 ไม่แตะตั๋ว · GET ต่อมาได้ PDF', async () => {
+    const ticket = await tickets.issue(LINE, 'sale-receipt', SALE);
+    const head = await request(app.getHttpServer()).head(saleUrl(ticket));
+    expect(head.status).toBe(405);
+    expect(rows.size).toBe(1);
+    const get = await request(app.getHttpServer()).get(saleUrl(ticket)).buffer(true);
+    expect(get.status).toBe(200);
+    expect(get.headers['content-type']).toContain('application/pdf');
+    expect(liff.assertOwnSaleReceipt).toHaveBeenCalledWith(LINE, SALE);
   });
 });

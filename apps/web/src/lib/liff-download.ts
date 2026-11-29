@@ -3,11 +3,12 @@ import { toast } from 'sonner';
 import { getErrorMessage, liffApi } from './api';
 
 /** เอกสารที่หน้า LIFF การเงินเปิดเป็นแท็บใหม่ — ต้องตรงกับ `LIFF_DOWNLOAD_KINDS` ฝั่ง API */
-export type LiffDownloadKind = 'contract-document' | 'receipt';
+export type LiffDownloadKind = 'contract-document' | 'receipt' | 'sale-receipt';
 
 const PATHS: Record<LiffDownloadKind, (id: string) => string> = {
   'contract-document': (id) => `/api/line-oa/liff/contracts/${encodeURIComponent(id)}/document`,
   receipt: (id) => `/api/line-oa/liff/receipts/${encodeURIComponent(id)}/download`,
+  'sale-receipt': (id) => `/api/line-oa/liff/sales/${encodeURIComponent(id)}/receipt`,
 };
 
 /** href ของลิงก์ดาวน์โหลด — ไม่มีข้อมูลยืนยันตัวตน (เปิดตรง ๆ ได้ 401) · ตัวเปิดจริงคือ `openLiffDownload` */

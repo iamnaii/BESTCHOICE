@@ -317,8 +317,14 @@ describe('KPI / viewCounts กับตัวกรองที่คลี่�
     const result = await service.findAll({ view: 'customers', tier: 'GOLD', page: 1, limit: 50 });
     expect(result.total).toBe(GOLD.length);
     expect(result.data.map(row => row.id)).toEqual(GOLD);
-    for (const value of Object.values(result.summary)) expect(value).toBeLessThanOrEqual(result.total);
-    expect(result.summary).toEqual({ total: 2, installment: 2, cash: 2, externalFinance: 2, overdue: 2, fromChat: 2 });
+    // shopWarrantyEndingDays เป็นค่าตั้ง (เกณฑ์วัน) ไม่ใช่ยอดนับ — ไม่อยู่ในเงื่อนไข ≤ total
+    const { shopWarrantyEndingDays, ...counts } = result.summary as Record<string, number>;
+    for (const value of Object.values(counts)) expect(value).toBeLessThanOrEqual(result.total);
+    expect(shopWarrantyEndingDays).toBe(14);
+    expect(result.summary).toEqual({
+      total: 2, installment: 2, cash: 2, externalFinance: 2, overdue: 2, fromChat: 2, closed: 2,
+      shopWarrantyEndingDays: 14,
+    });
     expect(Object.values(result.viewCounts).every(value => value !== null && value <= result.total)).toBe(true);
     expect(result.viewCounts).toEqual({ customers: 2, prospects: 2 });
   });
@@ -332,21 +338,28 @@ describe('KPI / viewCounts กับตัวกรองที่คลี่�
 });
 
 describe('KPI และ viewCounts', () => {
-  it('KPI ทั้ง 6 ใบผูกกับตัวกรองของหน้านี้ (filter-scoped) — รวม "มาจากแชท" (Task 13)', async () => {
+  it('KPI ทั้ง 7 ใบผูกกับตัวกรองของหน้านี้ (filter-scoped) — รวม "มาจากแชท" (Task 13)', async () => {
     const { service, count } = fixture();
     const result = await service.findAll({ view: 'customers', search: 'ก' });
-    expect(result.summary).toEqual({ total: 7, installment: 7, cash: 7, externalFinance: 7, overdue: 7, fromChat: 7 });
+    expect(result.summary).toEqual({
+      total: 7, installment: 7, cash: 7, externalFinance: 7, overdue: 7, fromChat: 7, closed: 7,
+      shopWarrantyEndingDays: 14,
+    });
     // นัดแรกที่ไม่ใช่ total ต้องถือ scopedWhere (มี search + predicate ของมุมมอง) ไว้ด้วย
     const kpiCall = count.mock.calls.find(call => call[0].where.AND?.[1]?.contracts);
     expect(kpiCall[0].where.AND[0].OR).toHaveLength(8);
   });
 
-  it('KPI ของแท็บผู้สนใจนับ PRE_CHECK_PASSED รวมกับ FULL_CHECK_PASSED', async () => {
+  it('KPI ของแท็บผู้สนใจใช้คีย์ใหม่ของการ์ดเครดิต และไม่อ่าน creditCheckStatus', async () => {
     const { service, count } = fixture();
     const result = await service.findAll({ view: 'prospects' });
-    expect(Object.keys(result.summary)).toEqual(['total', 'contacted7d', 'checkingCredit', 'prechecked', 'silent30d']);
+    expect(Object.keys(result.summary)).toEqual([
+      'total', 'contacted7d', 'checkingCredit', 'creditApproved', 'silent30d',
+      'creditApprovedOverdue', 'creditApprovedOverdueDays',
+    ]);
+    // การ์ดเครดิตเลิกอ่าน creditCheckStatus (ขั้นเครดิตมาจากใบตรวจเครดิตสด)
     expect(count.mock.calls.some(call =>
-      JSON.stringify(call[0].where).includes('["PRE_CHECK_PASSED","FULL_CHECK_PASSED"]'))).toBe(true);
+      JSON.stringify(call[0].where).includes('PRE_CHECK_PASSED'))).toBe(false);
   });
 
   it('viewCounts ไม่สน predicate ของมุมมอง แต่สน search/สาขา', async () => {
@@ -413,6 +426,7 @@ describe.each([undefined, 'a'.repeat(64)])('รูปร่างแถวที
         )]),
         count: jest.fn().mockResolvedValue(1),
       },
+      creditCheck: { findMany: jest.fn(async () => []) },
       sale: { groupBy: jest.fn(async () => []), findMany: jest.fn(async () => []) },
       contract: {
         groupBy: jest.fn(async () => [{ customerId: 'cu1', status: 'ACTIVE', _count: { _all: 1 } }]),
@@ -446,7 +460,7 @@ describe.each([undefined, 'a'.repeat(64)])('รูปร่างแถวที
       '_count', 'acquisitionSourceRaw', 'activeContracts', 'chatPlaceholder', 'chatRooms', 'createdAt', 'creditCheckStatus', 'id',
       'installmentBalance', 'latestCreditScore', 'latestCreditStatus', 'latestPurchase', 'lineIdFinance',
       'lineIdShop', 'name', 'nationalId', 'nickname', 'occupation', 'overdueContracts', 'phone', 'purchase',
-      'salary', 'source', 'tier', 'warranty',
+      'salary', 'shopWarrantyEnding', 'source', 'tier', 'warranty',
     ]);
     // 🔴 สอง enum คนละใบ ต้องมาทั้งคู่: คอลัมน์ "เครดิต" ของแท็บลูกค้าอ่าน creditCheckStatus
     // (CustomerCreditCheckStatus) ส่วน latestCreditStatus เป็นสถานะของใบตรวจ (CreditCheckStatus)
@@ -496,7 +510,7 @@ describe.each([undefined, 'a'.repeat(64)])('รูปร่างแถวที
     expect(JSON.stringify(jsonRow)).not.toContain('sensitive-canary-');
     expect(Object.keys(row).some(key => key.endsWith('Encrypted'))).toBe(false);
     expect(Object.keys(jsonRow).sort()).toEqual([
-      'acquisitionSourceRaw', 'assignedTo', 'chatPlaceholder', 'chatRooms', 'createdAt', 'creditCheckStatus', 'id',
+      'acquisitionSourceRaw', 'assignedTo', 'chatPlaceholder', 'chatRooms', 'createdAt', 'creditCheckStatus', 'creditStage', 'creditStageSince', 'id',
       'lastContactAt', 'lastContactSource', 'latestCreditScore', 'name', 'nationalId', 'nickname',
       'phone', 'source', 'tags',
     ]);

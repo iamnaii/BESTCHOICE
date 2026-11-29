@@ -1,10 +1,10 @@
 import { FileSignature, MessageSquare, Receipt, Trash2, User } from '@/lib/icons';
 import type { Column } from '@/components/ui/DataTable';
-import { customerCreditStatusMap } from '@/lib/status-badges';
 import {
   AssigneeCell,
   ChatCell,
   CreditCell,
+  CreditWaitingCell,
   DateCell,
   LastContactCell,
   NameLink,
@@ -15,6 +15,7 @@ import {
   TagsCell,
   type RowMenuItem,
 } from './CustomerCells';
+import { PROSPECT_CREDIT_MAP, prospectCreditStatus } from './creditStageLabels';
 import { PROSPECT_HONOURED_SORT_KEYS } from '../sortKeys';
 import type { ProspectRow } from '../types';
 
@@ -24,6 +25,7 @@ import type { ProspectRow } from '../types';
  *
  * เรียงได้เฉพาะคีย์ที่ API ทำตามจริง (`../sortKeys.ts`) — ที่มา/แท็ก/ผู้ดูแลเป็นค่าอนุมาน
  * และ `lastContactAt` เป็น aggregate ของ relation ที่ `orderBy` ไม่ได้ ⇒ หัวคอลัมน์กดไม่ได้
+ * กรอง credit=APPROVED_WAITING แล้วมีช่อง "ค้างมากี่วัน" เพิ่ม (API เรียงค้างนานก่อนให้เมื่อไม่ได้เลือกการเรียง)
  */
 
 const sortableOn = (key: string) =>
@@ -40,6 +42,8 @@ export interface ProspectColumnsParams {
   /** `copyValue` ของหน้า — เซลล์เบอร์โทร/เลขบัตรต้อง toast เหมือนเมนูท้ายแถว */
   onCopy: (value: string, label: string) => void;
   navigate: (to: string) => void;
+  /** ตัวกรอง credit=APPROVED_WAITING → แสดงช่อง "ค้างมากี่วัน" · null = ไม่แสดง */
+  creditWaiting: { overdueDays: number } | null;
 }
 
 export function buildProspectColumns({
@@ -50,6 +54,7 @@ export function buildProspectColumns({
   onDelete,
   onCopy,
   navigate,
+  creditWaiting,
 }: ProspectColumnsParams): Column<ProspectRow>[] {
   return [
     {
@@ -90,15 +95,30 @@ export function buildProspectColumns({
       label: 'เครดิต',
       width: '124px',
       ...sortableOn('creditScore'),
-      // `creditCheckStatus` เป็น enum ระดับ **ลูกค้า** ⇒ `customerCreditStatusMap`
       render: (p) => (
         <CreditCell
-          status={p.creditCheckStatus}
+          status={prospectCreditStatus(p)}
           score={p.latestCreditScore}
-          map={customerCreditStatusMap}
+          map={PROSPECT_CREDIT_MAP}
         />
       ),
     },
+    ...(creditWaiting
+      ? [
+          {
+            key: 'creditWaiting',
+            label: 'ค้างมากี่วัน',
+            width: '132px',
+            sortable: false as const,
+            render: (p: ProspectRow) => (
+              <CreditWaitingCell
+                since={p.creditStageSince ?? null}
+                overdueDays={creditWaiting.overdueDays}
+              />
+            ),
+          },
+        ]
+      : []),
     {
       key: 'lastContact',
       label: 'ติดต่อล่าสุด',

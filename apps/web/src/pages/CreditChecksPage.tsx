@@ -38,7 +38,16 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { formatDateShort } from '@/utils/formatters';
-import { ShieldCheck, Loader2 } from '@/lib/icons';
+import { ShieldCheck, Loader2, Clock } from '@/lib/icons';
+import {
+  isInQueue,
+  isOverdue,
+  isUndecided,
+  NEEDS_DECISION,
+  queueCards,
+  waitedDays,
+  waitLabel,
+} from '@/lib/credit-queue';
 import CreditAffordabilityForm, { type CreditApprovalPayload, type CreditApprovalSnapshot } from '@/components/credit-check/CreditAffordabilityForm';
 
 interface CreditCheckRow {
@@ -46,6 +55,8 @@ interface CreditCheckRow {
   aiAnalysis?: StatementResult | null;
   id: string;
   status: string;
+  /** API: ใบ FULL ล่าสุดของลูกค้า สถานะผ่าน แต่ยังไม่มีผลอนุมัติยอดผ่อนที่ใช้ได้ (ไม่มี = API รุ่นเก่า) */
+  awaitingConfirm?: boolean;
   checkType: string;
   aiScore: number | null;
   aiSummary: string | null;
@@ -68,6 +79,9 @@ interface CreditCheckResponse {
     approvedCount: number;
     rejectedCount: number;
     avgScore: number | null;
+    awaitingConfirmCount?: number;
+    overdueCount?: number;
+    overdueDays?: number;
   };
 }
 
@@ -98,7 +112,7 @@ export default function CreditChecksPage() {
   const canDecide = DECIDE_ROLES.includes(user?.role ?? '');
 
   // ค่าเริ่มต้นคือคิวที่ต้องทำ ไม่ใช่ "ทั้งหมด" — หน้านี้มีไว้เคลียร์งานค้าง
-  const [status, setStatus] = useState('MANUAL_REVIEW');
+  const [status, setStatus] = useState(NEEDS_DECISION);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search);
   const { page, size, setPage, setSize } = usePaginationParams();
@@ -156,6 +170,8 @@ export default function CreditChecksPage() {
   // ก้อน 5 C3 — ผลตรวจ blacklist ของลูกค้าทุกแถวในหน้า (batch เดียว) → ป้ายใต้ชื่อ
 
   const blacklistBatch = useCustomerBlacklistBatch((query.data?.data ?? []).map((r) => r.customer?.id));
+  const now = new Date();
+  const overdueDays = query.data?.summary.overdueDays;
 
   const columns = [
     {
@@ -216,8 +232,22 @@ export default function CreditChecksPage() {
         const meta = STATUS_META[c.status] ?? { label: c.status, variant: 'secondary' as const };
         return (
           <div className="space-y-2">
-            <Badge className="admin-status-badge" variant={meta.variant} appearance="light" size="sm">{meta.label}</Badge>
-            {c.approvals?.[0] && <div className="text-xs space-y-1">
+            {c.awaitingConfirm ? (
+              <div className="space-y-1">
+                <Badge className="admin-status-badge" variant="warning" appearance="light" size="sm">
+                  {c.approvals?.[0] ? 'รอยืนยันยอดผ่อนใหม่' : 'AI ให้ผ่าน · รอยืนยันยอดผ่อน'}
+                </Badge>
+                <p className="text-xs text-muted-foreground leading-snug">
+                  {c.approvals?.[0]
+                    ? 'ผลอนุมัติเดิมใช้ไม่ได้แล้ว — ยังทำสัญญาไม่ได้จนกว่าจะยืนยันยอดผ่อนใหม่'
+                    : 'ยังทำสัญญาไม่ได้จนกว่าจะยืนยันยอดผ่อน'}
+                </p>
+              </div>
+            ) : (
+              <Badge className="admin-status-badge" variant={meta.variant} appearance="light" size="sm">{meta.label}</Badge>
+            )}
+            {/* ใบรอยืนยัน: ผลอนุมัติเดิมใช้ไม่ได้แล้ว — ไม่แสดงยอดเดิมใต้ป้ายที่บอกว่าใช้ไม่ได้ */}
+            {c.approvals?.[0] && !c.awaitingConfirm && <div className="text-xs space-y-1">
               <p className="font-medium">อนุมัติค่างวดไม่เกิน {Number(c.approvals[0].approvedMonthlyPayment).toLocaleString('th-TH')} บาท/เดือน</p>
               <p>ชำระ{c.approvals[0].salaryPayDay === 31 ? 'ทุกสิ้นเดือน' : `วันที่ ${c.approvals[0].salaryPayDay} ของเดือน`}</p>
               <p className="text-muted-foreground">{c.approvals[0].supersededAt ? 'ผลนี้ถูกแทนที่แล้ว' : c.approvals[0].usedByContractId ? 'นำไปใช้กับสัญญาแล้ว' : 'สำหรับสัญญาใหม่หนึ่งฉบับ'}</p>
@@ -228,10 +258,27 @@ export default function CreditChecksPage() {
     },
     {
       key: 'createdAt',
-      label: 'วันที่ตรวจ',
-      render: (c: CreditCheckRow) => (
-        <span className="text-sm">{formatDateShort(c.createdAt)}</span>
-      ),
+      // ตัวกรองที่มีแต่ใบตัดสินแล้ว แสดงวันที่ตรวจ ไม่ใช่วันที่รอ
+      label: status === 'APPROVED' || status === 'REJECTED' ? 'วันที่ตรวจ' : 'รอมาแล้ว',
+      render: (c: CreditCheckRow) => {
+        if (!isUndecided(c)) return <span className="text-sm">{formatDateShort(c.createdAt)}</span>;
+        // ป้ายเฉพาะใบในคิว — ตัวนับบนการ์ดไม่นับใบรอผลวิเคราะห์
+        const overdue = isInQueue(c) && overdueDays !== undefined && isOverdue(c.createdAt, now, overdueDays);
+        return (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold tabular-nums">{waitLabel(waitedDays(c.createdAt, now))}</span>
+              {overdue && (
+                <Badge variant="destructive" appearance="light" size="sm">
+                  <Clock className="size-3" aria-hidden="true" />
+                  เกิน {overdueDays} วัน
+                </Badge>
+              )}
+            </div>
+            <div className="text-xs text-muted-foreground tabular-nums">ตรวจเมื่อ {formatDateShort(c.createdAt)}</div>
+          </div>
+        );
+      },
     },
     ...(canDecide
       ? [
@@ -253,7 +300,7 @@ export default function CreditChecksPage() {
                       setTarget({ row: c, next: 'APPROVED' });
                     }}
                   >
-                    {c.status === 'APPROVED' ? 'ทบทวนยอดอนุมัติ' : 'อนุมัติ'}
+                    {c.awaitingConfirm ? 'ยืนยันยอดผ่อน' : c.status === 'APPROVED' ? 'ทบทวนยอดอนุมัติ' : 'อนุมัติ'}
                   </Button>}
                   {c.status !== 'REJECTED' && <Button
                     disabled={decideMutation.isPending}
@@ -275,6 +322,7 @@ export default function CreditChecksPage() {
   ];
 
   const summary = query.data?.summary;
+  const cards = summary ? queueCards(summary) : { waiting: 0, approved: 0 };
   // การ์ด "รอตรวจ" นับรวมสถานะรอผลวิเคราะห์ — คิวว่างแต่การ์ดยังไม่เป็น 0 ห้ามบอกว่าเคลียร์หมด
   const awaitingAnalysis = summary?.pendingCount ?? 0;
   const emptyQueueMessage = awaitingAnalysis > 0
@@ -286,7 +334,9 @@ export default function CreditChecksPage() {
     <div>
       <PageHeader
         title="ตรวจเครดิต"
-        subtitle="คิวผลตรวจเครดิตที่รอผู้จัดการตัดสิน"
+        subtitle={status === NEEDS_DECISION
+          ? 'คิวผลตรวจเครดิตที่รอผู้จัดการตัดสิน · เรียงจากรายที่รอนานที่สุด'
+          : 'คิวผลตรวจเครดิตที่รอผู้จัดการตัดสิน'}
       />
 
       <ContractReturnNotice />
@@ -294,8 +344,10 @@ export default function CreditChecksPage() {
       {summary && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">
           {[
-            { label: 'รอตรวจ', value: summary.pendingCount, tone: 'text-warning-strong' },
-            { label: 'ผ่าน', value: summary.approvedCount, tone: 'text-success' },
+            { label: 'รอตรวจ', value: cards.waiting, tone: 'text-warning-strong',
+              note: summary.overdueCount && summary.overdueDays
+                ? `รอเกิน ${summary.overdueDays} วัน ${summary.overdueCount} ราย` : undefined },
+            { label: 'ผ่าน', value: cards.approved, tone: 'text-success' },
             { label: 'ไม่ผ่าน', value: summary.rejectedCount, tone: 'text-destructive' },
             { label: 'คะแนนเฉลี่ย', value: summary.avgScore ?? 'ยังไม่มีคะแนน', tone: 'text-foreground' },
           ].map((s) => (
@@ -303,6 +355,12 @@ export default function CreditChecksPage() {
               <CardContent className="p-4">
                 <div className="text-xs text-muted-foreground mb-1 leading-snug">{s.label}</div>
                 <div className={`text-2xl font-bold tabular-nums ${s.tone}`}>{s.value}</div>
+                {'note' in s && s.note && (
+                  <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-warning-strong leading-snug">
+                    <Clock className="size-3" aria-hidden="true" />
+                    {s.note}
+                  </div>
+                )}
               </CardContent>
             </Card>
           ))}
@@ -324,7 +382,7 @@ export default function CreditChecksPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="MANUAL_REVIEW">รอผู้จัดการตรวจ</SelectItem>
+                  <SelectItem value={NEEDS_DECISION}>รอผู้จัดการตรวจ</SelectItem>
                   <SelectItem value="PENDING">รอผลวิเคราะห์</SelectItem>
                   <SelectItem value="APPROVED">ผ่าน</SelectItem>
                   <SelectItem value="REJECTED">ไม่ผ่าน</SelectItem>
@@ -345,7 +403,7 @@ export default function CreditChecksPage() {
           emptyIcon={ShieldCheck}
           emptyMessage={debouncedSearch
             ? `ไม่พบรายการที่ตรงกับ “${debouncedSearch}”`
-            : status === 'MANUAL_REVIEW' ? emptyQueueMessage : 'ไม่พบรายการตรวจเครดิต'}
+            : status === NEEDS_DECISION ? emptyQueueMessage : 'ไม่พบรายการตรวจเครดิต'}
           onRowClick={(c: CreditCheckRow) =>
             c.customer && navigate(creditUrl(c.customer.id))
           }

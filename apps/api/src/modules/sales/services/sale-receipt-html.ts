@@ -347,7 +347,7 @@ export function buildSaleReceiptHtml(m: SaleReceiptModel, fontCss: string): stri
   const grandLabel = isFinance ? 'เงินดาวน์ที่รับ' : 'จำนวนเงินที่รับ';
   const grandAmount = isFinance ? (m.totals.downPayment ?? m.totals.received) : m.totals.received;
 
-  const warrantyHtml = `<div class="wbox"><strong>${e(m.warranty.headline)}</strong><p>${e(m.warranty.terms)}</p>${
+  const warrantyHtml = `<div class="wbox"><strong>${e(m.warranty.headline)}</strong>${m.warranty.terms ? `<p>${e(m.warranty.terms)}</p>` : ''}${
     m.warranty.productTerms ? `<p>${e(m.warranty.productTerms)}</p>` : ''
   }</div>`;
 

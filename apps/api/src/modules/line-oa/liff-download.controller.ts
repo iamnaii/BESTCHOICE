@@ -2,27 +2,32 @@ import {
   Body,
   Controller,
   Get,
+  Logger,
   Param,
   Post,
   Query,
   Req,
   Res,
+  ServiceUnavailableException,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import * as Sentry from '@sentry/nestjs';
 import { LineChannelType } from '@prisma/client';
 import { Request, Response } from 'express';
 import { SkipCsrf } from '../../guards/skip-csrf.decorator';
 import { DocumentsService } from '../contracts/documents.service';
+import { SaleReceiptPdfService } from '../sales/services/sale-receipt-pdf.service';
 import { LiffDownloadTicketDto } from './dto/liff.dto';
 import { LiffChannel } from './guards/liff-channel.decorator';
 import { LiffRequest, LiffTokenGuard } from './guards/liff-token.guard';
 import { LiffApiService } from './liff-api.service';
 import {
-  LiffDownloadKind,
   LiffDownloadTicketService,
+  LiffEDocumentKind,
 } from './services/liff-download-ticket.service';
 
 /** ตั๋วไม่มี / ใช้แล้ว / หมดอายุ / ไม่ใช่เอกสารนี้ — ข้อความเดียวกันทุกกรณี (ผู้ใช้เห็นในแท็บที่เปิดเอกสาร) */
@@ -47,7 +52,12 @@ export class LiffDownloadController {
     private readonly liffApiService: LiffApiService,
     private readonly tickets: LiffDownloadTicketService,
     private readonly documentsService: DocumentsService,
+    // SalesModule import LineOaModule อยู่แล้ว (forwardRef) — ดึง service ใบเสร็จขายสดตอนใช้แทนการ import โมดูลวนกลับ
+    // (แบบเดียวกับ VerificationService → RichMenuService) · ดึงไม่ได้ = 503 เฉพาะใบเสร็จขายสด เอกสารอื่นใช้ได้ตามเดิม
+    private readonly moduleRef: ModuleRef,
   ) {}
+
+  private readonly logger = new Logger(LiffDownloadController.name);
 
   @Post('liff/download-ticket')
   @UseGuards(LiffTokenGuard)
@@ -58,7 +68,11 @@ export class LiffDownloadController {
     @Body() dto: LiffDownloadTicketDto,
   ): Promise<{ ticket: string }> {
     const lineId = (req as unknown as LiffRequest).liffUserId;
-    await this.liffApiService.resolveDownloadDocumentId(lineId, dto.kind, dto.resourceId);
+    if (dto.kind === 'sale-receipt') {
+      await this.liffApiService.assertOwnSaleReceipt(lineId, dto.resourceId);
+    } else {
+      await this.liffApiService.resolveDownloadDocumentId(lineId, dto.kind, dto.resourceId);
+    }
     return { ticket: await this.tickets.issue(lineId, dto.kind, dto.resourceId) };
   }
 
@@ -84,6 +98,45 @@ export class LiffDownloadController {
     await this.stream(req, res, 'receipt', receiptId, dl);
   }
 
+  /** CRM ก้อน 2 — ใบเสร็จขายสด/ไฟแนนซ์นอก · ตั๋วครั้งเดียวชนิด `sale-receipt` · HEAD = 405 ไม่แตะตั๋ว (กติกาเดียวกับเส้นอื่น) */
+  @Get('liff/sales/:saleId/receipt')
+  @Throttle({ short: { ttl: 60000, limit: 30 } })
+  async downloadLiffSaleReceipt(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Param('saleId') saleId: string,
+    @Query('dl') dl: string | undefined,
+  ): Promise<void> {
+    if (req.method !== 'GET') {
+      res.status(405).set('Allow', 'GET').end();
+      return;
+    }
+    // หา service ก่อนใช้ตั๋ว — ต่อสายพลาดต้องไม่เผาตั๋วของลูกค้า
+    const receipts = this.resolveSaleReceiptPdf();
+    if (!receipts) throw new ServiceUnavailableException('เปิดใบเสร็จไม่ได้ในขณะนี้ กรุณาลองใหม่อีกครั้ง');
+    const lineId = await this.tickets.consume(dl, 'sale-receipt', saleId);
+    if (!lineId) throw new UnauthorizedException(LIFF_DOWNLOAD_TICKET_INVALID_MESSAGE);
+    await this.liffApiService.assertOwnSaleReceipt(lineId, saleId);
+    const { pdf, saleNumber } = await receipts.generate(saleId, null);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `inline; filename="${encodeURIComponent(`ใบเสร็จ-${saleNumber}`)}.pdf"`,
+      'Cache-Control': 'private, no-store',
+      'Content-Length': pdf.length.toString(),
+    });
+    res.send(pdf);
+  }
+
+  private resolveSaleReceiptPdf(): SaleReceiptPdfService | null {
+    try {
+      return this.moduleRef.get(SaleReceiptPdfService, { strict: false });
+    } catch (err) {
+      this.logger.error('SaleReceiptPdfService unavailable for LIFF sale receipt', err as Error);
+      Sentry.captureException(err, { tags: { module: 'liff-download', reason: 'sale-receipt-pdf-unavailable' } });
+      return null;
+    }
+  }
+
   /**
    * Task 24 (Task 22 review M-5) — Express ส่ง `HEAD` เข้า handler ของ `@Get` ด้วย ⇒ ตัว preview/prefetch ของ in-app browser ที่ยิง HEAD
    * ก่อนเคยเผาตั๋ว (แท็บจริงได้ 401). **เฉพาะ `GET` ใช้ตั๋ว** · `HEAD` (และเมธอดอื่นที่ไหลมา) = 405 `Allow: GET` ไม่แตะตั๋ว/DB/เอกสาร:
@@ -93,7 +146,7 @@ export class LiffDownloadController {
   private async stream(
     req: Request,
     res: Response,
-    kind: LiffDownloadKind,
+    kind: LiffEDocumentKind,
     resourceId: string,
     dl: string | undefined,
   ): Promise<void> {

@@ -4,6 +4,7 @@ import { IntegrationConfigService } from '../integrations/integration-config.ser
 import { AiUsageService } from '../ai-usage/ai-usage.service';
 import { AiProviderService } from '../ai-usage/ai-provider.service';
 import { CreditCheckService } from './credit-check.service';
+import { awaitingConfirmWhere, needsDecisionWhere } from './services/credit-queue';
 
 /**
  * Characterization (golden) tests for CreditCheckService — Wave 3 backfill
@@ -28,9 +29,11 @@ import { CreditCheckService } from './credit-check.service';
  *      the same result object untouched.
  *
  * 3. findAll (credit-check.service.ts ~line 27):
- *    - Promise.all([findMany(data), count, findMany(summary)]) — the FIRST
- *      findMany call is the paginated data page, the SECOND is the summary
- *      projection [{ status, aiScore }].
+ *    - first loads the "รอยืนยันยอดผ่อน" ids (credit-queue.ts — candidates findMany,
+ *      then a `distinct` findMany for each customer's latest FULL check), then
+ *      Promise.all([findMany(data), count(total), findMany(summary),
+ *      count(awaitingConfirm), count(overdue)]). The mock tells the findMany calls
+ *      apart by query shape (skip / select.aiScore / select.customerId / distinct).
  *    - summary counts: pendingCount = PENDING + MANUAL_REVIEW, approvedCount =
  *      APPROVED, rejectedCount = REJECTED.
  *    - avgScore = Math.round(mean of aiScore where aiScore !== null), and null when
@@ -258,19 +261,43 @@ describe('CreditCheckService.getAutoScore', () => {
 describe('CreditCheckService.findAll', () => {
   type SummaryRow = { status: string; aiScore: number | null };
 
+  type FindManyArgs = {
+    where?: Record<string, unknown>;
+    skip?: number;
+    distinct?: string[];
+    select?: Record<string, unknown>;
+  };
+
   const setup = (opts: {
     data?: unknown[];
     total: number;
     summary: SummaryRow[];
+    /** ผู้สมัครกลุ่มรอยืนยัน (credit-queue.ts) และใบ FULL ล่าสุดของลูกค้าเหล่านั้น */
+    candidates?: Array<{ id: string; customerId: string }>;
+    latest?: Array<{ id: string }>;
+    awaitingConfirm?: number;
+    overdue?: number;
   }): { prisma: MockPrisma; svc: CreditCheckService } => {
     const prisma = makePrisma();
-    // Promise.all order: findMany(data) -> count -> findMany(summary)
-    prisma.creditCheck.findMany
-      .mockResolvedValueOnce(opts.data ?? [])
-      .mockResolvedValueOnce(opts.summary);
-    prisma.creditCheck.count.mockResolvedValue(opts.total);
+    // findAll ค้น findMany สี่แบบ — แยกจากรูปของคำค้น ไม่พึ่งลำดับการเรียก
+    prisma.creditCheck.findMany.mockImplementation(async (args: FindManyArgs) => {
+      if (args.distinct) return opts.latest ?? [];
+      if (args.select?.customerId) return opts.candidates ?? [];
+      if (args.skip !== undefined) return opts.data ?? [];
+      return opts.summary;
+    });
+    // Promise.all order: count(total) -> count(awaitingConfirm) -> count(overdue)
+    prisma.creditCheck.count
+      .mockResolvedValueOnce(opts.total)
+      .mockResolvedValueOnce(opts.awaitingConfirm ?? 0)
+      .mockResolvedValueOnce(opts.overdue ?? 0);
     return { prisma, svc: makeService(prisma) };
   };
+
+  const findManyArgs = (prisma: MockPrisma): FindManyArgs[] =>
+    prisma.creditCheck.findMany.mock.calls.map((c) => c[0]);
+  const listQuery = (prisma: MockPrisma) => findManyArgs(prisma).find((a) => a.skip !== undefined)!;
+  const summaryQuery = (prisma: MockPrisma) => findManyArgs(prisma).find((a) => a.select?.aiScore)!;
 
   it('returns the full response shape with summary subtotals', async () => {
     const dataPage = [{ id: 'cc-1' }, { id: 'cc-2' }];
@@ -284,7 +311,10 @@ describe('CreditCheckService.findAll', () => {
 
     const res = await svc.findAll({});
 
-    expect(res.data).toBe(dataPage);
+    expect(res.data).toEqual([
+      { id: 'cc-1', awaitingConfirm: false },
+      { id: 'cc-2', awaitingConfirm: false },
+    ]);
     expect(res.total).toBe(4);
     expect(res.page).toBe(1);
     expect(res.limit).toBe(50);
@@ -295,6 +325,9 @@ describe('CreditCheckService.findAll', () => {
       approvedCount: 1,
       rejectedCount: 1,
       avgScore: 57, // mean(80,51,40) = 57 -> round 57
+      awaitingConfirmCount: 0,
+      overdueCount: 0,
+      overdueDays: 2, // ไม่มีค่าตั้ง (mock ไม่มี systemConfig) = ค่าตั้งต้น
     });
   });
 
@@ -343,6 +376,9 @@ describe('CreditCheckService.findAll', () => {
       approvedCount: 0,
       rejectedCount: 0,
       avgScore: null,
+      awaitingConfirmCount: 0,
+      overdueCount: 0,
+      overdueDays: 2,
     });
     expect(res.totalPages).toBe(0); // ceil(0/50)
   });
@@ -352,12 +388,13 @@ describe('CreditCheckService.findAll', () => {
 
     await svc.findAll({ status: 'MANUAL_REVIEW', search: 'สมชาย' });
 
-    const [listQuery, summaryQuery] = prisma.creditCheck.findMany.mock.calls.map((c) => c[0]);
-    expect(listQuery.where.status).toBe('MANUAL_REVIEW');
+    const list = listQuery(prisma);
+    const cards = summaryQuery(prisma);
+    expect(list.where!.status).toBe('MANUAL_REVIEW');
     // Filtering the cards by status zeroes every card except the selected one.
-    expect(summaryQuery.where.status).toBeUndefined();
-    expect(summaryQuery.where.customer).toEqual(listQuery.where.customer);
-    expect(summaryQuery.where.deletedAt).toBeNull();
+    expect(cards.where!.status).toBeUndefined();
+    expect(cards.where!.customer).toEqual(list.where!.customer);
+    expect(cards.where!.deletedAt).toBeNull();
     // total drives pagination, so it still follows the list filter
     expect(prisma.creditCheck.count.mock.calls[0][0].where.status).toBe('MANUAL_REVIEW');
   });
@@ -381,9 +418,104 @@ describe('CreditCheckService.findAll', () => {
     expect(res.limit).toBe(10);
     expect(res.totalPages).toBe(3); // ceil(30/10)
 
-    // first findMany call (the data page) gets skip/take wired from page+limit
-    const dataQuery = prisma.creditCheck.findMany.mock.calls[0][0];
+    // the data page query gets skip/take wired from page+limit
+    const dataQuery = listQuery(prisma) as FindManyArgs & { take?: number };
     expect(dataQuery.skip).toBe(10); // (2 - 1) * 10
     expect(dataQuery.take).toBe(10);
+  });
+
+  it('NEEDS_DECISION: กรองด้วยนิยามคิว เรียงเก่าก่อน และการ์ดยังนับทุกสถานะ', async () => {
+    const { prisma, svc } = setup({
+      total: 0,
+      summary: [],
+      candidates: [{ id: 'ai-1', customerId: 'cust-1' }],
+      latest: [{ id: 'ai-1' }],
+    });
+
+    await svc.findAll({ status: 'NEEDS_DECISION', search: 'สมชาย' });
+
+    const list = listQuery(prisma) as FindManyArgs & { orderBy?: unknown };
+    const cards = summaryQuery(prisma);
+    expect(list.where!.status).toBeUndefined();
+    expect(list.where!.AND).toEqual([needsDecisionWhere(['ai-1'])]);
+    expect(list.orderBy).toEqual([{ createdAt: 'asc' }, { id: 'asc' }]);
+    expect(cards.where!.AND).toBeUndefined();
+    expect(cards.where!.customer).toEqual(list.where!.customer);
+    expect(prisma.creditCheck.count.mock.calls[0][0].where.AND).toEqual([needsDecisionWhere(['ai-1'])]);
+  });
+
+  it('ตัวกรองอื่นเรียงใหม่ก่อนเหมือนเดิม', async () => {
+    const { prisma, svc } = setup({ total: 0, summary: [] });
+
+    await svc.findAll({ status: 'MANUAL_REVIEW' });
+
+    expect((listQuery(prisma) as FindManyArgs & { orderBy?: unknown }).orderBy).toEqual([
+      { createdAt: 'desc' },
+      { id: 'desc' },
+    ]);
+  });
+
+  it('ติดป้าย awaitingConfirm ต่อแถวจากชุดเดียวกับตัวกรอง', async () => {
+    const approved = { status: 'APPROVED', contractId: null };
+    const { svc } = setup({
+      data: [
+        { id: 'ai-1', ...approved },
+        { id: 'ready', ...approved },
+        // อยู่ในชุดเลข แต่ผูกสัญญาไปแล้วระหว่างที่โหลดชุดเลขกับรายการ
+        { id: 'ai-2', status: 'APPROVED', contractId: 'contract-1' },
+      ],
+      total: 3,
+      summary: [],
+      candidates: [
+        { id: 'ai-1', customerId: 'cust-1' },
+        { id: 'ai-2', customerId: 'cust-2' },
+      ],
+      latest: [{ id: 'ai-1' }, { id: 'ai-2' }],
+    });
+
+    const res = await svc.findAll({});
+
+    expect(res.data.map((row) => row.awaitingConfirm)).toEqual([true, false, false]);
+  });
+
+  it('นับกลุ่มรอยืนยันและรายที่รอเกินเกณฑ์ ด้วยตัวกรองของการ์ด', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-01T02:25:00.000Z'));
+    try {
+      const { prisma, svc } = setup({
+        total: 0,
+        summary: [],
+        candidates: [{ id: 'ai-1', customerId: 'cust-1' }],
+        latest: [{ id: 'ai-1' }],
+        awaitingConfirm: 3,
+        overdue: 2,
+      });
+
+      const res = await svc.findAll({ search: 'สมชาย' });
+
+      const [, awaitingCall, overdueCall] = prisma.creditCheck.count.mock.calls.map((c) => c[0]);
+      const cardsWhere = summaryQuery(prisma).where;
+      expect(awaitingCall.where).toEqual({ AND: [cardsWhere, awaitingConfirmWhere(['ai-1'])] });
+      expect(overdueCall.where).toEqual({
+        AND: [
+          cardsWhere,
+          needsDecisionWhere(['ai-1']),
+          { createdAt: { lte: new Date('2026-11-29T02:25:00.000Z') } },
+        ],
+      });
+      expect(res.summary).toMatchObject({ awaitingConfirmCount: 3, overdueCount: 2, overdueDays: 2 });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('เกณฑ์วันมาจาก SystemConfig', async () => {
+    const { prisma, svc } = setup({ total: 0, summary: [] });
+    (prisma as unknown as { systemConfig: { findFirst: jest.Mock } }).systemConfig = {
+      findFirst: jest.fn().mockResolvedValue({ value: '5' }),
+    };
+
+    const res = await svc.findAll({});
+
+    expect(res.summary.overdueDays).toBe(5);
   });
 });

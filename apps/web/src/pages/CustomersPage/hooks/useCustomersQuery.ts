@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  CUSTOMER_CREDIT_STAGES,
   CUSTOMER_INSTALLMENT_STATES,
   CUSTOMER_INSTALLMENT_STATE_STATUSES,
   CUSTOMER_PURCHASE_KINDS,
   CUSTOMER_PURCHASED_WITHIN,
+  CUSTOMER_WARRANTY_FILTERS,
   PROSPECT_CONTACTED_WITHIN,
   PROSPECT_SOURCES,
 } from '@installment/shared';
@@ -13,7 +15,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useLatestSearchParams } from '@/hooks/useLatestSearchParams';
 import api from '@/lib/api';
-import { customerCreditStatusMap } from '@/lib/status-badges';
 import { honouredSortKeys } from '../sortKeys';
 import type {
   CustomerListResponse,
@@ -49,13 +50,15 @@ const CUSTOMER_FILTER_KEYS = [
   'state',
   'bought',
   'tier',
+  'warranty',
   'branchId',
   'source',
   'fromChat',
 ] as const;
-const PROSPECT_FILTER_KEYS = ['source', 'precheck', 'tag', 'contacted', 'owner'] as const;
+const PROSPECT_FILTER_KEYS = ['source', 'credit', 'tag', 'contacted', 'owner'] as const;
 /** ลิงก์เก่าจากแดชบอร์ด — `?contractStatus=` ไม่มีผู้อ่านอีกแล้ว จึง map ตอนอ่าน */
-const LEGACY_KEYS = ['contractStatus', 'hasOverdue'] as const;
+// precheck = ตัวกรองผล pre-check เดิม (ก่อนก้อน 1B) — ไม่อ่านแล้ว ลบทิ้งเมื่อผู้ใช้แตะตัวกรอง
+const LEGACY_KEYS = ['contractStatus', 'hasOverdue', 'precheck'] as const;
 
 const CUSTOMER_TIERS = ['GOLD', 'GOOD', 'NEW', 'RISKY', 'BLACKLIST'] as const;
 const CUSTOMER_TAGS = ['VIP', 'HIGH_RISK', 'NEW', 'LOYAL', 'BLACKLIST'] as const;
@@ -98,11 +101,12 @@ export interface UseCustomersQueryResult {
   state: string;
   bought: string;
   tier: string;
+  warranty: string;
   branchId: string;
   /** ตัวกรองแท็บผู้สนใจ */
   source: string;
   fromChat: string;
-  precheck: string;
+  credit: string;
   tag: string;
   contacted: string;
   owner: string;
@@ -150,15 +154,14 @@ export function useCustomersQuery(): UseCustomersQueryResult {
       : '';
   const bought = isBuyers ? pick(searchParams.get('bought'), CUSTOMER_PURCHASED_WITHIN) : '';
   const tier = isBuyers ? pick(searchParams.get('tier'), CUSTOMER_TIERS) : '';
+  const warranty = isBuyers ? pick(searchParams.get('warranty'), CUSTOMER_WARRANTY_FILTERS) : '';
   const branchId = isBuyers && canFilterBranch ? (searchParams.get('branchId') ?? '') : '';
 
   // --- ตัวกรองแท็บผู้สนใจ (source ใช้ได้ทั้งสองแท็บ — แท็บลูกค้าก็กรองที่มาได้) ---
   const source = pick(searchParams.get('source'), PROSPECT_SOURCES);
   /** เฉพาะแท็บลูกค้า — "มาจากแชท" คือ CustomerRow ที่ API ปะ chatPlaceholder ให้ */
   const fromChat = isBuyers && searchParams.get('fromChat') === 'true' ? 'true' : '';
-  const precheck = !isBuyers
-    ? pick(searchParams.get('precheck'), Object.keys(customerCreditStatusMap))
-    : '';
+  const credit = !isBuyers ? pick(searchParams.get('credit'), CUSTOMER_CREDIT_STAGES) : '';
   const tag = !isBuyers
     ? (searchParams.get('tag') ?? '')
         .split(',')
@@ -295,10 +298,11 @@ export function useCustomersQuery(): UseCustomersQueryResult {
         if (state) params.state = state;
         if (bought) params.purchasedWithin = bought;
         if (tier) params.tier = tier;
+        if (warranty) params.warranty = warranty;
         if (branchId) params.branchId = branchId;
         if (fromChat) params.fromChat = 'true';
       } else {
-        if (precheck) params.creditCheckStatus = precheck;
+        if (credit) params.credit = credit;
         if (tag) params.tag = tag;
         if (contacted) params.contacted = contacted;
         if (owner) params.assignedToId = owner;
@@ -320,10 +324,11 @@ export function useCustomersQuery(): UseCustomersQueryResult {
       state,
       bought,
       tier,
+      warranty,
       branchId,
       source,
       fromChat,
-      precheck,
+      credit,
       tag,
       contacted,
       owner,
@@ -369,8 +374,8 @@ export function useCustomersQuery(): UseCustomersQueryResult {
   const hasActiveFilters = Boolean(
     debouncedSearch ||
       (isBuyers
-        ? purchase || state || bought || tier || branchId || source || fromChat
-        : source || precheck || tag || contacted || owner),
+        ? purchase || state || bought || tier || warranty || branchId || source || fromChat
+        : source || credit || tag || contacted || owner),
   );
 
   return {
@@ -388,10 +393,11 @@ export function useCustomersQuery(): UseCustomersQueryResult {
     state,
     bought,
     tier,
+    warranty,
     branchId,
     source,
     fromChat,
-    precheck,
+    credit,
     tag,
     contacted,
     owner,

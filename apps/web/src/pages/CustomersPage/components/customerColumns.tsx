@@ -103,7 +103,7 @@ export function buildCustomerColumns({
       label: 'ประกันถึง',
       width: '120px',
       sortable: false,
-      render: (c) => <WarrantyCell warranty={c.warranty} />,
+      render: (c) => <WarrantyCell warranty={c.warranty} ending={c.shopWarrantyEnding} />,
     },
     {
       key: 'outstanding',

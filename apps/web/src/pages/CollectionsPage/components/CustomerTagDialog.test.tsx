@@ -116,7 +116,7 @@ describe('CustomerTagDialog — RETURNED_DEVICE เป็น AUTO-only', () => {
         search=""
         setSearch={() => {}}
         source=""
-        precheck=""
+        credit=""
         tag=""
         contacted=""
         owner=""

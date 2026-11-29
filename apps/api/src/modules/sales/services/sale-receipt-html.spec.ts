@@ -340,6 +340,18 @@ describe('buildSaleReceiptHtml', () => {
     expect(html).not.toContain('ไม่ใช่ใบกำกับภาษี');
   });
 
+  it('prints the warranty terms only when the sale has a shop warranty', () => {
+    const withWarranty = buildSaleReceiptHtml(toSaleReceiptModel(cashSale(), ctx), fontCss);
+    expect(withWarranty).toContain('ประกันร้าน 7 วัน');
+    // ข้อความมาตรฐานถูกเติมจำนวนวันก่อนพิมพ์ (formatDefaultWarrantyTerms) — ตรวจข้อที่มีความหมายแทนข้อความดิบ
+    expect(withWarranty).toContain('1. ระยะเวลารับประกัน 7 วัน นับแต่วันที่ซื้อ');
+    expect(withWarranty).toContain('เปลี่ยนเครื่องให้ภายใน 7 วันแรก');
+    const without = buildSaleReceiptHtml(toSaleReceiptModel(financeSale(), ctx), fontCss);
+    expect(without).toContain('ไม่มีประกันร้าน · ประกันศูนย์ตามเงื่อนไขผู้ผลิต');
+    expect(without).not.toContain('เปลี่ยนเครื่องให้ภายใน 7 วันแรก');
+    expect(without).not.toContain('ระยะเวลารับประกัน');
+  });
+
   it('escapes customer and product text', () => {
     const sale = cashSale({ customer: { name: 'A&B <x>', phone: '0', legacyMemberCode: null } });
     const html = buildSaleReceiptHtml(toSaleReceiptModel(sale, ctx), fontCss);

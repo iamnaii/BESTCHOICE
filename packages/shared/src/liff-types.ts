@@ -14,11 +14,61 @@ export interface LiffPayment {
   paymentMethod: string | null;
 }
 
+/**
+ * ประกันของเครื่องหนึ่งเครื่อง (CRM ก้อน 2) — ตัวคำนวณเดียวของ API `line-oa/services/device-warranty-view.ts`
+ * ใช้ทั้งหน้าสัญญา (`GET /line-oa/liff/contracts`) และหน้า "ประกันของฉัน" (`GET /line-oa/liff/my-warranties`)
+ */
+export interface LiffDeviceWarranty {
+  /** ชื่อรุ่นที่ลูกค้าอ่านรู้เรื่อง เช่น "Samsung A16 128GB" */
+  title: string;
+  imeiSerial: string | null;
+  purchasedAt: string | null;
+  shopWarrantyStartDate: string | null;
+  /** ประกันร้าน — null = ไม่มี (เครื่องใหม่ใช้ประกันศูนย์อย่างเดียว) */
+  shopWarrantyEndDate: string | null;
+  shopWarrantyDays: number | null;
+  shopWarrantyDaysLeft: number | null;
+  manufacturerWarrantyEndDate: string | null;
+  manufacturerWarrantyDaysLeft: number | null;
+  /**
+   * วันสุดท้ายที่เปลี่ยนเครื่องรุ่นเดิมได้ถ้ามีตำหนิจากการผลิต — วัน 0–6 ตามปฏิทินไทย เฉพาะมือสอง
+   * (คำตัดสินเจ้าของ 29 พ.ย. 2026 · ฝั่งพนักงานใช้กติกาของตัวเอง) · null = เครื่องนี้ไม่มีสิทธิ์เปลี่ยน
+   */
+  exchangeUntil: string | null;
+  /** วันที่เหลือรวมวันนี้ (1–7) · null = ไม่มีสิทธิ์ หรือพ้นช่วงแล้ว */
+  exchangeDaysLeft: number | null;
+  status: 'IN_SHOP_WARRANTY' | 'IN_MANUFACTURER' | 'EXPIRED';
+}
+
+/** วันที่ของแถบ "สถานะของคุณ" (CRM ก้อน 2) — ไม่มีคะแนน/วงเงิน/เหตุผลของเครดิต */
+export interface LiffContractJourney {
+  /** null = สัญญาไม่มีใบอนุมัติเครดิตผูก (สัญญาเก่า/ยกมา) — แถบเริ่มที่ "กำลังผ่อน" */
+  credit: { checkedAt: string; approvedAt: string } | null;
+  /** วันรับเครื่อง (ไม่มี = วันสร้างสัญญา) */
+  startedAt: string;
+  /** วันชำระงวดสุดท้าย — มีเมื่อ `finishKind` ไม่ว่าง */
+  finishedAt: string | null;
+  finishKind: 'COMPLETED' | 'EARLY_PAYOFF' | null;
+  remainingInstallments: number;
+  /** วันครบกำหนดงวดสุดท้ายตามตาราง */
+  scheduledEndDate: string | null;
+}
+
+/** เครื่องที่ซื้อสด / ผ่านไฟแนนซ์ภายนอก (ใบขายที่ไม่ผูกสัญญาผ่อน) */
+export interface LiffPurchase {
+  saleId: string;
+  saleType: 'CASH' | 'EXTERNAL_FINANCE';
+  purchasedAt: string;
+  device: LiffDeviceWarranty;
+}
+
 /** Contract summary returned by GET /line-oa/liff/contracts */
 export interface LiffContract {
   id: string;
   contractNumber: string;
   status: string;
+  dunningStage: string;
+  daysOverdue: number;
   product: string;
   sellingPrice: number;
   downPayment: number;
@@ -28,12 +78,18 @@ export interface LiffContract {
   totalOutstanding: number;
   createdAt: string;
   payments: LiffPayment[];
+  journey: LiffContractJourney;
+  /** null = สัญญาไม่มีสินค้า */
+  warranty: LiffDeviceWarranty | null;
 }
 
 /** Top-level response for GET /line-oa/liff/contracts */
 export interface LiffContractResponse {
   customer: { name: string };
   contracts: LiffContract[];
+  purchases: LiffPurchase[];
+  /** ข้อความเงื่อนไขประกันร้าน (ค่าเดียวกับใบเสร็จขายสด) แตกเป็นบรรทัด */
+  warrantyTerms: string[];
 }
 
 /** Single payment in history list */

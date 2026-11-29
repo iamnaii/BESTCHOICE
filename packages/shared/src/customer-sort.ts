@@ -146,3 +146,24 @@ export function normalizePersonName(raw: string | null | undefined): string {
   }
   return name.toLowerCase();
 }
+
+/**
+ * ขั้นเครดิตบนหน้า "ลูกค้า" แท็บผู้สนใจ (สเปก 2026-11-28-customer-crm-design ก้อน 1B)
+ * คำนวณสดจากใบตรวจเครดิต FULL ใบล่าสุดของลูกค้า ไม่ใช่ `Customer.creditCheckStatus`
+ * (คอลัมน์นั้นไม่ถูกเขียนจากผลวิเคราะห์ของ AI จึงนับขาด)
+ * - CHECKING = รอผลวิเคราะห์ · รอผู้จัดการตรวจ · ผ่านแล้วรอยืนยันยอดผ่อน
+ * - APPROVED_WAITING = ผู้จัดการยืนยันยอดผ่อนแล้ว ยังไม่ทำสัญญา
+ */
+export const CUSTOMER_CREDIT_STAGES = ['CHECKING', 'APPROVED_WAITING'] as const;
+export type CustomerCreditStage = (typeof CUSTOMER_CREDIT_STAGES)[number];
+
+/** ตัวกรอง "ประกัน" แท็บลูกค้า */
+export const CUSTOMER_WARRANTY_FILTERS = ['SHOP_ENDING'] as const;
+export type CustomerWarrantyFilter = (typeof CUSTOMER_WARRANTY_FILTERS)[number];
+
+/**
+ * "ประกันร้านเหลือไม่เกิน 14 วัน" — คำตัดสินเจ้าของ 2026-11-28 ข้อ 8
+ * ค่าเริ่มต้นเมื่อ SystemConfig `crm_shop_warranty_ending_days` ไม่มีแถว ผิดรูป หรือนอกช่วง 1–90
+ * (เจ้าของแก้เกณฑ์ได้ — API ส่งค่าที่ใช้จริงมาใน `summary.shopWarrantyEndingDays`)
+ */
+export const SHOP_WARRANTY_ENDING_DAYS = 14;

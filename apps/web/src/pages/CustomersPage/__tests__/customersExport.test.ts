@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatDateShort } from '@/utils/formatters';
 import { exportCustomers } from '../utils/customersExport';
 import type { CustomerRow, ProspectRow } from '../types';
 
@@ -148,5 +149,63 @@ describe('ส่งออก Excel — ช่องเลขบัตรว่�
     await exportCustomers({ view: 'prospects', params: { view: 'prospects' }, flags: FLAGS });
 
     expect(exportedRows()[0]).not.toHaveProperty('nationalId');
+  });
+});
+
+// final review Important 1 — ไฟล์ส่งออกต้องตรงกับที่เห็นบนจอ
+describe('ส่งออก Excel — ช่องเครดิตผู้สนใจใช้ขั้นเครดิตเหมือนตาราง', () => {
+  it('ขั้น APPROVED_WAITING → "ผ่านเต็ม" แม้ creditCheckStatus = NONE', async () => {
+    respondWith([prospectRow({ creditCheckStatus: 'NONE', creditStage: 'APPROVED_WAITING' })]);
+    await exportCustomers({ view: 'prospects', params: { view: 'prospects' }, flags: FLAGS });
+
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(exportedRows()[0]?.credit).toBe('ผ่านเต็ม');
+  });
+
+  it('ขั้น CHECKING → "กำลังเช็คเครดิต"', async () => {
+    respondWith([prospectRow({ creditCheckStatus: 'NONE', creditStage: 'CHECKING' })]);
+    await exportCustomers({ view: 'prospects', params: { view: 'prospects' }, flags: FLAGS });
+
+    expect(exportedRows()[0]?.credit).toBe('กำลังเช็คเครดิต');
+  });
+
+  it('ไม่มีขั้น → ใช้ป้ายของ creditCheckStatus ตามเดิม', async () => {
+    respondWith([
+      prospectRow({ id: 'p1', creditCheckStatus: 'REJECTED', creditStage: null }),
+      prospectRow({ id: 'p2', creditCheckStatus: 'NONE' }),
+    ]);
+    await exportCustomers({ view: 'prospects', params: { view: 'prospects' }, flags: FLAGS });
+
+    expect(exportedRows().map((row) => row.credit)).toEqual(['ไม่ผ่าน', 'ยังไม่เคยตรวจ']);
+  });
+});
+
+describe('ส่งออก Excel — ช่องประกันถึงใช้วันหมดประกันร้านที่ใกล้สุด', () => {
+  const warranty = (endDate: string) => ({
+    endDate,
+    source: 'SHOP' as const,
+    shopEndDate: endDate,
+    centerEndDate: null,
+    status: 'IN_SHOP_WARRANTY' as const,
+  });
+
+  it('มี shopWarrantyEnding → ใช้วันนั้น ไม่ใช่ประกันของเครื่องล่าสุด', async () => {
+    respondWith([
+      customerRow({
+        warranty: warranty('2027-03-01T00:00:00.000Z'),
+        shopWarrantyEnding: { endDate: '2026-09-20T00:00:00.000Z', daysLeft: 5 },
+      }),
+    ]);
+    await exportCustomers({ view: 'customers', params: { view: 'customers' }, flags: FLAGS });
+
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(exportedRows()[0]?.warranty).toBe(formatDateShort('2026-09-20T00:00:00.000Z'));
+  });
+
+  it('ไม่มี shopWarrantyEnding → ใช้ warranty.endDate ตามเดิม', async () => {
+    respondWith([customerRow({ warranty: warranty('2027-03-01T00:00:00.000Z') })]);
+    await exportCustomers({ view: 'customers', params: { view: 'customers' }, flags: FLAGS });
+
+    expect(exportedRows()[0]?.warranty).toBe(formatDateShort('2027-03-01T00:00:00.000Z'));
   });
 });

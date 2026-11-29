@@ -1,4 +1,4 @@
-import { NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { LineChannelType } from '@prisma/client';
 import { validate } from 'class-validator';
@@ -19,15 +19,26 @@ describe('LiffDownloadController', () => {
   const LINE = 'U-line-a';
   const RECEIPT = '0b9c1a52-2f0c-4b8e-9d55-6f0a8e1d2c3b';
   const CONTRACT = '7d4e2a10-1c3b-4f6a-8e2d-9b0c5a1f3e47';
-  let liff: { resolveDownloadDocumentId: jest.Mock };
+  let liff: { resolveDownloadDocumentId: jest.Mock; assertOwnSaleReceipt: jest.Mock };
+  let pdf: { generate: jest.Mock };
+  let moduleRef: { get: jest.Mock };
   let tickets: { issue: jest.Mock; consume: jest.Mock };
   let documents: { getDocumentStream: jest.Mock };
   let controller: LiffDownloadController;
-  let res: { set: jest.Mock };
+  let res: { set: jest.Mock; send: jest.Mock; status: jest.Mock; end: jest.Mock };
   let stream: { pipe: jest.Mock };
 
   beforeEach(() => {
-    liff = { resolveDownloadDocumentId: jest.fn().mockResolvedValue('edoc-1') };
+    liff = {
+      resolveDownloadDocumentId: jest.fn().mockResolvedValue('edoc-1'),
+      assertOwnSaleReceipt: jest.fn().mockResolvedValue(undefined),
+    };
+    pdf = {
+      generate: jest
+        .fn()
+        .mockResolvedValue({ pdf: Buffer.from('%PDF'), saleNumber: 'S-1', voided: false }),
+    };
+    moduleRef = { get: jest.fn().mockReturnValue(pdf) };
     tickets = { issue: jest.fn().mockResolvedValue('TICKET'), consume: jest.fn() };
     stream = { pipe: jest.fn() };
     documents = {
@@ -35,8 +46,13 @@ describe('LiffDownloadController', () => {
         .fn()
         .mockResolvedValue({ stream, filename: 'ใบเสร็จ.pdf', contentType: 'application/pdf' }),
     };
-    res = { set: jest.fn() };
-    controller = new LiffDownloadController(liff as never, tickets as never, documents as never);
+    res = { set: jest.fn(), send: jest.fn(), status: jest.fn().mockReturnThis(), end: jest.fn() };
+    controller = new LiffDownloadController(
+      liff as never,
+      tickets as never,
+      documents as never,
+      moduleRef as never,
+    );
   });
 
   const req = { liffUserId: LINE } as never;
@@ -131,9 +147,64 @@ describe('LiffDownloadController', () => {
       for (const handler of [
         LiffDownloadController.prototype.downloadLiffReceipt,
         LiffDownloadController.prototype.getLiffContractDocument,
+        LiffDownloadController.prototype.downloadLiffSaleReceipt,
       ]) {
         expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toBeUndefined();
       }
+    });
+  });
+
+  describe('ใบเสร็จขายสด (CRM ก้อน 2)', () => {
+    const SALE = '3f1c2b7a-5d4e-4c3b-9a8f-1e2d3c4b5a69';
+
+    it('ออกตั๋ว: ตรวจว่าเป็นใบขายของ LINE นี้ (ไม่ใช่ EDocument)', async () => {
+      await controller.issueDownloadTicket(req, { kind: 'sale-receipt', resourceId: SALE });
+      expect(liff.assertOwnSaleReceipt).toHaveBeenCalledWith(LINE, SALE);
+      expect(liff.resolveDownloadDocumentId).not.toHaveBeenCalled();
+      expect(tickets.issue).toHaveBeenCalledWith(LINE, 'sale-receipt', SALE);
+    });
+
+    it('เปิด: ใช้ตั๋ว → ตรวจเจ้าของซ้ำ → เรนเดอร์แบบสาธารณะ (actor null) ส่ง PDF', async () => {
+      tickets.consume.mockResolvedValue(LINE);
+      await controller.downloadLiffSaleReceipt(getReq, res as never, SALE, 'T');
+      expect(tickets.consume).toHaveBeenCalledWith('T', 'sale-receipt', SALE);
+      expect(liff.assertOwnSaleReceipt).toHaveBeenCalledWith(LINE, SALE);
+      expect(pdf.generate).toHaveBeenCalledWith(SALE, null);
+      expect(res.set).toHaveBeenCalledWith(
+        expect.objectContaining({
+          'Content-Type': 'application/pdf',
+          'Cache-Control': 'private, no-store',
+        }),
+      );
+      expect(res.send).toHaveBeenCalled();
+    });
+
+    it('ตรวจเจ้าของซ้ำตอนเปิดไม่ผ่าน → ปฏิเสธ ไม่เรนเดอร์', async () => {
+      tickets.consume.mockResolvedValue(LINE);
+      liff.assertOwnSaleReceipt.mockRejectedValue(new NotFoundException('ไม่พบใบเสร็จ'));
+      await expect(
+        controller.downloadLiffSaleReceipt(getReq, res as never, SALE, 'T'),
+      ).rejects.toThrow('ไม่พบใบเสร็จ');
+      expect(pdf.generate).not.toHaveBeenCalled();
+    });
+
+    it('ดึง SaleReceiptPdfService ไม่ได้ → 503 และไม่เผาตั๋ว', async () => {
+      moduleRef.get.mockImplementation(() => {
+        throw new Error('not wired');
+      });
+      const err = await controller
+        .downloadLiffSaleReceipt(getReq, res as never, SALE, 'T')
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ServiceUnavailableException);
+      expect(tickets.consume).not.toHaveBeenCalled();
+    });
+
+    it('ตั๋วใช้ไม่ได้ → 401 ข้อความเดิม ไม่เรนเดอร์', async () => {
+      tickets.consume.mockResolvedValue(null);
+      await expect(
+        controller.downloadLiffSaleReceipt(getReq, res as never, SALE, 'bad'),
+      ).rejects.toThrow(LIFF_DOWNLOAD_TICKET_INVALID_MESSAGE);
+      expect(pdf.generate).not.toHaveBeenCalled();
     });
   });
 });

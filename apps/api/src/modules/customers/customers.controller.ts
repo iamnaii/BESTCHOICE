@@ -21,7 +21,11 @@ import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CustomersService } from './customers.service';
 import { CustomerBlacklistService } from './customer-blacklist.service';
-import { BLACKLIST_BATCH_MAX } from '@installment/shared';
+import {
+  BLACKLIST_BATCH_MAX,
+  CREDIT_FUNNEL_DEFAULT_PERIOD,
+  type CreditFunnelPeriod,
+} from '@installment/shared';
 import { CustomerTierService } from './customer-tier.service';
 import { SkipTracingService } from './skip-tracing.service';
 import { CustomerInsightsService } from '../overdue/customer-insights.service';
@@ -30,6 +34,7 @@ import { UpdateCustomerContactDto } from './dto/skip-tracing.dto';
 import { FillProspectContactDto } from './dto/fill-prospect-contact.dto';
 import { UploadDocumentDto, DeleteDocumentDto } from './dto/document.dto';
 import { CustomersListQueryDto } from './dto/customers-list-query.dto';
+import { CreditFunnelQueryDto } from './dto/credit-funnel-query.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { BranchGuard } from '../auth/guards/branch.guard';
@@ -162,6 +167,15 @@ export class CustomersController {
   getReferralStats(@Query('limit') limit?: string) {
     return this.customersService.getReferralStats(
       limit ? Math.min(parseInt(limit) || 10, 100) : 10,
+    );
+  }
+
+  @Get('credit-funnel')
+  @Roles('OWNER', 'BRANCH_MANAGER', 'FINANCE_MANAGER', 'ACCOUNTANT', 'SALES')
+  @ApiOperation({ summary: 'อัตราผ่านแต่ละช่วง: เช็คเครดิต → ยืนยันยอดผ่อน → ทำสัญญา (แยกตามที่มา)' })
+  getCreditFunnel(@Query() query: CreditFunnelQueryDto) {
+    return this.customersService.getCreditFunnel(
+      (query.period as CreditFunnelPeriod | undefined) ?? CREDIT_FUNNEL_DEFAULT_PERIOD,
     );
   }
 

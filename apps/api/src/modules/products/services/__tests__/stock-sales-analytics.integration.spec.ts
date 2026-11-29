@@ -118,12 +118,13 @@ beforeAll(async () => {
       occurrence: 1,
       price: 200,
     },
+    { category: '-', soldAt: new Date('2026-11-01T00:00:00+07:00'), occurrence: 1, price: -5, name: 'ส่วนลดเงินดาวน์ 500' },
   ].map((r, i) => ({
     id: randomUUID(),
     source: 'TOOLTIFY',
     barcode: i < 2 ? 'same-imei' : String(i),
     orderNumber: 'BILL',
-    productName: 'Imported ' + r.category,
+    productName: r.name ?? ('Imported ' + r.category),
     category: r.category,
     buyerLabel: 'Fixture',
     paymentType: 'CASH',
@@ -186,8 +187,9 @@ it('combines actual sale occurrences and imported occurrences by Bangkok month w
   const a = await (service.getStockDashboard as any)(branchId, 'accessories', { role: 'OWNER' });
   expect(a.salesAnalytics.current).toMatchObject({ count: 2, giftCount: 2, revenue: '0' });
   const all = await (service.getStockDashboard as any)(branchId, 'all', { role: 'OWNER' });
-  expect(all.salesAnalytics.current).toMatchObject({ count: 7, unknownCount: 1, revenue: '507' });
+  expect(all.salesAnalytics.current).toMatchObject({ count: 7, unknownCount: 1, revenue: '502' });
   expect(all.stockMovement.at(-1).out).toBe(7);
+  expect(all.topSellers.some((s: {name:string})=>s.name==='ส่วนลดเงินดาวน์ 500')).toBe(false);
 });
 it('does not assign imported history to an unrelated branch', async () => {
   const d = await (service.getStockDashboard as any)(otherBranchId, 'all', { role: 'OWNER' });

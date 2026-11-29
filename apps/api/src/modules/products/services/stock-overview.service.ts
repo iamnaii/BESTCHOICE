@@ -1,12 +1,13 @@
+import { StockIntakeAnalyticsService } from './stock-intake-analytics.service';
 import type { StockSalesActor } from './stock-sales-analytics.service';
-import { StockSalesAnalyticsService, stockAnalyticsWindow } from './stock-sales-analytics.service';
+import { StockSalesAnalyticsService } from './stock-sales-analytics.service';
 import type { StockInventoryScope } from '@installment/shared';
 import { stockInventoryWhere } from '../stock-inventory-filter';
 import { domainAccessClient } from '../../employee-access/access-execution-context';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { bkkYearMonth, calculateDaysElapsed } from '../../../utils/date.util';
+import { calculateDaysElapsed } from '../../../utils/date.util';
 
 @Injectable()
 export class StockOverviewService {
@@ -94,13 +95,12 @@ export class StockOverviewService {
     const branchFilter = { ...(branchId ? { branchId } : {}), AND: [stockInventoryWhere(inventoryScope)] };
     const baseWhere = { deletedAt: null, ...branchFilter };
     const now = new Date();
-    const receiptWindow = { gte: stockAnalyticsWindow(now).start, lte: now };
 
     // --- Parallel batch queries ---
     const [
       allProducts,
       pendingTransfers,
-      receivedProducts,
+      intakeAnalytics,
     ] = await Promise.all([
       // All active products (for aging, breakdowns, condition grade, margin)
       this.prisma.product.findMany({
@@ -116,18 +116,7 @@ export class StockOverviewService {
       this.prisma.stockTransfer.count({
         where: { status: 'PENDING', deletedAt: null, product: { deletedAt: null, ...stockInventoryWhere(inventoryScope) }, ...(branchId ? { toBranchId: branchId } : {}) },
       }),
-      // Receipt date determines the month, not when a migration created the record.
-      // Keep the legacy fallback for missing dates and include historical sold/deleted units.
-      this.prisma.product.findMany({
-        where: {
-          OR: [
-            { stockInDate: receiptWindow },
-            { stockInDate: null, createdAt: receiptWindow },
-          ],
-          ...branchFilter,
-        },
-        select: { stockInDate: true, createdAt: true },
-      }),
+      new StockIntakeAnalyticsService(this.basePrisma).read(branchId, inventoryScope, now, actor),
     ]);
 
     // --- 1. Stock Aging (only IN_STOCK products) ---
@@ -194,7 +183,7 @@ export class StockOverviewService {
     const salesAnalytics = await new StockSalesAnalyticsService(this.basePrisma).read(branchId, inventoryScope, now, actor);
     const stockMovement = salesAnalytics.monthly.map(month => ({
       month: month.key,
-      in: receivedProducts.filter(p => bkkYearMonth(p.stockInDate ?? p.createdAt) === month.key).length,
+      in: intakeAnalytics.monthly.find(m => m.key === month.key)?.count ?? 0,
       out: month.count,
     }));
     const soldThisMonth = salesAnalytics.current.count;
@@ -252,6 +241,7 @@ export class StockOverviewService {
       byStorage,
       stockMovement,
       salesAnalytics,
+      intakeAnalytics,
       stockTurnover: {
         avgDaysInStock,
         soldThisMonth,

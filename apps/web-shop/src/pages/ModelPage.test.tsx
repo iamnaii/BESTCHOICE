@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -120,6 +120,30 @@ it('มีของ: หัวข้อ บรรทัดสรุป การ
   });
   expect(jsonLd(container).some((j) => j['@type'] === 'BreadcrumbList')).toBe(true);
   expect(screen.queryByText('รุ่นใกล้เคียงที่มีตอนนี้')).toBeNull();
+});
+
+it('การ์ดแบบหน้ารวมสินค้า: ดาวน์ + ค่างวด ไม่โชว์ราคาเงินสด (เจ้าของ 29 พ.ย.)', async () => {
+  respond({
+    ...page,
+    items: [
+      card({
+        id: 'n1',
+        kind: 'GROUP',
+        condition: 'NEW',
+        minPrice: 25900,
+        monthlyPaymentFrom: 3137,
+        downAmount: 3900,
+        installmentMonths: 12,
+      }),
+    ],
+    summary: { count: 1, newFrom: 25900, usedFrom: null },
+  });
+  const { container } = open('/products/iphone-15');
+  await screen.findByRole('heading', { level: 1, name: 'iPhone 15' });
+  const el = container.querySelector('[data-product-card="n1"]') as HTMLElement;
+  expect(within(el).getByText(/× 12 งวด/)).toBeTruthy();
+  expect(within(el).queryByText('ราคาเงินสด')).toBeNull();
+  expect(within(el).queryByText(/25,900/)).toBeNull();
 });
 
 it('ปุ่มกรองมือ 1 / มือ 2 / ความจุ · "ทั้งหมด" ล้างตัวกรอง', async () => {

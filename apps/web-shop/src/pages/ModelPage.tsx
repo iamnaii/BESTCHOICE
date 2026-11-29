@@ -8,6 +8,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import ShopLayout from '@/components/layout/ShopLayout';
 import { Breadcrumb, type Crumb } from '@/components/catalog/Breadcrumb';
 import { Pill } from '@/components/catalog/Pill';
+import { CARD_ROW_SUBGRID } from '@/components/catalog/ProductCard';
 import { Button, Container, ProductCard, Skeleton, type ProductGroup } from '@/components';
 import {
   absoluteUrl,
@@ -227,8 +228,14 @@ function ModelPageContent({ data }: { data: ModelPageData }) {
             </div>
             <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-x-3 gap-y-6 md:gap-x-6">
               {shown.map((p, i) => (
-                <div key={p.id} data-product-card={p.id} className="flex [&>article]:w-full">
-                  <ProductCard product={p} priority={i < 4} />
+                // การ์ดแบบหน้ารวมสินค้า (เจ้าของ 29 พ.ย.): ดาวน์ + ค่างวด ไม่โชว์ราคาเงินสด ·
+                // subgrid ให้แถบราคาของการ์ดแถวเดียวกันเริ่มระดับเดียวกัน (แบบ CatalogResults)
+                <div
+                  key={p.id}
+                  data-product-card={p.id}
+                  className={`flex [&>article]:w-full ${CARD_ROW_SUBGRID}`}
+                >
+                  <ProductCard product={p} priceMode="installment" priority={i < 4} />
                 </div>
               ))}
             </div>

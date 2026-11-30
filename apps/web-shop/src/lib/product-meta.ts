@@ -9,6 +9,8 @@
  *
  * สภาพ + แบตอยู่ใน title ด้วย เพื่อแยกหน้าของเครื่องรุ่นเดียวกันที่สีและความจุตรงกัน
  */
+import { shopInfo } from '@/lib/copy';
+
 type Condition = 'NEW' | 'USED';
 
 export interface ProductMetaInput {
@@ -20,7 +22,8 @@ export interface ProductMetaInput {
   price?: number | null;
 }
 
-export const DESCRIPTION_SUFFIX = 'ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี';
+/** ท้ายคำอธิบายของหน้าเครื่องและหน้ารุ่น — ตรงกับท้ายการ์ดแชร์ฝั่ง API (share-page.util.ts) */
+export const DESCRIPTION_SUFFIX = `ผ่อนได้บัตรประชาชนใบเดียว ร้าน ${shopInfo.shortName} ลพบุรี`;
 
 function hasBattery(
   input: ProductMetaInput,
@@ -31,12 +34,12 @@ function hasBattery(
 export function buildProductMetaTitle(input: ProductMetaInput): string {
   if (input.condition === 'NEW') return `${input.name} มือ 1`;
   return hasBattery(input)
-    ? `${input.name} มือสอง แบต ${input.batteryHealth}%`
-    : `${input.name} มือสอง`;
+    ? `${input.name} มือ 2 แบต ${input.batteryHealth}%`
+    : `${input.name} มือ 2`;
 }
 
 export function buildProductMetaDescription(input: ProductMetaInput): string {
-  const parts = [input.name, input.condition === 'NEW' ? 'เครื่องใหม่ มือ 1' : 'มือสอง'];
+  const parts = [input.name, input.condition === 'NEW' ? 'เครื่องใหม่ มือ 1' : 'มือ 2'];
   if (hasBattery(input)) parts.push(`แบต ${input.batteryHealth}%`);
   if (input.shopWarrantyDays != null && input.shopWarrantyDays > 0) {
     parts.push(`ประกันร้าน ${input.shopWarrantyDays} วัน`);

@@ -13,7 +13,7 @@ vi.mock('@/components/layout/ShopLayout', () => ({
 
 // ผลตรวจ SEO 27 พ.ย. 2569 ข้อ 13 (เจ้าของเลือก 27 พ.ย.): หัวข้อในผลค้นหาต้องมีคำที่คนค้น
 // — เปลี่ยนเฉพาะ <title> ชื่อเมนู/breadcrumb "สินค้าทั้งหมด" คงเดิม
-it('หัวข้อในผลค้นหาของ /products มีคำว่า iPhone มือสอง ผ่อน บัตรประชาชน', async () => {
+it('หัวข้อในผลค้นหาของ /products มีคำว่า iPhone มือ 2 ผ่อน บัตรประชาชน', async () => {
   // รูปคำตอบเดียวกับ CatalogPage.down.test.tsx (แถบกรองต้องใช้ monthsOptions ฯลฯ)
   get.mockImplementation((url: string) =>
     Promise.resolve(
@@ -44,8 +44,6 @@ it('หัวข้อในผลค้นหาของ /products มีค�
     </QueryClientProvider>,
   );
   await waitFor(() =>
-    expect(document.title).toBe(
-      'iPhone มือ 1 และมือสอง ผ่อนบัตรประชาชนใบเดียว | BESTCHOICE ลพบุรี',
-    ),
+    expect(document.title).toBe('iPhone มือ 1 และมือ 2 ผ่อนบัตรประชาชนใบเดียว | Bestchoice ลพบุรี'),
   );
 });

@@ -1,7 +1,7 @@
 {
-  "name": "BESTCHOICE Phone Shop",
-  "short_name": "BESTCHOICE",
-  "description": "ร้านขายไอโฟนมือ 1 และมือสองคุณภาพ ผ่อนได้บัตรประชาชนใบเดียว ลพบุรี",
+  "name": "Bestchoice ผ่อนไอโฟนลพบุรี",
+  "short_name": "Bestchoice",
+  "description": "ร้านขายไอโฟนมือ 1 และมือ 2 คุณภาพ ผ่อนได้บัตรประชาชนใบเดียว ลพบุรี",
   "lang": "th",
   "start_url": "/",
   "scope": "/",

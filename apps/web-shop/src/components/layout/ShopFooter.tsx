@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { FacebookLogo, MessageCircle, TiktokLogo, MapPin, Phone } from '@/lib/icons';
-import { shopInfo } from '@/lib/copy';
+import { copy, shopInfo } from '@/lib/copy';
 import { useConsentUi } from '@/components/consent/useConsentUi';
 
 const SERVICE_LINKS = [
@@ -12,13 +12,13 @@ const SERVICE_LINKS = [
 
 const POLICY_LINKS = [
   { to: '/installment-terms', label: 'เงื่อนไขการผ่อน' },
-  { to: '/shipping', label: 'การจัดส่ง' },
+  { to: '/shipping', label: copy.shipping.pageTitle },
   { to: '/returns', label: 'การเปลี่ยนเครื่อง/ประกัน' },
   { to: '/about', label: 'เกี่ยวกับเรา' },
   { to: '/privacy', label: 'นโยบายความเป็นส่วนตัว' },
   // ลิงก์ landing เจาะคำค้น — ให้ crawler เดินถึงจากทุกหน้า
   { to: '/ผ่อนไอโฟนลพบุรี', label: 'ผ่อน iPhone ลพบุรี' },
-  { to: '/iphone-มือสอง-ลพบุรี', label: 'iPhone มือสอง ลพบุรี' },
+  { to: '/iphone-มือสอง-ลพบุรี', label: 'iPhone มือ 2 ลพบุรี' },
   { to: '/ผ่อนมือถือไม่ใช้บัตรเครดิต', label: 'ผ่อนไม่ใช้บัตรเครดิต' },
 ];
 
@@ -61,7 +61,7 @@ export default function ShopFooter({
             </p>
             <div className="mt-5 flex gap-2.5">
               <a
-                href="https://www.facebook.com/bestchoicelopburi"
+                href={shopInfo.facebookPageUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Facebook"
@@ -79,7 +79,7 @@ export default function ShopFooter({
                 <MessageCircle className="size-5" aria-hidden />
               </a>
               <a
-                href="https://www.tiktok.com/@bestchoicelopburi"
+                href={shopInfo.tiktokUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="TikTok"
@@ -147,7 +147,13 @@ export default function ShopFooter({
         <div
           className={`${clearFloatingContact ? 'mt-18 md:mt-10' : 'mt-10'} border-t border-white/15 pt-6 text-center text-xs text-white/75 leading-snug`}
         >
-          © 2026 BESTCHOICE Phone Shop — ลพบุรี{' · '}
+          {/* ชื่อบริษัท + เลขทะเบียน (ร่างข้อความ 28 พ.ย. ข้อ F · อนุมัติ 30 พ.ย.) */}
+          {/* ตัดบรรทัดได้เฉพาะระหว่างช่วง — ไม่ให้ชื่อบริษัทขาดกลางคำบนมือถือ */}
+          <span className="whitespace-nowrap">© 2026 {shopInfo.name}</span>
+          {' · '}
+          <span className="whitespace-nowrap">ดำเนินการโดย {shopInfo.legalName}</span>{' '}
+          <span className="whitespace-nowrap">เลขทะเบียน {shopInfo.registrationNumber}</span>
+          {' · '}
           <button
             type="button"
             onClick={openSettings}

@@ -1,4 +1,4 @@
-import { Store, Truck, Package, MapPin, Clock, type AppIcon } from '@/lib/icons';
+import { Store, MapPin, Clock, type AppIcon } from '@/lib/icons';
 import {
   CategoryHero,
   Container,
@@ -9,7 +9,7 @@ import {
   CardBody,
 } from '@/components';
 import ShopLayout from '@/components/layout/ShopLayout';
-import { copy } from '@/lib/copy';
+import { copy, shopInfo } from '@/lib/copy';
 import { media } from '@/lib/media-placeholders';
 import { usePageMeta } from '@/hooks/usePageMeta';
 
@@ -31,44 +31,12 @@ const METHODS: ShippingMethod[] = [
     eta: copy.shipping.branchPickupEta,
     description: copy.shipping.branchPickupDescription,
   },
-  {
-    key: 'KERRY',
-    Icon: Truck,
-    name: copy.shipping.kerryName,
-    fee: copy.shipping.kerryFee,
-    eta: copy.shipping.kerryEta,
-    description: copy.shipping.kerryDescription,
-  },
-  {
-    key: 'FLASH',
-    Icon: Truck,
-    name: copy.shipping.flashName,
-    fee: copy.shipping.flashFee,
-    eta: copy.shipping.flashEta,
-    description: copy.shipping.flashDescription,
-  },
-  {
-    key: 'JT',
-    Icon: Truck,
-    name: copy.shipping.jtName,
-    fee: copy.shipping.jtFee,
-    eta: copy.shipping.jtEta,
-    description: copy.shipping.jtDescription,
-  },
-  {
-    key: 'THAILAND_POST',
-    Icon: Package,
-    name: copy.shipping.thailandPostName,
-    fee: copy.shipping.thailandPostFee,
-    eta: copy.shipping.thailandPostEta,
-    description: copy.shipping.thailandPostDescription,
-  },
 ];
 
 export default function ShippingPage() {
   usePageMeta(
-    'การรับสินค้าและจัดส่ง',
-    'รับเครื่องที่หน้าร้าน BESTCHOICE ลพบุรี หรือให้จัดส่ง — ขั้นตอน ระยะเวลา และค่าจัดส่ง',
+    copy.shipping.pageTitle,
+    `รับเครื่องที่หน้าร้าน ${shopInfo.shortName} ลพบุรีเท่านั้น ทั้งซื้อเงินสดและผ่อน ไม่มีบริการจัดส่ง — ที่อยู่และเวลาเปิดร้าน`,
   );
 
   return (
@@ -93,7 +61,7 @@ export default function ShippingPage() {
 
           <section>
             <SectionHeader title={copy.shipping.methodsTitle} />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4">
               {METHODS.map((m) => (
                 <Card key={m.key} variant="outlined">
                   <CardBody>

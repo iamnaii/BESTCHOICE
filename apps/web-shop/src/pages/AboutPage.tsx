@@ -9,7 +9,7 @@ import {
   CardBody,
 } from '@/components';
 import ShopLayout from '@/components/layout/ShopLayout';
-import { copy } from '@/lib/copy';
+import { copy, shopInfo } from '@/lib/copy';
 import { media } from '@/lib/media-placeholders';
 import { usePageMeta } from '@/hooks/usePageMeta';
 
@@ -35,11 +35,6 @@ const MILESTONES: Milestone[] = [
     year: copy.about.milestone2Year,
     title: copy.about.milestone2Title,
     description: copy.about.milestone2Description,
-  },
-  {
-    year: copy.about.milestone3Year,
-    title: copy.about.milestone3Title,
-    description: copy.about.milestone3Description,
   },
   {
     year: copy.about.milestone4Year,
@@ -69,7 +64,7 @@ const VALUES: Value[] = [
 export default function AboutPage() {
   usePageMeta(
     copy.about.pageTitle,
-    'รู้จัก BESTCHOICE ร้านมือถือลพบุรี ขาย iPhone มือ 1 และมือสองของแท้ ผ่อนได้บัตรประชาชนใบเดียว ดูแลลูกค้ากว่า 1,000 ราย',
+    `รู้จัก ${shopInfo.shortName} ร้านมือถือลพบุรี ขาย iPhone มือ 1 และมือ 2 ของแท้ ผ่อนได้บัตรประชาชนใบเดียว`,
   );
 
   return (
@@ -104,7 +99,7 @@ export default function AboutPage() {
 
           <section>
             <SectionHeader title={copy.about.timelineTitle} />
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {MILESTONES.map((m, i) => (
                 <Card key={i} variant="outlined">
                   <CardBody>

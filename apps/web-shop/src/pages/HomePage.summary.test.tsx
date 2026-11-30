@@ -18,7 +18,7 @@ vi.mock('@/components/layout/ShopLayout', () => ({
 it('ข้อความแนะนำร้านสั้น และประกอบจาก shopInfo', () => {
   const text = copy.home.shopSummary;
   expect(text).toBe(
-    `BESTCHOICE ร้านขาย iPhone มือ 1 และมือ 2 ในลพบุรี อยู่${shopInfo.street} ${shopInfo.hours} ทักไลน์ ${shopInfo.lineHandle} หรือโทร ${shopInfo.phoneDisplay}`,
+    `Bestchoice ร้านขาย iPhone มือ 1 และมือ 2 ในลพบุรี อยู่${shopInfo.street} ${shopInfo.hours} ทักไลน์ ${shopInfo.lineHandle} หรือโทร ${shopInfo.phoneDisplay}`,
   );
   // ชื่อถนนเป็นส่วนหนึ่งของที่อยู่เต็มชุดเดียวกัน (ที่อยู่เต็มยังอยู่ในหน้าติดต่อและข้อมูลร้านสำหรับ Google)
   expect(shopInfo.address).toContain(shopInfo.street);
@@ -53,8 +53,8 @@ it('ข้อความใต้พาดหัวหน้าแรกสั�
   expect(copy.home.heroDescription).toBe('ของแท้ 100% ผ่อนได้ทุกอาชีพ รับเครื่องวันนี้');
 });
 
-// เจ้าของกำหนดคำเอง 28 พ.ย. 2569
-it('บรรทัดเหนือพาดหัวหน้าแรกเขียนว่า BESTCHOICE · ผ่อนไอโฟนลพบุรี', () => {
+// เจ้าของกำหนดคำเอง 28 พ.ย. 2569 · ชื่อร้านตาม Google Maps (ร่างข้อความอนุมัติ 30 พ.ย.)
+it('บรรทัดเหนือพาดหัวหน้าแรกเขียนว่า Bestchoice ผ่อนไอโฟนลพบุรี', () => {
   get.mockReturnValue(new Promise(() => {}));
   render(
     <QueryClientProvider
@@ -65,7 +65,7 @@ it('บรรทัดเหนือพาดหัวหน้าแรกเ�
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  expect(screen.getByText('BESTCHOICE · ผ่อนไอโฟนลพบุรี')).toBeInTheDocument();
+  expect(screen.getByText('Bestchoice ผ่อนไอโฟนลพบุรี')).toBeInTheDocument();
   // เจ้าของสั่ง 28 พ.ย. 2569: ข้อความบนหน้าแรกใช้ "มือ 1 และมือ 2" (ไม่ใช่ "มือสอง")
   expect(document.body.textContent).not.toContain('มือ 1 และมือสอง');
   expect(document.body.textContent).toContain('มือ 1 และมือ 2');

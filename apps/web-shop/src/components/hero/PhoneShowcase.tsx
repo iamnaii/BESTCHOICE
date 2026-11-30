@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { ShieldCheck } from '@/lib/icons';
+import { shopInfo } from '@/lib/copy';
 import { HERO_PHONE, heroPhoneFallback, heroPhoneSrcSet } from './hero-phone-images';
 import './phone-showcase.css';
 
@@ -47,7 +48,7 @@ export function PhoneShowcase() {
     <figure
       ref={ref}
       className="phone-showcase"
-      aria-label="ภาพประกอบสมาร์ตโฟน BESTCHOICE"
+      aria-label={`ภาพประกอบสมาร์ตโฟน ${shopInfo.shortName}`}
       style={showcaseVars}
     >
       <div className="phone-showcase__halo" aria-hidden="true" />

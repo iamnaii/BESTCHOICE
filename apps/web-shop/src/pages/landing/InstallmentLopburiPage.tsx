@@ -12,7 +12,7 @@ import {
 } from '@/components';
 import ShopLayout from '@/components/layout/ShopLayout';
 import { StorePhotos } from '@/components/shop/StorePhotos';
-import { shopInfo, lineOaMessageUrl } from '@/lib/copy';
+import { shopInfo, lineOaMessageUrl, INSTALLMENT_STEPS } from '@/lib/copy';
 import { usePageMeta } from '@/hooks/usePageMeta';
 
 /**
@@ -25,7 +25,7 @@ const WHY_US = [
   {
     icon: <UserCheck className="size-6 text-brand-green" aria-hidden="true" />,
     title: 'บัตรประชาชนใบเดียว',
-    description: 'ไม่ต้องใช้บัตรเครดิต ไม่ต้องมีผู้ค้ำ ไม่ต้องใช้สลิปเงินเดือน',
+    description: 'ไม่ต้องใช้บัตรเครดิต ไม่ต้องมีผู้ค้ำ',
   },
   {
     icon: <Clock3 className="size-6 text-brand-green" aria-hidden="true" />,
@@ -44,21 +44,15 @@ const WHY_US = [
   },
 ];
 
-const STEPS = [
-  { no: 1, title: 'เลือกเครื่องที่ถูกใจ', description: 'ดูราคาและค่างวดจริงของทุกเครื่องได้ในหน้าสินค้า ทั้งมือ 1 และมือ 2' },
-  { no: 2, title: 'ทักแชทหรือโทรหาร้าน', description: 'ทีมงานเช็คเครื่องและแจ้งดาวน์-ค่างวดให้ก่อนตัดสินใจ ไม่มีค่าใช้จ่าย' },
-  { no: 3, title: 'เลือกดาวน์และจำนวนงวด', description: 'บางเครื่องฟรีดาวน์ เครื่องอื่นดาวน์ตามที่หน้าเครื่องแสดง ผ่อนได้สูงสุด 15 งวด' },
-  { no: 4, title: 'รับเครื่องกลับบ้าน', description: 'มาที่ร้าน เซ็นสัญญา ชำระดาวน์ รับเครื่องได้เลยในวันเดียว' },
-];
 
 const FAQS = [
   {
     question: 'ผ่อน iPhone ที่ลพบุรีต้องใช้เอกสารอะไรบ้าง',
-    answer: 'ใช้บัตรประชาชนตัวจริงใบเดียวเท่านั้น ไม่ต้องใช้บัตรเครดิต สลิปเงินเดือน หรือผู้ค้ำประกัน',
+    answer: 'ใช้บัตรประชาชนตัวจริงใบเดียว ไม่ต้องใช้บัตรเครดิต หรือผู้ค้ำประกัน',
   },
   {
     question: 'ร้านอยู่ตรงไหนของลพบุรี',
-    answer: `ร้าน BESTCHOICE อยู่บนถนนนารายณ์มหาราช อำเภอเมืองลพบุรี เปิดทุกวัน 10:00-19:00 น. โทร ${shopInfo.phoneDisplay}`,
+    answer: `ร้าน ${shopInfo.shortName} อยู่บนถนนนารายณ์มหาราช อำเภอเมืองลพบุรี เปิดทุกวัน 10:00-19:00 น. โทร ${shopInfo.phoneDisplay}`,
   },
   {
     question: 'ไม่สะดวกมาที่ร้าน สอบถามออนไลน์ได้ไหม',
@@ -102,7 +96,7 @@ export default function InstallmentLopburiPage() {
       <Container>
         <Stack gap={6} className="py-8">
           <section>
-            <SectionHeader title="ทำไมคนลพบุรีผ่อนกับ BESTCHOICE" />
+            <SectionHeader title={`ทำไมคนลพบุรีผ่อนกับ ${shopInfo.shortName}`} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {WHY_US.map((w) => (
                 <Card key={w.title} variant="outlined">
@@ -121,12 +115,12 @@ export default function InstallmentLopburiPage() {
           <section>
             <SectionHeader title="ผ่อนยังไง — 4 ขั้นตอน" />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {STEPS.map((s) => (
-                <Card key={s.no} variant="outlined">
+              {INSTALLMENT_STEPS.map((s, i) => (
+                <Card key={s.title} variant="outlined">
                   <CardBody>
                     <div className="flex items-start gap-3 leading-snug">
                       <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-mint-tint text-brand-green-dark text-sm font-semibold">
-                        {s.no}
+                        {i + 1}
                       </span>
                       <div>
                         <h3 className="font-semibold leading-snug">{s.title}</h3>
@@ -162,7 +156,7 @@ export default function InstallmentLopburiPage() {
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground leading-snug">
-                อ่านเพิ่ม: <Link to="/iphone-มือสอง-ลพบุรี" className="underline">iPhone มือสอง ลพบุรี</Link> ·{' '}
+                อ่านเพิ่ม: <Link to="/iphone-มือสอง-ลพบุรี" className="underline">iPhone มือ 2 ลพบุรี</Link> ·{' '}
                 <Link to="/ผ่อนมือถือไม่ใช้บัตรเครดิต" className="underline">ผ่อนมือถือไม่ใช้บัตรเครดิต</Link>
               </p>
             </Stack>

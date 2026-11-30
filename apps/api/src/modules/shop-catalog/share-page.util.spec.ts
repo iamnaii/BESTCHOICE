@@ -133,12 +133,12 @@ describe('buildShareDescription', () => {
         price: 29900,
       }),
     ).toBe(
-      'iPhone 15 Pro 256GB · มือสอง เกรด A · แบต 92% · ประกันร้าน 45 วัน · ฿29,900 — ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี',
+      'iPhone 15 Pro 256GB · มือ 2 เกรด A · แบต 92% · ประกันร้าน 45 วัน · ฿29,900 — ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี',
     );
   });
   it('says สอบถามราคา when there is no price and skips missing facts', () => {
     expect(buildShareDescription({ title: 'iPhone 16 128GB', condition: 'NEW', price: null })).toBe(
-      'iPhone 16 128GB · เครื่องใหม่ มือ 1 · สอบถามราคา — ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี',
+      'iPhone 16 128GB · เครื่องใหม่ มือ 1 · สอบถามราคา — ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี',
     );
   });
 });

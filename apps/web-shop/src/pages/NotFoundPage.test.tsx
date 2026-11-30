@@ -23,7 +23,7 @@ it('path ที่ไม่มีอยู่ → noindex และ title เป
   );
   expect(screen.getByRole('heading', { level: 1, name: 'ไม่พบหน้านี้' })).toBeInTheDocument();
   expect(document.querySelector<HTMLMetaElement>('meta[name="robots"]')?.content).toBe('noindex');
-  expect(document.title).toBe('ไม่พบหน้านี้ | BESTCHOICE ลพบุรี');
+  expect(document.title).toBe('ไม่พบหน้านี้ | Bestchoice ลพบุรี');
 
   unmount();
   expect(document.querySelector('meta[name="robots"]')).toBeNull();

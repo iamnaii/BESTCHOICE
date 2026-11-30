@@ -53,9 +53,9 @@ export default function PrivacyPage() {
               </p>
             )}
             <p className={p}>
-              บริษัท เบสท์ช้อยส์โฟน จำกัด ("ร้าน" หรือ "เรา") เป็นผู้ดูแลเว็บไซต์
-              www.bestchoicephone.com {INTRO}{' '}
-              ข้อมูลที่เกิดจากการทำสัญญาผ่อนที่ร้านมีนโยบายแยกต่างหาก ซึ่งพนักงานจะแจ้งตอนทำสัญญา
+              {shopInfo.legalName} ("ร้าน" หรือ "เรา") เป็นผู้ดูแลเว็บไซต์ www.bestchoicephone.com{' '}
+              {INTRO} ข้อมูลที่เกิดจากการทำสัญญาผ่อนที่ร้านมีนโยบายแยกต่างหาก
+              ซึ่งพนักงานจะแจ้งตอนทำสัญญา
             </p>
           </div>
 
@@ -273,7 +273,7 @@ export default function PrivacyPage() {
           <section className="space-y-3">
             <h3 className={h3}>7. ติดต่อเรา</h3>
             <p className={p}>
-              บริษัท เบสท์ช้อยส์โฟน จำกัด (ร้าน BESTCHOICE ผ่อนไอโฟนลพบุรี)
+              {shopInfo.legalName} (ร้าน {shopInfo.name})
               <br />
               {shopInfo.address}
               <br />

@@ -5,7 +5,7 @@ const name = 'Apple iPhone 15 128GB สีฟ้า';
 
 // ถ้อยคำเจ้าของอนุมัติ 27 พ.ย. 2569 (รูปแบบเดียวกับการ์ดแชร์ LINE/Facebook)
 describe('buildProductMetaDescription', () => {
-  it('มือสอง: สภาพ · แบต · ประกันร้าน · ราคา', () => {
+  it('มือ 2: สภาพ · แบต · ประกันร้าน · ราคา', () => {
     expect(
       buildProductMetaDescription({
         name,
@@ -15,7 +15,7 @@ describe('buildProductMetaDescription', () => {
         price: 18900,
       }),
     ).toBe(
-      'Apple iPhone 15 128GB สีฟ้า · มือสอง · แบต 84% · ประกันร้าน 60 วัน · ฿18,900 — ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี',
+      'Apple iPhone 15 128GB สีฟ้า · มือ 2 · แบต 84% · ประกันร้าน 60 วัน · ฿18,900 — ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี',
     );
   });
 
@@ -23,13 +23,13 @@ describe('buildProductMetaDescription', () => {
     expect(
       buildProductMetaDescription({ name, condition: 'NEW', shopWarrantyDays: 0, price: 25900 }),
     ).toBe(
-      'Apple iPhone 15 128GB สีฟ้า · เครื่องใหม่ มือ 1 · ฿25,900 — ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี',
+      'Apple iPhone 15 128GB สีฟ้า · เครื่องใหม่ มือ 1 · ฿25,900 — ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี',
     );
   });
 
   it.each([null, 0])('ไม่มีราคา (%s) → สอบถามราคา', (price) => {
     expect(buildProductMetaDescription({ name, condition: 'USED', batteryHealth: 90, price })).toBe(
-      'Apple iPhone 15 128GB สีฟ้า · มือสอง · แบต 90% · สอบถามราคา — ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี',
+      'Apple iPhone 15 128GB สีฟ้า · มือ 2 · แบต 90% · สอบถามราคา — ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี',
     );
   });
 
@@ -37,21 +37,21 @@ describe('buildProductMetaDescription', () => {
     expect(
       buildProductMetaDescription({ name, condition: 'USED', shopWarrantyDays: 60, price: 18900 }),
     ).toBe(
-      'Apple iPhone 15 128GB สีฟ้า · มือสอง · ประกันร้าน 60 วัน · ฿18,900 — ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี',
+      'Apple iPhone 15 128GB สีฟ้า · มือ 2 · ประกันร้าน 60 วัน · ฿18,900 — ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี',
     );
   });
 });
 
 describe('buildProductMetaTitle', () => {
-  it('มือสองมีแบต → ต่อท้าย "มือสอง แบต N%"', () => {
+  it('มือ 2 มีแบต → ต่อท้าย "มือ 2 แบต N%"', () => {
     expect(buildProductMetaTitle({ name, condition: 'USED', batteryHealth: 84 })).toBe(
-      'Apple iPhone 15 128GB สีฟ้า มือสอง แบต 84%',
+      'Apple iPhone 15 128GB สีฟ้า มือ 2 แบต 84%',
     );
   });
 
-  it('มือสองไม่มีข้อมูลแบต → ต่อท้าย "มือสอง"', () => {
+  it('มือ 2 ไม่มีข้อมูลแบต → ต่อท้าย "มือ 2"', () => {
     expect(buildProductMetaTitle({ name, condition: 'USED' })).toBe(
-      'Apple iPhone 15 128GB สีฟ้า มือสอง',
+      'Apple iPhone 15 128GB สีฟ้า มือ 2',
     );
   });
 

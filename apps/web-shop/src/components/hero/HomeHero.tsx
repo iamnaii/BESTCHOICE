@@ -106,7 +106,7 @@ export function HomeHero() {
               data-hero-copy
               className="font-head text-xs font-semibold tracking-wide text-primary leading-snug"
             >
-              BESTCHOICE · ผ่อนไอโฟนลพบุรี
+              {shopInfo.name}
             </p>
             <h1
               id="home-hero-title"

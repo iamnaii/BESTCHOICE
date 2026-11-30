@@ -82,7 +82,7 @@ describe('usePageMeta — noindex', () => {
   it('noindex: true → ใส่ <meta name="robots" content="noindex"> และตั้ง title ตามที่ส่งมา', () => {
     renderHook(() => usePageMeta('ไม่พบหน้านี้', undefined, { noindex: true }));
     expect(robots()?.content).toBe('noindex');
-    expect(document.title).toBe('ไม่พบหน้านี้ | BESTCHOICE ลพบุรี');
+    expect(document.title).toBe('ไม่พบหน้านี้ | Bestchoice ลพบุรี');
   });
 
   it('ออกจากหน้า (unmount) → ถอด noindex ออก หน้าถัดไปที่ไม่เรียก hook ต้องไม่ติด noindex', () => {

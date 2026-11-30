@@ -349,7 +349,7 @@ export default function ProductDetailPage() {
   async function handleShare() {
     const shareData = {
       title: displayName,
-      text: `${displayName} — BESTCHOICE ลพบุรี`,
+      text: `${displayName} — ${shopInfo.shortName} ลพบุรี`,
       url: shareUrl,
     };
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {

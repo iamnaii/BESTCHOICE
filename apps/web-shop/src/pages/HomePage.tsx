@@ -125,7 +125,7 @@ const SERVICE_ITEMS = [
 export default function HomePage() {
   usePageMeta(
     undefined,
-    'iPhone มือ 1 และมือสองคุณภาพ ผ่อนได้บัตรประชาชนใบเดียว ไม่เช็กบูโร ดาวน์เริ่ม 0 บาท มือสองรับประกันร้าน 60 วัน ร้านมือถือลพบุรี',
+    'iPhone มือ 1 และมือ 2 คุณภาพ ผ่อนได้บัตรประชาชนใบเดียว ไม่เช็กบูโร ดาวน์เริ่ม 0 บาท มือ 2 รับประกันร้าน 60 วัน ร้านมือถือลพบุรี',
   );
 
   const downFloor = useKnownDownFloor();
@@ -263,7 +263,7 @@ export default function HomePage() {
               </a>
             </div>
             <div className={REVIEW_PANEL}>
-              <div className="num text-4xl font-bold leading-none">38,000+</div>
+              <div className="num text-4xl font-bold leading-none">{shopInfo.facebookFollowers}</div>
               <p className="text-sm text-white/80">
                 ผู้ติดตามเพจ Facebook รีวิวและเครื่องเข้าใหม่ทุกวัน
               </p>
@@ -360,7 +360,7 @@ export default function HomePage() {
             {/* แผนที่จริงแบบฝัง — จุดเดียวกับปุ่มนำทาง (query เดียวกับ mapsUrl) */}
             <ClickToLoadMap
               src="https://maps.google.com/maps?q=BESTCHOICE%20phone%20shop%20%E0%B8%A5%E0%B8%9E%E0%B8%9A%E0%B8%B8%E0%B8%A3%E0%B8%B5&z=16&output=embed"
-              title="แผนที่ร้าน BESTCHOICE ลพบุรี"
+              title={`แผนที่ร้าน ${shopInfo.shortName} ลพบุรี`}
             />
           </Card>
         </Container>

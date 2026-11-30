@@ -103,10 +103,10 @@ it('มีของ: หัวข้อ บรรทัดสรุป การ
   ).toBeTruthy();
   expect(cardIds(container)).toEqual(['n1', 'u1', 'u2']);
   await waitFor(() =>
-    expect(document.title).toBe('iPhone 15 มือ 1 และมือสอง ผ่อนได้ | BESTCHOICE ลพบุรี'),
+    expect(document.title).toBe('iPhone 15 มือ 1 และมือ 2 ผ่อนได้ | Bestchoice ลพบุรี'),
   );
   expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(
-    'iPhone 15 พร้อมขาย 3 เครื่อง มือ 1 เริ่ม 25,900 บาท มือสองเริ่ม 18,900 บาท ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี',
+    'iPhone 15 พร้อมขาย 3 เครื่อง มือ 1 เริ่ม 25,900 บาท มือ 2 เริ่ม 18,900 บาท ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี',
   );
   expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
     `${BASE}/products/iphone-15`,
@@ -207,7 +207,7 @@ it('ขายหมด: กล่องทักไลน์ + รุ่นใ�
   expect(jsonLd(container).find((j) => j['@type'] === 'Product')).not.toHaveProperty('offers');
   await waitFor(() =>
     expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(
-      'iPhone 15 ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี',
+      'iPhone 15 ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี',
     ),
   );
 });

@@ -53,6 +53,7 @@ export interface BranchSummary {
 
 /** `value` = ผลรวม costPrice — SALES ได้ null จาก server (ไม่มีสิทธิ์ดูต้นทุน) */
 export interface AgingBucket {
+  items?: { name: string; category: string; quantity: number }[];
   label: string;
   min?: number;
   max?: number;
@@ -69,6 +70,8 @@ export interface BreakdownItem {
 export interface StockDashboard {
   salesAnalytics?: {
     asOf: string;
+    comparison?: {throughDay:number;previousMonth:string;current:number;previous:number}|null;
+    coverage?: {firstSoldAt:string|null;lastSoldAt:string|null;verifiedThrough:string|null} | null;
     month: string;
     startDate: string;
     nativeIncluded: boolean;
@@ -82,6 +85,7 @@ export interface StockDashboard {
       unknownCount: number;
       revenue: string;
     };
+    monthly?: { key: string; count: number; nativeCount: number; importedCount: number; giftCount: number; unknownCount: number; revenue: string }[];
     previous: {
       count: number;
       nativeCount: number;
@@ -97,6 +101,7 @@ export interface StockDashboard {
     qcPending: number;
     photoPending: number;
     pendingTransfers: number;
+    receivingByBranch?: {branchId:string;count:number}[];
     repossessed: number;
     agingOver90: number;
   };

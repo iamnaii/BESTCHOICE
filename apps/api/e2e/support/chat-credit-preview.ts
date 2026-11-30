@@ -99,6 +99,13 @@ import { TradeInController } from '../../src/modules/trade-in/trade-in.controlle
 import { ContactsController } from '../../src/modules/contacts/contacts.controller';
 import { ProductPhotosController } from '../../src/modules/quality-control/product-photos.controller';
 import { ProductPhotosService } from '../../src/modules/quality-control/product-photos.service';
+import { BranchReceivingController } from '../../src/modules/inventory/branch-receiving.controller';
+import { BranchReceivingService } from '../../src/modules/inventory/branch-receiving.service';
+import { SuppliersController } from '../../src/modules/suppliers/suppliers.controller';
+import { SuppliersService } from '../../src/modules/suppliers/suppliers.service';
+import { ContactResolverService } from '../../src/modules/contacts/contact-resolver.service';
+import { ReorderPointsController } from '../../src/modules/inventory/reorder-points.controller';
+import { ReorderPointsService } from '../../src/modules/inventory/reorder-points.service';
 import { ProductsStockService } from '../../src/modules/products/products-stock.service';
 import { StockScopeQueryDto } from '../../src/modules/products/dto/stock-scope-query.dto';
 import { ProductsService } from '../../src/modules/products/products.service';
@@ -402,6 +409,10 @@ class PreviewController {
     return new ShopProductPhotoController(db).photo(id, angle, res);
   }
   @Get('products/:id/readiness') readiness(@Param('id') id: string) { return products.getReadiness(id); }
+  @Get('purchase-orders') purchaseOrders(@Query() query: Record<string, string>) {
+    return poQuery.findAll({ status: query.status, supplierId: query.supplierId, page: Number(query.page) || 1, limit: Number(query.limit) || 50 });
+  }
+  @Get('purchase-orders/summary') purchaseSummary() { return poQuery.getSummary(); }
   @Get('purchase-orders/qc-pending') qcPending(@Query() query: Record<string, string>) {
     return poQuery.getQCPending({ branchId: query.branchId, poId: query.poId,
       page: Number(query.page) || 1, limit: Number(query.limit) || 50 });
@@ -570,9 +581,9 @@ registerContractEvidenceCapture(PreviewController.prototype.createContract);
 
 async function main() {
   await db.$connect();
-  await seedTradeInShop(db, 'LOCAL PREVIEW BRANCH');
+  const tradeIn = await seedTradeInShop(db, 'LOCAL PREVIEW BRANCH');
   await seedTradeInAppraisal(db);
-  await seedPreviewStock(db);
+  await seedPreviewStock(db, tradeIn.user.id);
   const user = await db.user.upsert({
     where: { email: 'preview@test.invalid' },
     update: {},
@@ -655,7 +666,7 @@ async function main() {
       ChatServiceRequestController, AfterSalesController, afterSales.controller,
       FacebookCommentsController, facebookComments.controller,
       ChatHandoffController, RoomNotesController, TodosController, ChatFollowUpController, ChatSalesContextController, ChatWorkController, ChatWorkSettingsController, StaffInboxController, previewWorkController(db, manager, () => actor.id),
-      TradeInController, ContactsController, ProductPhotosController,
+      TradeInController, ContactsController, ProductPhotosController, ReorderPointsController, BranchReceivingController, SuppliersController,
       ContractDocumentsController, DocumentsController,
       RoomCreditController,
       RoomAssistanceController,
@@ -669,6 +680,7 @@ async function main() {
       FacebookCommentRefreshService, { provide: FacebookCommentIngestService, useValue: facebookComments.ingest }, FacebookCommentWorkService, FacebookCommentReplyService, { provide: FacebookCommentClient, useValue: facebookComments.client },
       ChatHandoffService, NoteMentionService, { provide: StaffMessageService, useValue: Object.assign(Object.create(StaffMessageService.prototype), { prisma: db }) }, ChatSalesDispositionService, TodosService, ChatFollowUpService, ChatSalesContextService, JourneySummaryService, JourneyStateService, ChatWorkQueryService, ChatWorkSettingsService, StaffInboxService, ChatWorkAccessService,
       ...tradeInProviders(db, storageForPreview as StorageService),
+      BranchReceivingService, ReorderPointsService, { provide: SuppliersService, useValue: new SuppliersService(db, new ContactResolverService(db)) },
       ProductPhotosService, DocumentsService, ContractDocumentsService, ContractFileAccessGuard,
       AccessContractFilesBoundaries, AccessPartySourceService, AccessProcurementSourceService, AccessDocumentTemplateBoundaries, AccessResourceService, AccessSnapshotService,
       EmployeeAccessService, EmployeeAccessConsoleService,
@@ -761,6 +773,11 @@ async function main() {
     )
       return res.json({ data: [], total: 0 });
     if (
+      (req.method === 'GET' && [
+        '/api/reorder-points', '/api/reorder-points/low-stock', '/api/reorder-points/alerts',
+        '/api/branch-receiving', '/api/branch-receiving/pending-deliveries',
+        '/api/suppliers', '/api/purchase-orders', '/api/purchase-orders/summary',
+      ].includes(path)) ||
       path.startsWith('/api/shop/products') ||
       (req.method === 'GET' && ['/api/imported-sales', '/api/imported-sales/summary'].includes(path)) ||
       /^\/api\/employee-access(?:\/|$)/.test(path) ||

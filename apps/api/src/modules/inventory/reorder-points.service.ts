@@ -1,5 +1,9 @@
-import { domainAccessClient, currentDomainAccess, onDomainCommit } from '../employee-access/access-execution-context';
+import type { StockInventoryScope } from '@installment/shared';
+import { stockInventoryWhere } from '../products/stock-inventory-filter';
+import { domainAccessClient, currentDomainAccess, currentPermissionScope, onDomainCommit } from '../employee-access/access-execution-context';
 import { Injectable, NotFoundException, BadRequestException, Logger, Optional } from '@nestjs/common';
+import { purchaseOrderScopeWhere } from '../employee-access/access-procurement-scope';
+import { findReceivingWarehouse } from '../employee-access/access-procurement-source.service';
 import { ProductCategory } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -11,7 +15,9 @@ import { CreateReorderPointDto, UpdateReorderPointDto } from './dto/reorder-poin
 export class ReorderPointsService {
   private readonly logger = new Logger(ReorderPointsService.name);
 
-  private get prisma(): PrismaService { return domainAccessClient(this.basePrisma); }
+  private get prisma(): PrismaService {
+    return domainAccessClient(this.basePrisma);
+  }
 
   constructor(
     private readonly basePrisma: PrismaService,
@@ -20,15 +26,31 @@ export class ReorderPointsService {
   ) {}
 
   private async sendAfterCommit(input: Parameters<NotificationsService['send']>[0]) {
-    if (currentDomainAccess()) onDomainCommit(async () => { await this.notificationsService.send(input); });
+    if (currentDomainAccess())
+      onDomainCommit(async () => {
+        await this.notificationsService.send(input);
+      });
     else await this.notificationsService.send(input);
   }
 
-  async findAll(filters: { branchId?: string; isActive?: boolean; category?: string; page?: number; limit?: number }) {
-    const where: Record<string, unknown> = { deletedAt: null };
+  async findAll(filters: {
+    inventoryScope?: StockInventoryScope;
+    branchId?: string;
+    isActive?: boolean;
+    category?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const where: Record<string, unknown> = {
+      deletedAt: null,
+      ...stockInventoryWhere(filters.inventoryScope),
+    };
     if (filters.branchId) where.branchId = filters.branchId;
     if (filters.isActive !== undefined) where.isActive = filters.isActive;
-    if (filters.category) where.category = filters.category;
+    if (filters.category) {
+      if (filters.inventoryScope) where.AND = [{ category: filters.category }];
+      else where.category = filters.category;
+    }
 
     const page = filters.page || 1;
     const limit = Math.min(filters.limit || 50, 100);
@@ -202,7 +224,12 @@ export class ReorderPointsService {
 
           // Notify Branch Manager(s) via IN_APP + LINE
           const branchManagers = await this.prisma.user.findMany({
-            where: { role: 'BRANCH_MANAGER', branchId: rp.branchId, isActive: true, deletedAt: null },
+            where: {
+              role: 'BRANCH_MANAGER',
+              branchId: rp.branchId,
+              isActive: true,
+              deletedAt: null,
+            },
             select: { email: true, name: true },
           });
           for (const manager of branchManagers) {
@@ -224,14 +251,20 @@ export class ReorderPointsService {
               // employee-access: under a managed domain transaction the LINE push must wait for the outer commit
               const payload = {
                 title: `ของต่ำกว่าจุดสั่งซื้อซ้ำ: ${productDesc}`,
-                lines: [`สาขา ${rp.branch.name}`, `เหลือ ${currentStock} เครื่อง (ขั้นต่ำ ${rp.minQuantity} · สั่งเพิ่ม ${rp.reorderQuantity})`],
+                lines: [
+                  `สาขา ${rp.branch.name}`,
+                  `เหลือ ${currentStock} เครื่อง (ขั้นต่ำ ${rp.minQuantity} · สั่งเพิ่ม ${rp.reorderQuantity})`,
+                ],
                 link: '/stock/alerts',
                 branchId: rp.branchId,
                 dedupeKey: rp.id,
               };
               const staffNotify = this.staffNotify;
               let r = { sent: 0 };
-              if (currentDomainAccess()) onDomainCommit(async () => { await staffNotify.notify('stock.low', payload); });
+              if (currentDomainAccess())
+                onDomainCommit(async () => {
+                  await staffNotify.notify('stock.low', payload);
+                });
               else r = await staffNotify.notify('stock.low', payload);
               notificationsSent += r.sent;
             } catch {
@@ -242,7 +275,9 @@ export class ReorderPointsService {
       }
     }
 
-    this.logger.log(`Stock check complete: ${alertsCreated} alerts created, ${notificationsSent} notifications sent`);
+    this.logger.log(
+      `Stock check complete: ${alertsCreated} alerts created, ${notificationsSent} notifications sent`,
+    );
     return { alertsCreated, notificationsSent };
   }
 
@@ -266,12 +301,13 @@ export class ReorderPointsService {
   }
 
   async getAllAlerts(filters: {
+    inventoryScope?: StockInventoryScope;
     status?: string;
     branchId?: string;
     page?: number;
     limit?: number;
   }) {
-    const where: Record<string, unknown> = {};
+    const where: Record<string, unknown> = { ...stockInventoryWhere(filters.inventoryScope) };
     if (filters.status) where.status = filters.status;
     if (filters.branchId) where.branchId = filters.branchId;
 
@@ -308,9 +344,19 @@ export class ReorderPointsService {
   /**
    * Get low stock items for dashboard (สินค้าที่ต้องสั่ง)
    */
-  async getLowStockDashboard(branchId?: string, page = 1, limit = 50) {
+  async getLowStockDashboard(
+    branchId?: string,
+    page = 1,
+    limit = 50,
+    inventoryScope?: StockInventoryScope,
+    actor?: { role: string; branchId?: string | null },
+  ) {
     const safeLimit = Math.min(limit, 100);
-    const where: Record<string, unknown> = { isActive: true, deletedAt: null };
+    const where: Record<string, unknown> = {
+      isActive: true,
+      deletedAt: null,
+      ...(inventoryScope ? stockInventoryWhere(inventoryScope) : {}),
+    };
     if (branchId) where.branchId = branchId;
 
     const reorderPoints = await this.prisma.reorderPoint.findMany({
@@ -331,24 +377,44 @@ export class ReorderPointsService {
       hasActiveAlert: boolean;
     }[] = [];
 
+    const ready = reorderPoints.length
+      ? await this.prisma.product.groupBy({
+          by: ['branchId', 'category', 'brand', 'model', 'storage'],
+          where: {
+            status: 'IN_STOCK',
+            deletedAt: null,
+            branchId: { in: [...new Set(reorderPoints.map((r) => r.branchId))] },
+            ...stockInventoryWhere(inventoryScope),
+          },
+          _count: { _all: true },
+        })
+      : [];
+    const key = (
+      row: { branchId: string; category: string; brand: string; model: string },
+      storage: string | null,
+    ) => JSON.stringify([row.branchId, row.category, row.brand, row.model, storage]);
+    const quantities = new Map<string, number>();
+    for (const group of ready) {
+      for (const storage of new Set([null, group.storage])) {
+        const k = key(group, storage);
+        quantities.set(k, (quantities.get(k) ?? 0) + group._count._all);
+      }
+    }
+    const alerts = reorderPoints.length
+      ? await this.prisma.stockAlert.findMany({
+          where: {
+            reorderPointId: { in: reorderPoints.map((r) => r.id) },
+            status: 'ACTIVE',
+            deletedAt: null,
+          },
+          select: { reorderPointId: true },
+        })
+      : [];
+    const alerted = new Set(alerts.map((a) => a.reorderPointId));
     for (const rp of reorderPoints) {
-      const currentStock = await this.prisma.product.count({
-        where: {
-          brand: rp.brand,
-          model: rp.model,
-          ...(rp.storage ? { storage: rp.storage } : {}),
-          category: rp.category,
-          branchId: rp.branchId,
-          status: 'IN_STOCK',
-          deletedAt: null,
-        },
-      });
-
+      const currentStock = quantities.get(key(rp, rp.storage)) ?? 0;
       if (currentStock <= rp.minQuantity) {
-        const hasActiveAlert = await this.prisma.stockAlert.count({
-          where: { reorderPointId: rp.id, status: 'ACTIVE' },
-        }) > 0;
-
+        const hasActiveAlert = alerted.has(rp.id);
         lowStockItems.push({
           reorderPointId: rp.id,
           brand: rp.brand,
@@ -368,15 +434,174 @@ export class ReorderPointsService {
     lowStockItems.sort((a, b) => {
       const ratioA = a.minQuantity > 0 ? a.currentStock / a.minQuantity : 0;
       const ratioB = b.minQuantity > 0 ? b.currentStock / b.minQuantity : 0;
-      return ratioA - ratioB;
+      return ratioA - ratioB || a.reorderPointId.localeCompare(b.reorderPointId);
     });
 
     const total = lowStockItems.length;
     const data = lowStockItems.slice((page - 1) * safeLimit, page * safeLimit);
 
+    const permission = currentPermissionScope('purchase-orders.read');
+    const canReadBranch = (id: string) =>
+      !permission
+        ? actor?.role === 'OWNER' || (actor?.role === 'BRANCH_MANAGER' && actor.branchId === id)
+        : permission.tuples.some(
+            (tuple) =>
+              tuple.userId === permission.userId &&
+              (tuple.scope === 'COMPANY' ||
+                (tuple.scope === 'BRANCHES' && tuple.branchIds.includes(id))),
+          );
+    if (!inventoryScope)
+      return {
+        configuredCount: reorderPoints.length,
+        totalLowStock: total,
+        data,
+        total,
+        page,
+        limit: safeLimit,
+      };
+
+    const visible = data.filter((row) => canReadBranch(row.branch.id));
+    const warehouse = visible.length
+      ? await findReceivingWarehouse(currentDomainAccess()?.client ?? this.basePrisma)
+      : null;
+    const sourceScope = permission ?? {
+      permission: 'purchase-orders.read' as const,
+      company: 'SHOP' as const,
+      userId: 'legacy',
+      tuples: [
+        {
+          userId: 'legacy',
+          scope: actor?.role === 'OWNER' ? ('COMPANY' as const) : ('BRANCHES' as const),
+          branchIds: actor?.branchId ? [actor.branchId] : [],
+        },
+      ],
+    };
+    const orders = visible.length
+      ? await this.prisma.purchaseOrder.findMany({
+          where: {
+            AND: [purchaseOrderScopeWhere(sourceScope)],
+            deletedAt: null,
+            status: { in: ['DRAFT', 'APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED'] },
+            items: {
+              some: {
+                deletedAt: null,
+                OR: visible.map((row) => ({
+                  ...(row.brand ? { brand: row.brand } : { OR: [{ brand: null }, { brand: '' }] }),
+                  model: row.model,
+                  category: row.category as ProductCategory,
+                  ...(row.storage ? { storage: row.storage } : {}),
+                })),
+              },
+            },
+          },
+          select: {
+            poNumber: true,
+            status: true,
+            accessBranchId: true,
+            expectedDate: true,
+            items: {
+              where: { deletedAt: null },
+              select: {
+                brand: true,
+                model: true,
+                storage: true,
+                category: true,
+                quantity: true,
+                receivedQty: true,
+              },
+            },
+          },
+          orderBy: [{ expectedDate: 'asc' }, { poNumber: 'asc' }],
+        })
+      : [];
+    const accessoryRules = data.filter((r) => r.category === 'ACCESSORY');
+    const accessories = accessoryRules.length
+      ? await this.prisma.product.findMany({
+          where: {
+            deletedAt: null,
+            category: 'ACCESSORY',
+            OR: accessoryRules.map((r) => ({
+              branchId: r.branch.id,
+              brand: r.brand,
+              model: r.model,
+            })),
+          },
+          distinct: ['branchId', 'brand', 'model', 'accessoryType', 'accessoryBrand', 'name'],
+          select: {
+            branchId: true,
+            brand: true,
+            model: true,
+            name: true,
+            accessoryType: true,
+            accessoryBrand: true,
+          },
+        })
+      : [];
+    const withIncoming = data.map((row) => {
+      const accessoryOptions = accessories
+        .filter(
+          (a) => a.branchId === row.branch.id && a.brand === row.brand && a.model === row.model,
+        )
+        .map((a) => ({
+          name: a.name,
+          accessoryType: a.accessoryType ?? '',
+          accessoryBrand: a.accessoryBrand ?? '',
+        }));
+      if (!canReadBranch(row.branch.id))
+        return {
+          ...row,
+          accessoryOptions,
+          incoming: null,
+          pendingApproval: null,
+          orderedToWarehouse: null,
+        };
+      const lines = orders.flatMap((po) => {
+        const remaining = po.items
+          .filter(
+            (i) =>
+              (i.brand ?? '') === row.brand &&
+              i.model === row.model &&
+              i.category === row.category &&
+              (!row.storage || i.storage === row.storage),
+          )
+          .reduce((sum, i) => sum + Math.max(0, i.quantity - i.receivedQty), 0);
+        return remaining
+          ? [
+              {
+                poNumber: po.poNumber,
+                remaining,
+                expectedDate: po.expectedDate,
+                status: po.status,
+                origin: po.accessBranchId,
+              },
+            ]
+          : [];
+      });
+      const isWarehouse = warehouse?.id === row.branch.id;
+      const display = (line: (typeof lines)[number]) => ({
+        poNumber: line.poNumber,
+        remaining: line.remaining,
+        expectedDate: line.expectedDate,
+      });
+      return {
+        ...row,
+        accessoryOptions,
+        incoming: isWarehouse ? lines.filter((l) => l.status !== 'DRAFT').map(display) : [],
+        pendingApproval: lines
+          .filter(
+            (l) =>
+              l.status === 'DRAFT' && (l.origin === row.branch.id || (isWarehouse && !l.origin)),
+          )
+          .map(display),
+        orderedToWarehouse: isWarehouse
+          ? []
+          : lines.filter((l) => l.status !== 'DRAFT' && l.origin === row.branch.id).map(display),
+      };
+    });
     return {
+      configuredCount: reorderPoints.length,
       totalLowStock: total,
-      data,
+      data: withIncoming,
       total,
       page,
       limit: safeLimit,

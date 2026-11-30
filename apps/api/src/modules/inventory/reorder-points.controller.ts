@@ -1,4 +1,8 @@
-import { Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards } from '@nestjs/common';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { inventoryReadBranch } from '../auth/branch-access.util';
+import { currentDomainAccess } from '../employee-access/access-execution-context';
+import { isStockInventoryScope } from '@installment/shared';
+import { BadRequestException, Controller, Get, Post, Patch, Delete, Param, Body, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { ReorderPointsService } from './reorder-points.service';
 import { CreateReorderPointDto, UpdateReorderPointDto } from './dto/reorder-point.dto';
@@ -22,8 +26,13 @@ export class ReorderPointsController {
     @Query('category') category?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('inventoryScope') inventoryScope?: string,
+    @CurrentUser() actor?: {role:string;branchId?:string|null},
   ) {
+    branchId=inventoryReadBranch(branchId,actor,!!currentDomainAccess());
+    if (inventoryScope !== undefined && !isStockInventoryScope(inventoryScope)) throw new BadRequestException('หมวดสินค้าไม่ถูกต้อง');
     return this.service.findAll({
+      inventoryScope,
       branchId,
       isActive: isActive !== undefined ? isActive === 'true' : undefined,
       category,
@@ -38,13 +47,20 @@ export class ReorderPointsController {
     @Query('branchId') branchId?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('inventoryScope') inventoryScope?: string,
+    @CurrentUser() actor?: {role:string;branchId?:string|null},
   ) {
+    branchId=inventoryReadBranch(branchId,actor,!!currentDomainAccess());
+    if (inventoryScope !== undefined && !isStockInventoryScope(inventoryScope))
+      throw new BadRequestException('หมวดสินค้าไม่ถูกต้อง');
     const parsedPage = page ? parseInt(page, 10) : undefined;
     const parsedLimit = limit ? Math.min(parseInt(limit, 10), 200) : undefined;
     return this.service.getLowStockDashboard(
       branchId,
       parsedPage && !isNaN(parsedPage) ? parsedPage : undefined,
       parsedLimit && !isNaN(parsedLimit) ? parsedLimit : undefined,
+      inventoryScope,
+      actor,
     );
   }
 
@@ -55,8 +71,13 @@ export class ReorderPointsController {
     @Query('branchId') branchId?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('inventoryScope') inventoryScope?: string,
+    @CurrentUser() actor?: {role:string;branchId?:string|null},
   ) {
+    branchId=inventoryReadBranch(branchId,actor,!!currentDomainAccess());
+    if (inventoryScope !== undefined && !isStockInventoryScope(inventoryScope)) throw new BadRequestException('หมวดสินค้าไม่ถูกต้อง');
     return this.service.getAllAlerts({
+      inventoryScope,
       status, branchId,
       page: page ? parseInt(page) : undefined,
       limit: limit ? parseInt(limit) : undefined,

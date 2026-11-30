@@ -26,6 +26,7 @@ import {
 const SLOW_MOVER_MIN_DAYS = 30;
 
 export interface StockDashboardTabProps {
+  detailsOnly?: boolean;
   unit?: string;
   dashboard: StockDashboard | undefined;
   isManager: boolean;
@@ -68,7 +69,7 @@ const STATUS_BAR_COLOR: Record<string, string> = {
   REPOSSESSED: 'bg-destructive',
 };
 
-export function StockDashboardTab({ dashboard, isManager, unit = 'ชิ้น' }: StockDashboardTabProps) {
+export function StockDashboardTab({ dashboard, isManager, detailsOnly=false, unit = 'ชิ้น' }: StockDashboardTabProps) {
   if (!dashboard) {
     return (
       <div className="rounded-xl border border-border/60 p-8 text-center text-muted-foreground">
@@ -85,11 +86,11 @@ export function StockDashboardTab({ dashboard, isManager, unit = 'ชิ้น' 
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Stock Aging buckets — 4 across */}
-      <div className="rounded-xl border border-border/60 p-4 bg-card">
+      {!detailsOnly && <div className="rounded-xl border border-border/60 p-4 bg-card">
         <SectionTitle icon={<Clock />} hint="aging">อายุสต็อค</SectionTitle>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {dashboard.stockAging.map((bucket, i) => {
+          {dashboard.stockAging.map((bucket) => {
+            const i = bucket.min === 91 ? 3 : (bucket.min ?? 0) >= 31 ? 1 : 0;
             const colors = ['border-l-success', 'border-l-warning', 'border-l-warning', 'border-l-destructive'];
             const textColors = ['text-success', 'text-warning-strong', 'text-warning-strong', 'text-destructive'];
             return (
@@ -112,7 +113,7 @@ export function StockDashboardTab({ dashboard, isManager, unit = 'ชิ้น' 
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {/* Row: Value by Status + Stock Movement chart */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -181,8 +182,7 @@ export function StockDashboardTab({ dashboard, isManager, unit = 'ชิ้น' 
           })()}
         </div>
 
-        {/* Stock Movement chart */}
-        <div className="rounded-xl border border-border/60 p-4 bg-card">
+        {!detailsOnly && <div className="rounded-xl border border-border/60 p-4 bg-card">
           <SectionTitle icon={<BarChart3 />} hint="6 mo">การเคลื่อนไหวสต็อค</SectionTitle>
           <p className="mb-3 text-xs text-muted-foreground">{dashboard.intakeAnalytics?.coverage.length ? 'รับเข้าและขาย / จ่าย: รวมประวัติ Tooltify ตามสิทธิ์ · รับเข้าตามวันที่ต้นทาง' : 'ขาย / จ่าย: รวมประวัติ Tooltify ตามสิทธิ์ · รับเข้า: รายการใน BESTCHOICE (ประวัติรับเข้าเดิมยังไม่รวม)'}</p>
           {!!dashboard.intakeAnalytics?.coverage.length && (
@@ -241,7 +241,7 @@ export function StockDashboardTab({ dashboard, isManager, unit = 'ชิ้น' 
               </div>
             );
           })()}
-        </div>
+        </div>}
       </div>
 
       {/* Breakdowns: Category / Brand / Color / Storage */}

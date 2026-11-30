@@ -5,6 +5,9 @@ import { formatDateShort } from '@/utils/formatters';
 
 export interface StockActionZoneProps {
   dashboard: StockDashboard | undefined;
+  receivingBranches?: {id:string;name:string}[];
+  onReceive?: (branch:string)=>void;
+  compact?: boolean;
   warrantyReady?: boolean;
   warrantyExpiring: { id: string; name: string; brand: string; model: string; warrantyExpireDate: string }[];
   onNavigateToList: (filters: { status?: string; aging?: 'over90' }) => void;
@@ -52,13 +55,14 @@ const TONE_STYLES = {
   },
 } as const;
 
-export function StockActionZone({ dashboard, warrantyReady = true, warrantyExpiring, onNavigateToList, onNavigateToTransfers }: StockActionZoneProps) {
+export function StockActionZone({ dashboard, receivingBranches=[], onReceive, compact = false, warrantyReady = true, warrantyExpiring, onNavigateToList, onNavigateToTransfers }: StockActionZoneProps) {
   const navigate = useNavigate();
 
   if (!dashboard) return null;
 
   const a = dashboard.actionRequired;
-  const total = (a.qcPending || 0) + a.inspection + (a.photoPending || 0) + a.pendingTransfers + a.repossessed + a.agingOver90;
+  const arrivals=compact && onReceive ? (a.receivingByBranch??[]) : [];
+  const total = arrivals.reduce((sum,row)=>sum+row.count,0) + (a.qcPending || 0) + a.inspection + (a.photoPending || 0) + a.pendingTransfers + a.repossessed + a.agingOver90;
 
   if (total === 0 && !warrantyReady) return <p className="text-sm text-muted-foreground mb-6">ยังตรวจสอบงานด้านประกันไม่ได้</p>;
   if (total === 0 && warrantyExpiring.length === 0) {
@@ -107,14 +111,18 @@ export function StockActionZone({ dashboard, warrantyReady = true, warrantyExpir
     cards.push({
       key: 'transfer',
       count: a.pendingTransfers,
-      label: 'รอยืนยันโอน',
-      hint: 'สาขาปลายทางต้องตรวจรับ',
+      label: 'รอจัดส่งไปสาขาที่เลือก',
+      hint: 'เปิดรายการโอนที่ยังรอจัดส่ง',
       icon: <ArrowRightLeft className="size-5" strokeWidth={1.5} />,
       tone: 'primary',
       onClick: onNavigateToTransfers ?? (() => navigate('/stock/transfers')),
     });
   }
 
+  for (const entry of arrivals) {
+    const branch=receivingBranches.find(b=>b.id===entry.branchId);
+    cards.push({key:'receive-'+entry.branchId,count:entry.count,label:'รอตรวจรับของโอน'+(branch?' · '+branch.name:''),hint:'เปิดคิวรับเข้าของสาขา',icon:<ArrowRightLeft/>,tone:'primary',onClick:()=>onReceive?.(entry.branchId)});
+  }
   if (a.inspection > 0) {
     cards.push({
       key: 'inspect',
@@ -139,6 +147,11 @@ export function StockActionZone({ dashboard, warrantyReady = true, warrantyExpir
     });
   }
 
+  if (compact) return <section className="h-full rounded-xl border bg-card p-4">
+    <h2 className="font-semibold">งานที่ต้องทำ</h2>
+    <ul className="mt-2 divide-y">{cards.map(card=><li key={card.key}><button className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-sm hover:text-primary" onClick={card.onClick}><span>{card.label}</span><b className="tabular-nums">{card.count} ›</b></button></li>)}</ul>
+    {warrantyExpiring.length>0 && <details><summary className="cursor-pointer text-sm">ประกันใกล้หมด {warrantyExpiring.length} รายการ</summary><ul>{warrantyExpiring.map(item=><li key={item.id}>{item.name} · {formatDateShort(item.warrantyExpireDate)}</li>)}</ul></details>}
+  </section>;
   return (
     <div className="mb-6">
       <div className="flex items-center justify-between mb-3">

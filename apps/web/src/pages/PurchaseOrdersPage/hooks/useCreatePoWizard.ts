@@ -1,3 +1,4 @@
+import { loadPoDraft, type PoDraft } from '../branch-draft';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { ItemForm, PoFormState, PurchaseMode } from '../types';
@@ -15,19 +16,9 @@ export const PURCHASE_STEPS: Record<PurchaseMode, string[]> = {
 };
 
 const DRAFT_KEY = 'bestchoice-po-draft';
-const DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // 24h, matches the contract-draft TTL
-
-interface PoDraft {
-  step: number;
-  /** absent on drafts saved before the modes existed → PO */
-  mode?: PurchaseMode;
-  form: PoFormState;
-  items: ItemForm[];
-  savedAt: string;
-}
-
 export interface UseCreatePoWizardOptions {
   isOpen: boolean;
+  draftKey?: string;
   form: PoFormState;
   setForm: React.Dispatch<React.SetStateAction<PoFormState>>;
   items: ItemForm[];
@@ -62,7 +53,7 @@ export interface CreatePoWizardApi {
 }
 
 export function useCreatePoWizard(opts: UseCreatePoWizardOptions): CreatePoWizardApi {
-  const { isOpen, form, setForm, items, setItems, selectedSupplier } = opts;
+  const { isOpen, draftKey = DRAFT_KEY, form, setForm, items, setItems, selectedSupplier } = opts;
   const [step, setStep] = useState(0);
   const [mode, setModeState] = useState<PurchaseMode>('po');
   const [draftRecovered, setDraftRecovered] = useState(false);
@@ -72,37 +63,28 @@ export function useCreatePoWizard(opts: UseCreatePoWizardOptions): CreatePoWizar
   const lastStep = steps.length - 1;
 
   const clearDraft = useCallback(() => {
-    localStorage.removeItem(DRAFT_KEY);
-  }, []);
+    localStorage.removeItem(draftKey);
+  }, [draftKey]);
 
   // Restore draft once per open
   useEffect(() => {
     if (!isOpen || recoveredRef.current) return;
     recoveredRef.current = true;
-    const raw = localStorage.getItem(DRAFT_KEY);
-    if (!raw) return;
-    try {
-      const draft = JSON.parse(raw) as PoDraft;
-      if (new Date().getTime() - new Date(draft.savedAt).getTime() > DRAFT_TTL_MS) {
-        localStorage.removeItem(DRAFT_KEY);
-        return;
-      }
-      setForm(draft.form);
-      setItems(draft.items);
-      const restoredMode: PurchaseMode = draft.mode === 'receive' ? 'receive' : 'po';
-      setModeState(restoredMode);
-      // Units (IMEI / photos) are never saved, so a receive draft reopens on the first step;
-      // a PO draft reopens where it was — old 3/4-step drafts land on the summary.
-      setStep(restoredMode === 'receive' ? 0 : Math.min(Math.max(draft.step ?? 0, 0), PURCHASE_STEPS.po.length - 1));
-      setDraftRecovered(true);
-      toast('พบใบสั่งซื้อร่างที่บันทึกไว้ — กู้คืนแล้ว', {
-        description: `บันทึกเมื่อ ${new Date(draft.savedAt).toLocaleString('th-TH')}`,
-        duration: 5000,
-      });
-    } catch {
-      localStorage.removeItem(DRAFT_KEY);
-    }
-  }, [isOpen, setForm, setItems]);
+    const draft = loadPoDraft(draftKey);
+    if (!draft) return;
+    setForm(draft.form);
+    setItems(draft.items);
+    const restoredMode: PurchaseMode = draft.mode === 'receive' ? 'receive' : 'po';
+    setModeState(restoredMode);
+    // Units (IMEI / photos) are never saved, so a receive draft reopens on the first step;
+    // a PO draft reopens where it was — old 3/4-step drafts land on the summary.
+    setStep(restoredMode === 'receive' ? 0 : Math.min(Math.max(draft.step ?? 0, 0), PURCHASE_STEPS.po.length - 1));
+    setDraftRecovered(true);
+    toast('พบใบสั่งซื้อร่างที่บันทึกไว้ — กู้คืนแล้ว', {
+      description: `บันทึกเมื่อ ${new Date(draft.savedAt).toLocaleString('th-TH')}`,
+      duration: 5000,
+    });
+  }, [isOpen, draftKey, setForm, setItems]);
 
   // Reset recovery latch when the modal closes so reopening recovers again
   useEffect(() => {
@@ -120,8 +102,8 @@ export function useCreatePoWizard(opts: UseCreatePoWizardOptions): CreatePoWizar
     const hasContent = !!form.supplierId || items.some((i) => i.category || i.unitPrice);
     if (!hasContent) return;
     const draft: PoDraft = { step, mode, form, items, savedAt: new Date().toISOString() };
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-  }, [isOpen, step, mode, form, items]);
+    localStorage.setItem(draftKey, JSON.stringify(draft));
+  }, [isOpen, draftKey, step, mode, form, items]);
 
   // Credit-term-driven due-date preview (mirrors po-lifecycle.service.create():69-77)
   const selectedPm = form.paymentMethod

@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useLatestSearchParams } from '@/hooks/useLatestSearchParams';
 import { useStockInventoryScope } from './hooks/useStockInventoryScope';
@@ -8,6 +8,11 @@ import PageHeader from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Plus, Printer, ListChecks } from '@/lib/icons';
 import { BranchSummaryCards } from './components/BranchSummaryCards';
+import { ShopStockMetrics, ShopStockMovement } from './components/ShopStockMetrics';
+import { StockAgePanel } from './components/StockAgePanel';
+import { StockOrderPlanner } from './components/StockOrderPlanner';
+import { getRequestCompany } from '@/lib/company-scope';
+import { NativeSelect } from '@/components/ui/native-select';
 import { StockHeroKpi } from './components/StockHeroKpi';
 import { StockActionZone } from './components/StockActionZone';
 import { StockDashboardTab } from './components/StockDashboardTab';
@@ -61,6 +66,49 @@ export default function StockOverviewPage() {
     [filterBranch, navigate, searchParams, inventoryScope],
   );
 
+  const zone = searchParams.get('zone');
+  const shop = zone ? zone==='shop' : getRequestCompany()!=='FINANCE';
+  const unit = inventoryScope === 'devices' ? 'เครื่อง' : 'ชิ้น';
+  const [month, setMonth] = useState('');
+  const branches = summary
+    .map((row) => row.branch)
+    .filter((branch) => !branch.name.startsWith('__'));
+  const actionZone = (
+    <StockActionZone
+      compact={shop}
+      receivingBranches={branches}
+      onReceive={(branch) => {
+        const params = new URLSearchParams({
+          zone: 'shop',
+          view: 'incoming',
+          status: 'IN_TRANSIT',
+          inventoryScope,
+          branchId: branch,
+        });
+        navigate('/stock/transfers?' + params);
+      }}
+      warrantyReady={warrantyQuery.isSuccess}
+      dashboard={dashboard}
+      warrantyExpiring={warrantyExpiring}
+      onNavigateToList={handleActionZoneNav}
+      onNavigateToTransfers={() => {
+        const params = new URLSearchParams(searchParams);
+        params.set('inventoryScope', inventoryScope);
+        params.set('view', 'outgoing');
+        params.set('status', 'PENDING');
+        navigate(`/stock/transfers?${params}`);
+      }}
+    />
+  );
+  const warrantyStatus = (
+    <SectionStatus
+      label="ข้อมูลประกัน"
+      loading={warrantyQuery.isLoading}
+      error={warrantyQuery.isError}
+      retry={() => void warrantyQuery.refetch()}
+    />
+  );
+
   return (
     <div>
       <PageHeader
@@ -99,7 +147,95 @@ export default function StockOverviewPage() {
         error={dashboardQuery.isError}
         retry={() => void dashboardQuery.refetch()}
       />
-      {(summaryQuery.data || dashboard) && (
+      {shop && (summaryQuery.data || dashboard) && (
+        <div className="space-y-4">
+          {branches.length > 1 ? (
+            <label className="flex items-center gap-2 text-sm">
+              สาขา{' '}
+              <NativeSelect
+                className="w-auto"
+                value={filterBranch}
+                onChange={(event) => setFilterBranch(event.target.value)}
+              >
+                <option value="">ทุกสาขาที่มีสิทธิ์</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </label>
+          ) : (
+            branches.length === 1 && <p className="text-sm">สาขา {branches[0].name}</p>
+          )}
+          <ShopStockMetrics
+            dashboard={dashboard}
+            count={
+              summaryQuery.data ? totalInStock : (dashboard?.stockTurnover.currentStock ?? null)
+            }
+            cost={summaryQuery.data ? totalValue : null}
+            scope={inventoryScope}
+            month={month}
+            setMonth={setMonth}
+            onReady={() => handleActionZoneNav()}
+          >
+            {warrantyStatus}
+            {actionZone}
+          </ShopStockMetrics>
+          {isManager && summaryQuery.isSuccess && (
+            <StockOrderPlanner
+              key={filterBranch + inventoryScope}
+              scope={inventoryScope}
+              branches={branches}
+              branchId={filterBranch}
+            />
+          )}
+          {dashboard && (
+            <>
+              <div className="grid items-start gap-4 lg:grid-cols-2">
+                <ShopStockMovement
+                  dashboard={dashboard}
+                  month={month}
+                  onMonth={setMonth}
+                  unit={unit}
+                />
+                <StockAgePanel
+                  key={filterBranch + inventoryScope}
+                  buckets={dashboard.stockAging}
+                  unit={unit}
+                />
+              </div>
+              <details className="rounded-xl border bg-card p-4">
+                <summary className="cursor-pointer font-semibold">รายละเอียดคลัง</summary>
+                <div className="my-3 flex flex-wrap gap-4 text-sm">
+                  <span>
+                    อายุเฉลี่ยของสินค้าพร้อมขาย{' '}
+                    {dashboard.stockTurnover.currentStock
+                      ? dashboard.stockTurnover.avgDaysInStock + ' วัน'
+                      : '—'}
+                  </span>
+                  {dashboard.marginOverview?.avgMarginPct != null &&
+                    dashboard.marginOverview.itemsWithPrice > 0 && (
+                      <span>
+                        บวกจากต้นทุนตามราคาตั้ง {dashboard.marginOverview.avgMarginPct}% ·{' '}
+                        {dashboard.marginOverview.itemsWithPrice} รายการที่มีราคาขายเริ่มต้น · ทุน{' '}
+                        {dashboard.marginOverview.totalCost?.toLocaleString()} ฿ / ราคาตั้ง{' '}
+                        {dashboard.marginOverview.totalSell?.toLocaleString()} ฿
+                      </span>
+                    )}
+                </div>
+                <StockDashboardTab
+                  detailsOnly
+                  dashboard={dashboard}
+                  isManager={isManager}
+                  unit={unit}
+                />
+              </details>
+            </>
+          )}
+        </div>
+      )}
+      {!shop && (summaryQuery.data || dashboard) && (
         <>
           <StockHeroKpi
             inventoryScope={inventoryScope}
@@ -111,26 +247,8 @@ export default function StockOverviewPage() {
             isManager={isManager}
           />
 
-          <SectionStatus
-            label="ข้อมูลประกัน"
-            loading={warrantyQuery.isLoading}
-            error={warrantyQuery.isError}
-            retry={() => void warrantyQuery.refetch()}
-          />
-          <StockActionZone
-            warrantyReady={warrantyQuery.isSuccess}
-            dashboard={dashboard}
-            warrantyExpiring={warrantyExpiring}
-            onNavigateToList={handleActionZoneNav}
-            onNavigateToTransfers={() => {
-              const params = new URLSearchParams(searchParams);
-              params.set('inventoryScope', inventoryScope);
-              params.set('view', 'outgoing');
-              params.set('status', 'PENDING');
-              navigate(`/stock/transfers?${params}`);
-            }}
-          />
-
+          {warrantyStatus}
+          {actionZone}
           {summaryQuery.data && (
             <BranchSummaryCards
               unit={inventoryScope === 'devices' ? 'เครื่อง' : 'ชิ้น'}

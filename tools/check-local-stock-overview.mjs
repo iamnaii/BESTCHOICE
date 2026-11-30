@@ -2,6 +2,179 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 
+async function checkSalePeriod(page, devices) {
+  const picker = page.getByRole('combobox', { name: 'เดือนของยอดขาย' });
+  const history = devices.salesAnalytics.monthly.find(month => month.key !== devices.salesAnalytics.month);
+  assert.ok(history, 'There must be a completed month available to inspect');
+  await picker.selectOption(history.key);
+  const source = page.getByRole('button', { name: /ดูที่มาของยอด/ });
+  await source.click();
+  const total = page.getByRole('dialog').getByText('รวม', { exact: true }).locator('..');
+  await expect(total).toContainText(`${history.count.toLocaleString()} เครื่อง`);
+  await page.keyboard.press('Escape');
+  const currentBar = page.getByRole('button', {
+    name: new RegExp(new Date(devices.salesAnalytics.asOf).toLocaleDateString('th-TH', {
+      month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok',
+    }) + ' รับเข้า'),
+  });
+  await currentBar.click();
+  await expect(picker).toHaveValue(devices.salesAnalytics.month);
+}
+
+async function checkAgeDetails(page, devices, width) {
+  const bucket = devices.stockAging.find(bucket => bucket.min === 91);
+  assert.ok(bucket.items.length, 'The stock fixture must include an aged device');
+  assert.equal(bucket.items.reduce((total, item) => total + item.quantity, 0), bucket.count);
+  const trigger = page.getByRole('button', { name: /^ดูสินค้าอายุ เกิน 90 วัน/ });
+  const product = bucket.items[0];
+  if (width >= 1000) {
+    await trigger.hover();
+    await expect(page.getByText(product.name, { exact: true })).toBeVisible();
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+  } else {
+    // Local-check shares a desktop Chromium context. Enable touch for the actual tap.
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      await trigger.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      const box = await trigger.boundingBox();
+      assert.ok(box);
+      const location = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [location] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally {
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+      await cdp.detach();
+    }
+  }
+  const dialog = page.getByRole('dialog', { name: /สินค้าอายุ เกิน 90 วัน/ });
+  const item = dialog.getByRole('listitem').filter({ hasText: product.name });
+  await expect(item).toContainText(`${product.quantity.toLocaleString()} เครื่อง`);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+}
+
+async function checkOrderPlanner(page, origin) {
+  const endpoint = new URL('/api/admin/reorder-points/low-stock', origin);
+  endpoint.searchParams.set('inventoryScope', 'devices');
+  const response = await page.request.get(endpoint.href);
+  assert.equal(response.status(), 200);
+  const { data } = await response.json();
+  const branchA = data.find(row => row.incoming?.some(po => po.poNumber === 'TEST-STOCK-PO-A'));
+  const branchB = data.find(row => row.branch.name === '[ทดสอบระบบ] สาขาอุปกรณ์' && row.model === 'iPhone 16');
+  assert.ok(branchA && branchB);
+  assert.notEqual(branchA.branch.id, branchB.branch.id);
+  assert.equal(branchA.model, branchB.model);
+  const region = page.getByRole('region', { name: 'รุ่นถึงจุดสั่งซื้อ' });
+  const row = region.getByRole('listitem').filter({ hasText: branchA.branch.name }).filter({ hasText: branchA.model });
+  await row.getByRole('button', { name: /ค้างรับ.*6/ }).click();
+  const inbound = page.getByRole('dialog', { name: 'ใบสั่งซื้อค้างรับ' });
+  await expect(inbound).toContainText('TEST-STOCK-PO-A');
+  await expect(inbound).toContainText('TEST-STOCK-PO-B');
+  await expect(inbound).toContainText('TEST-STOCK-PO-C');
+  await page.keyboard.press('Escape');
+
+  endpoint.searchParams.set('branchId', branchA.branch.id);
+  const warehouse = await page.request.get(endpoint.href);
+  assert.equal(warehouse.status(), 200);
+  const warehouseRule = (await warehouse.json()).data.find(rule => rule.reorderPointId === branchA.reorderPointId);
+  assert.deepEqual(warehouseRule.incoming, branchA.incoming, 'Filtering to the physical warehouse keeps every authorized order still going there');
+
+  endpoint.searchParams.set('branchId', branchB.branch.id);
+  const scoped = await page.request.get(endpoint.href);
+  assert.equal(scoped.status(), 200);
+  const scopedRows = (await scoped.json()).data;
+  assert.ok(scopedRows.length);
+  assert.ok(scopedRows.every(item => item.branch.id === branchB.branch.id));
+  assert.deepEqual(scopedRows.find(item => item.reorderPointId === branchB.reorderPointId).incoming, []);
+  endpoint.searchParams.set('inventoryScope', 'accessories');
+  const accessories = await page.request.get(endpoint.href);
+  assert.equal(accessories.status(), 200);
+  const scopedAccessories = (await accessories.json()).data;
+  assert.ok(scopedAccessories.length);
+  assert.ok(scopedAccessories.every(item => item.branch.id === branchB.branch.id && item.category === 'ACCESSORY'));
+
+  const rowB = region.getByRole('listitem').filter({ hasText: branchB.branch.name }).filter({ hasText: branchB.model });
+  await region.getByText('กำหนดวันที่ต้องพร้อมขาย', { exact: true }).click();
+  const expectedDate = new Date(branchA.incoming[0].expectedDate);
+  const dateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const needBy = new Date(Math.max(Date.now(), expectedDate.getTime()) + 10 * 86_400_000);
+  await region.getByLabel('วันที่ต้องการสินค้า').fill(dateFormatter.format(needBy));
+  await region.getByRole('spinbutton', { name: /ตรวจรับ/ }).fill('1');
+  const overdue = dateFormatter.format(expectedDate) < dateFormatter.format(new Date());
+  await expect(row).toContainText(overdue ? 'ติดตามวันเข้า / วันพร้อมขาย' : 'ติดตามการส่ง');
+  assert.ok(branchB.currentStock + branchB.orderedToWarehouse.reduce((sum, po) => sum + po.remaining, 0) <= branchB.minQuantity);
+  await expect(rowB).toContainText('ของที่สั่งยังไม่พอ');
+  await expect(rowB).toContainText('สั่งเข้าคลังกลาง 1 หน่วย');
+  await region.getByRole('button', { name: /^ติดตามของ/ }).click();
+  await expect(row).toBeVisible();
+  await expect(rowB).toHaveCount(0);
+  if (dateFormatter.format(expectedDate) > dateFormatter.format(new Date())) {
+    await region.getByLabel('วันที่ต้องการสินค้า').fill(dateFormatter.format(new Date()));
+    await expect(row).toHaveCount(0);
+    await region.getByRole('button', { name: /^พิจารณาสั่ง/ }).click();
+    await expect(row).toContainText('ของอาจมาไม่ทัน');
+    await expect(rowB).toBeVisible();
+  }
+  await region.getByRole('button', { name: /^ถึงขั้นต่ำ/ }).click();
+  const branchPicker = page.getByRole('combobox', { name: 'สาขา', exact: true });
+  await branchPicker.selectOption(branchB.branch.id);
+  await expect(page).toHaveURL(new RegExp('branchId=' + branchB.branch.id));
+  await expect(rowB.getByRole('button', { name: /ค้างรับ.*0/ })).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await region.getByRole('button', { name: 'ตั้งจุดสั่งซื้อ' }).click();
+  await expect(page).toHaveURL(/stock\/alerts/);
+  await expect(page).toHaveURL(new RegExp('branchId=' + branchB.branch.id));
+  await page.getByRole('button', { name: 'แก้ไข', exact: true }).click();
+  const ruleEditor = page.getByRole('dialog');
+  await ruleEditor.getByText('ช่วยคำนวณจำนวนขั้นต่ำ', { exact: true }).click();
+  await ruleEditor.getByLabel('จำนวนที่ขาย / จ่าย').fill('15');
+  await ruleEditor.getByLabel('จำนวนวันที่นับยอด').fill('10');
+  await ruleEditor.getByLabel('จำนวนวันตั้งแต่สั่งจนพร้อมขาย').fill('3');
+  await ruleEditor.getByLabel('จำนวนเผื่อ').fill('1');
+  await ruleEditor.getByRole('button', { name: 'ใช้ขั้นต่ำ 6' }).click();
+  await expect(ruleEditor.getByLabel('จำนวนขั้นต่ำ (แจ้งเตือนเมื่อเหลือเท่านี้)')).toHaveValue('6');
+  await ruleEditor.getByRole('button', { name: 'ยกเลิก' }).click();
+  await page.goBack();
+
+  const transferResponse = page.waitForResponse(res => new URL(res.url()).pathname.endsWith('/branch-receiving/pending-deliveries'));
+  await page.getByRole('button', { name: /รอตรวจรับของโอน/ }).click();
+  const received = await transferResponse;
+  assert.equal(received.status(), 200);
+  assert.equal(new URL(received.url()).searchParams.get('branchId'), branchB.branch.id);
+  assert.equal(new URL(received.url()).searchParams.get('inventoryScope'), 'devices');
+  await expect(page.getByText('TEST-STOCK-TRANSFER', { exact: true })).toBeVisible();
+  await page.goBack();
+  await branchPicker.selectOption('');
+  await expect(row).toBeVisible();
+
+  await row.getByRole('button', { name: 'เพิ่มลงร่าง' }).click();
+  const draft = page.getByRole('dialog', { name: 'ใบสั่งซื้อร่าง' });
+  const quantity = draft.getByRole('spinbutton', { name: /จำนวนสั่ง/ });
+  await expect(quantity).toHaveValue(String(branchA.reorderQuantity));
+  await quantity.fill('7');
+  await quantity.press('Tab');
+  const branch = draft.getByLabel('สาขาของใบสั่งซื้อ');
+  await branch.selectOption(branchB.branch.id);
+  await expect(draft.getByText('ร่างยังว่าง')).toBeVisible();
+  await branch.selectOption(branchA.branch.id);
+  await expect(quantity).toHaveValue('7');
+  await draft.getByRole('button', { name: /เพิ่มสินค้าเอง \/ เปิดใบสั่งซื้อ/ }).click();
+  const wizard = page.getByRole('dialog', { name: 'ซื้อสินค้า', exact: true });
+  await expect(wizard.getByText(branchA.model, { exact: true })).toBeVisible();
+  await expect(wizard.getByText('ไม่พบรุ่นในแคตตาล็อก', { exact: false })).toHaveCount(0);
+  await expect(wizard.getByText(/รวม 1 รายการ · 7 ชิ้น/)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp('stockDraftBranch=' + branchA.branch.id));
+  await page.goBack();
+  await region.getByRole('button', { name: /ใบสั่งซื้อร่าง/ }).click();
+  await branch.selectOption(branchA.branch.id);
+  await expect(quantity).toHaveValue('7');
+  await draft.getByRole('button', { name: 'นำออก' }).click();
+  await expect(draft.getByText('ร่างยังว่าง')).toBeVisible();
+  await page.keyboard.press('Escape');
+}
+
 /** Real same-checkout read endpoints, synthetic disposable database only. */
 export async function checkStockOverview(page, origin, output, width) {
   const originalViewport = page.viewportSize();
@@ -10,8 +183,8 @@ export async function checkStockOverview(page, origin, output, width) {
   const stockWrites = [];
   const observe = (request) => {
     if (
-      request.url().includes('/products') &&
-      ['POST', 'PATCH', 'DELETE'].includes(request.method())
+      /\/api\/(?:admin\/)?(?:products|reorder-points|branch-receiving|purchase-orders|imported-sales|sales)(?:[/?]|$)/.test(request.url()) &&
+      ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())
     )
       stockWrites.push(request.url());
   };
@@ -41,6 +214,9 @@ export async function checkStockOverview(page, origin, output, width) {
   await expect(page.getByText('ประวัติ Tooltify', { exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await checkSalePeriod(page, devices);
+  await checkAgeDetails(page, devices, width);
+  await checkOrderPlanner(page, origin);
   const next = dashboard('accessories');
   await page.getByRole('radio', { name: 'เครื่อง', exact: true }).focus();
   await page.keyboard.press('ArrowRight');
@@ -109,7 +285,7 @@ export async function checkStockOverview(page, origin, output, width) {
   await expect(page).toHaveURL(/inventoryScope=all/);
   await expect(page).toHaveURL(/view=ready/);
   await expect(page.getByRole('radio', { name: 'ทั้งหมด', exact: true })).toBeChecked();
-  assert.deepEqual(stockWrites, [], 'Scope and drilldown navigation must not write stock');
+  assert.deepEqual(stockWrites, [], 'Dashboard browsing and local drafts must not write stock, orders or sales history');
   page.off('request', observe);
   await page.setViewportSize(originalViewport);
   return failedWarranty;

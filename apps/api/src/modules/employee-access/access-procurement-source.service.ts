@@ -11,18 +11,23 @@ import { AccessResourceService, ResolvedAccessResources } from './access-resourc
 import { permissionScopes } from './access-context';
 import { supplierScopeWhere } from './access-procurement-scope';
 
+export async function findReceivingWarehouse(tx: AccessClient) {
+  return (
+    (await tx.branch.findFirst({
+      where: { isMainWarehouse: true, isActive: true, deletedAt: null },
+    })) ??
+    (await tx.branch.findFirst({
+      where: { isActive: true, deletedAt: null },
+      orderBy: { createdAt: 'asc' },
+    }))
+  );
+}
+
 @Injectable()
 export class AccessProcurementSourceService {
   constructor(private readonly resources: AccessResourceService) {}
   async receivingWarehouse(tx: AccessClient) {
-    const warehouse =
-      (await tx.branch.findFirst({
-        where: { isMainWarehouse: true, isActive: true, deletedAt: null },
-      })) ??
-      (await tx.branch.findFirst({
-        where: { isActive: true, deletedAt: null },
-        orderBy: { createdAt: 'asc' },
-      }));
+    const warehouse = await findReceivingWarehouse(tx);
     if (!warehouse) throw new ForbiddenException('ไม่พบคลังสินค้า');
     return warehouse;
   }

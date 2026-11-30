@@ -1,33 +1,32 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { LiffContractResponse } from '@installment/shared';
-import { splitWarrantyTerms } from '@installment/shared';
-import { SHOP_WARRANTY_CONTRACT_STATUSES } from '../customers/services/customer-warranty-ending';
-import { loadReceiptTerms } from '../sales/services/receipt-terms';
-import {
-  PURCHASE_SALE_SELECT,
-  PURCHASE_SALE_WHERE,
-  WARRANTY_PRODUCT_SELECT,
-  toDeviceWarranty,
-  toPurchases,
-} from './services/device-warranty-view';
-import { JOURNEY_APPROVAL_SELECT, buildContractJourney } from './services/contract-journey';
 import { unlinkFinanceLine } from './services/finance-line-link';
 import { findOtpVerifiedCustomerId } from './services/otp-verified-customer';
 import { GRANTED_LINE_FINANCE_CONSENT_WHERE } from '../pdpa/line-finance-consent';
 import type { LiffEDocumentKind } from './services/liff-download-ticket.service';
-import { toNum, calcOutstanding } from '../../utils/decimal.util';
-interface LiffHistoryPayment { contractNumber: string; installmentNo: number; amountPaid: number; paidDate: string | null; paymentMethod: string | null; lateFee: number; receiptId: string | null; }
-interface LiffHistoryResponse { customer: { name: string }; payments: LiffHistoryPayment[]; }
-interface LiffProfileResponse { name: string; phone: string; lineDisplayName: string; contractCount: number; totalPoints: number; }
+import { CustomerPortalService } from './services/customer-portal.service';
+import type {
+  CustomerReceiptRow,
+  LiffHistoryResponse,
+  LiffProfileResponse,
+} from './services/customer-portal.service';
 
 @Injectable()
 export class LiffApiService {
   private readonly logger = new Logger(LiffApiService.name);
+  private readonly portal: CustomerPortalService;
 
   // การผูก LINE การเงินไม่อยู่ใน service นี้แล้ว (Task 19) — ทางเดียวคือยืนยัน OTP
   // (VerificationService ใน chatbot-finance: ดูดห้องผู้สนใจ · customer_line_links · journey · rich menu)
-  constructor(private prisma: PrismaService) {}
+  // CRM ก้อน 3 — งานอ่านที่ไม่ผูกกับ LINE อยู่ใน CustomerPortalService (หน้าร้านใช้ตัวเดียวกัน) · @Optional ให้สเปคที่ provide แค่
+  // PrismaService ยังสร้าง service นี้ได้ (แกนไม่มีสถานะ — สร้างเองจาก prisma ตัวเดียวกัน)
+  constructor(
+    private prisma: PrismaService,
+    @Optional() portal?: CustomerPortalService,
+  ) {
+    this.portal = portal ?? new CustomerPortalService(prisma);
+  }
 
   /**
    * Task 22 I-1 (ก) — ลูกค้าของ LINE นี้ = แถว OTP ช่อง FINANCE ที่ยังผูก (`findOtpVerifiedCustomerId` — unique ต่อ LINE ⇒ แน่นอน)
@@ -42,216 +41,27 @@ export class LiffApiService {
     return id ? { id, deletedAt: null } : null;
   }
 
-  // ─── Contracts ──────────────────────────────────────
+  // ─── Contracts / History / Profile / Receipts (แกนกลาง) ────────
 
   async findCustomerContractsFull(lineId: string): Promise<LiffContractResponse | null> {
-    const where = await this.linkedCustomerWhere(lineId);
-    if (!where) return null;
-    const customer = await this.prisma.customer.findFirst({
-      where,
-      select: {
-        id: true,
-        name: true,
-        contracts: {
-          // CRM ก้อน 2 — รายการเดียวกับประกัน (สัญญาที่ลูกค้ายังถือเครื่อง)
-          where: { status: { in: SHOP_WARRANTY_CONTRACT_STATUSES }, deletedAt: null },
-          orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            contractNumber: true,
-            status: true,
-            // T4-C5 — surface the dunning stage so the LIFF badge can show
-            // the customer where they are in the collection cycle rather
-            // than them only finding out via a surprise SMS.
-            dunningStage: true,
-            sellingPrice: true,
-            downPayment: true,
-            monthlyPayment: true,
-            totalMonths: true,
-            createdAt: true,
-            deviceReceivedAt: true,
-            shopWarrantyStartDate: true,
-            shopWarrantyEndDate: true,
-            product: { select: { name: true, ...WARRANTY_PRODUCT_SELECT } },
-            creditApprovals: JOURNEY_APPROVAL_SELECT,
-            payments: {
-              orderBy: { installmentNo: 'asc' },
-              select: {
-                id: true,
-                installmentNo: true,
-                dueDate: true,
-                amountDue: true,
-                amountPaid: true,
-                lateFee: true,
-                status: true,
-                paidDate: true,
-                paymentMethod: true,
-              },
-            },
-          },
-        },
-        // CRM ก้อน 2 — เครื่องที่ซื้อสด / ไฟแนนซ์นอก (การ์ดประกัน + ปุ่มดูใบเสร็จ)
-        sales: { where: PURCHASE_SALE_WHERE, orderBy: { createdAt: 'desc' }, select: PURCHASE_SALE_SELECT },
-      },
-    });
-
-    if (!customer) return null;
-
-    const now = new Date();
-    const warrantyTerms = splitWarrantyTerms(await loadReceiptTerms(this.prisma));
-
-    return {
-      customer: { name: customer.name },
-      contracts: customer.contracts.map((c) => {
-        const totalPaid = c.payments.filter((p) => p.status === 'PAID').length;
-        const totalOutstanding = calcOutstanding(
-          c.payments.filter((p) => p.status !== 'PAID'),
-        );
-
-        // T4-C5 — compute days past due from the oldest unpaid installment.
-        // The LIFF badge uses this number directly; service is the single
-        // source of truth so the client never invents a count of its own.
-        const oldestUnpaid = c.payments
-          .filter((p) => p.status !== 'PAID')
-          .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())[0];
-        const daysOverdue =
-          oldestUnpaid && oldestUnpaid.dueDate.getTime() < now.getTime()
-            ? Math.floor((now.getTime() - oldestUnpaid.dueDate.getTime()) / 86_400_000)
-            : 0;
-
-        return {
-          id: c.id,
-          contractNumber: c.contractNumber,
-          status: c.status,
-          dunningStage: c.dunningStage ?? 'NONE',
-          daysOverdue,
-          product: c.product
-            ? `${c.product.brand || ''} ${c.product.model || c.product.name}`.trim()
-            : '-',
-          sellingPrice: toNum(c.sellingPrice),
-          downPayment: toNum(c.downPayment),
-          monthlyPayment: toNum(c.monthlyPayment),
-          totalMonths: c.totalMonths,
-          paidInstallments: totalPaid,
-          totalOutstanding: Math.round(totalOutstanding * 100) / 100,
-          createdAt: c.createdAt.toISOString(),
-          payments: c.payments.map((p) => ({
-            installmentNo: p.installmentNo,
-            dueDate: p.dueDate.toISOString(),
-            amountDue: toNum(p.amountDue),
-            amountPaid: toNum(p.amountPaid),
-            lateFee: toNum(p.lateFee),
-            status: p.status,
-            paidDate: p.paidDate ? p.paidDate.toISOString() : null,
-            paymentMethod: p.paymentMethod,
-          })),
-          journey: buildContractJourney(c),
-          warranty: toDeviceWarranty(c.product, { contract: c }, now),
-        };
-      }),
-      purchases: toPurchases(customer.sales ?? [], now),
-      warrantyTerms,
-    };
+    const customerId = await findOtpVerifiedCustomerId(this.prisma, lineId);
+    return customerId ? this.portal.getContracts(customerId) : null;
   }
 
-  // ─── History & Profile ──────────────────────────────
-
   async findCustomerPaymentHistory(lineId: string): Promise<LiffHistoryResponse | null> {
-    const where = await this.linkedCustomerWhere(lineId);
-    if (!where) return null;
-    const customer = await this.prisma.customer.findFirst({
-      where,
-      select: {
-        name: true,
-        contracts: {
-          where: { deletedAt: null },
-          select: {
-            contractNumber: true,
-            payments: {
-              where: { status: 'PAID' },
-              orderBy: { paidDate: 'desc' },
-              select: {
-                id: true,
-                installmentNo: true,
-                amountPaid: true,
-                paidDate: true,
-                paymentMethod: true,
-                lateFee: true,
-              },
-            },
-          },
-        },
-      },
-    });
-
-    if (!customer) return null;
-
-    // Collect paymentIds to look up receipts in one follow-up query.
-    // Receipt has a scalar paymentId (no Prisma back-relation on Payment),
-    // so we can't `include` it from the payment tree above.
-    const paymentIds = customer.contracts.flatMap((c) => c.payments.map((p) => p.id));
-    const receipts = paymentIds.length
-      ? await this.prisma.receipt.findMany({
-          where: {
-            paymentId: { in: paymentIds },
-            isVoided: false,
-            deletedAt: null,
-          },
-          select: { id: true, paymentId: true },
-        })
-      : [];
-    const receiptByPaymentId = new Map<string, string>();
-    for (const r of receipts) {
-      if (r.paymentId) receiptByPaymentId.set(r.paymentId, r.id);
-    }
-
-    const payments = customer.contracts.flatMap((c) =>
-      c.payments.map((p) => ({
-        contractNumber: c.contractNumber,
-        installmentNo: p.installmentNo,
-        amountPaid: toNum(p.amountPaid),
-        paidDate: p.paidDate ? p.paidDate.toISOString() : null,
-        paymentMethod: p.paymentMethod,
-        lateFee: toNum(p.lateFee),
-        receiptId: receiptByPaymentId.get(p.id) ?? null,
-      })),
-    );
-
-    payments.sort((a, b) => {
-      if (!a.paidDate || !b.paidDate) return 0;
-      return new Date(b.paidDate).getTime() - new Date(a.paidDate).getTime();
-    });
-
-    return { customer: { name: customer.name }, payments };
+    const customerId = await findOtpVerifiedCustomerId(this.prisma, lineId);
+    return customerId ? this.portal.getPaymentHistory(customerId) : null;
   }
 
   async findCustomerProfile(lineId: string): Promise<LiffProfileResponse | null> {
-    const where = await this.linkedCustomerWhere(lineId);
-    if (!where) return null;
-    const customer = await this.prisma.customer.findFirst({
-      where,
-      select: {
-        id: true,
-        name: true,
-        phone: true,
-        _count: { select: { contracts: { where: { deletedAt: null } } } },
-      },
-    });
+    const customerId = await findOtpVerifiedCustomerId(this.prisma, lineId);
+    return customerId ? this.portal.getProfile(customerId) : null;
+  }
 
-    if (!customer) return null;
-
-    const pointsAggregate = await this.prisma.loyaltyPoint.aggregate({
-      where: { customerId: customer.id, deletedAt: null },
-      _sum: { points: true },
-    });
-
-    return {
-      name: customer.name,
-      phone: customer.phone || '-',
-      lineDisplayName: '-', // Frontend overlays with LIFF profile displayName
-      contractCount: customer._count.contracts,
-      totalPoints: pointsAggregate._sum.points ?? 0,
-    };
+  /** `GET liff/receipts` — ไม่พบลูกค้า = null (controller ตอบ 404 ข้อความเดิม) */
+  async findCustomerReceipts(lineId: string): Promise<CustomerReceiptRow[] | null> {
+    const customer = await this.findCustomerByLineId(lineId);
+    return customer ? this.portal.getReceipts(customer.id) : null;
   }
 
   // ─── Unlink ─────────────────────────────────────────
@@ -295,14 +105,11 @@ export class LiffApiService {
   }
 
   async findContractForCustomer(contractId: string, customerId: string) {
-    return this.prisma.contract.findFirst({
-      where: { id: contractId, customerId, deletedAt: null },
-    });
+    return this.portal.findContractForCustomer(contractId, customerId);
   }
 
   /**
-   * เอกสารที่ LINE นี้เปิดได้ (สัญญาของตัวเอง / ใบเสร็จที่ยังไม่ยกเลิกของตัวเอง) → id ของ eDocument ที่จะส่ง · ไม่ใช่ของตัวเอง/
-   * ไม่มีไฟล์ = 404 ข้อความไทย. ใช้ทั้งตอนออกตั๋วดาวน์โหลด (ผู้ใช้เห็น 404 บนหน้าเดิมแทนแท็บใหม่ที่เป็น JSON) และตอนใช้ตั๋ว
+   * เอกสารที่ LINE นี้เปิดได้ — หาลูกค้าจากแถว OTP แล้วให้แกนตรวจความเป็นเจ้าของ · ใช้ทั้งตอนออกตั๋วดาวน์โหลดและตอนใช้ตั๋ว
    * (ตรวจซ้ำด้วย LINE ที่ผูกกับตั๋ว — ยกเลิกผูกระหว่างนั้น = เปิดไม่ได้) — Task 22 M-3
    */
   async resolveDownloadDocumentId(
@@ -312,51 +119,14 @@ export class LiffApiService {
   ): Promise<string> {
     const customer = await this.findCustomerByLineId(lineId);
     if (!customer) throw new NotFoundException('ไม่พบข้อมูลลูกค้า');
-
-    if (kind === 'contract-document') {
-      const contract = await this.findContractForCustomer(resourceId, customer.id);
-      if (!contract) throw new NotFoundException('ไม่พบสัญญา');
-      const doc = await this.prisma.eDocument.findFirst({
-        where: { contractId: resourceId, documentType: 'CONTRACT' },
-        orderBy: { createdAt: 'desc' },
-        select: { id: true },
-      });
-      if (!doc) throw new NotFoundException('ยังไม่มีเอกสารสัญญา กรุณาติดต่อพนักงาน');
-      return doc.id;
-    }
-
-    const receipt = await this.prisma.receipt.findFirst({
-      where: {
-        id: resourceId,
-        contract: { customerId: customer.id, deletedAt: null },
-        isVoided: false,
-      },
-      select: { id: true, fileUrl: true },
-    });
-    if (!receipt) throw new NotFoundException('ไม่พบใบเสร็จ');
-    if (!receipt.fileUrl) {
-      throw new NotFoundException('ใบเสร็จนี้ยังไม่มีไฟล์ PDF กรุณาติดต่อพนักงาน 063-134-6356');
-    }
-    const doc = await this.prisma.eDocument.findFirst({
-      where: { fileUrl: receipt.fileUrl },
-      select: { id: true },
-    });
-    if (!doc) throw new NotFoundException('ไม่พบไฟล์ใบเสร็จ กรุณาติดต่อพนักงาน 063-134-6356');
-    return doc.id;
+    return this.portal.resolveDownloadDocumentId(customer.id, kind, resourceId);
   }
 
-  /**
-   * ใบเสร็จขายสด/ไฟแนนซ์นอกของลูกค้าคนนี้ (CRM ก้อน 2) — ตรวจทั้งตอนออกตั๋วและตอนเปิด · ไม่ใช่ใบของเขา/ใบยกเลิก/ใบของสัญญาผ่อน = 404
-   * ตัวตน = แถว OTP (`findCustomerByLineId`) เหมือนเอกสารอื่นของหน้า LIFF การเงิน
-   */
+  /** ใบเสร็จขายสด/ไฟแนนซ์นอกของลูกค้าคนนี้ (CRM ก้อน 2) — ตัวตน = แถว OTP · ตรวจเจ้าของที่แกน */
   async assertOwnSaleReceipt(lineId: string, saleId: string): Promise<void> {
     const customer = await this.findCustomerByLineId(lineId);
     if (!customer) throw new NotFoundException('ไม่พบข้อมูลลูกค้า');
-    const sale = await this.prisma.sale.findFirst({
-      where: { id: saleId, customerId: customer.id, ...PURCHASE_SALE_WHERE },
-      select: { id: true },
-    });
-    if (!sale) throw new NotFoundException('ไม่พบใบเสร็จ');
+    await this.portal.assertOwnSaleReceipt(customer.id, saleId);
   }
 
   async countRecentPaymentLinks(contractId: string): Promise<number> {
@@ -376,7 +146,9 @@ export class LiffApiService {
    * ตอนผูก LINE แล้ว (แถว `pdpa_consents` GRANTED ของวัตถุประสงค์ "แจ้งเตือนค่างวด ใบเสร็จ และข้อมูลสัญญาทาง LINE" — ทุกเวอร์ชันข้อความ)
    * ไม่ต้องถูกถามซ้ำ ⇒ นับเป็นยินยอมแล้ว · ไม่แก้ธง `chat_consent` (เป็นคนละชุด — ผู้ตรวจรอบแจ้งเตือนอ่าน `pdpa_consents`)
    */
-  async getConsentStatus(lineId: string): Promise<{ consent: boolean; consentAt: string | null } | null> {
+  async getConsentStatus(
+    lineId: string,
+  ): Promise<{ consent: boolean; consentAt: string | null } | null> {
     const where = await this.linkedCustomerWhere(lineId);
     if (!where) return null;
     const customer = await this.prisma.customer.findFirst({
@@ -405,7 +177,10 @@ export class LiffApiService {
     };
   }
 
-  async updateConsent(lineId: string, consent: boolean): Promise<{ success: boolean; error?: string }> {
+  async updateConsent(
+    lineId: string,
+    consent: boolean,
+  ): Promise<{ success: boolean; error?: string }> {
     const where = await this.linkedCustomerWhere(lineId);
     const customer = where
       ? await this.prisma.customer.findFirst({ where, select: { id: true } })
@@ -471,5 +246,4 @@ export class LiffApiService {
     this.logger.log(`[LIFF] Notification prefs updated for LINE ${lineId}`);
     return { success: true };
   }
-
 }

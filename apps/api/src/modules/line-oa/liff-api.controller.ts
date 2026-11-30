@@ -16,7 +16,7 @@ import { Request } from 'express';
 import { LiffApiService } from './liff-api.service';
 import { PaymentLinkService } from './payment-links/payment-link.service';
 import { ContractPaymentService } from '../contracts/contract-payment.service';
-import { dAdd, dRound, toNum } from '../../utils/decimal.util';
+import { dAdd, dRound } from '../../utils/decimal.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SkipCsrf } from '../../guards/skip-csrf.decorator';
 import { LiffTokenGuard, LiffRequest } from './guards/liff-token.guard';
@@ -299,48 +299,10 @@ export class LiffApiController {
   async getLiffReceipts(@Req() req: Request) {
     const lineId = (req as unknown as LiffRequest).liffUserId;
 
-    const customer = await this.liffApiService.findCustomerByLineId(lineId);
-    if (!customer) throw new NotFoundException('ไม่พบข้อมูลลูกค้า');
-
-    const receipts = await this.prisma.receipt.findMany({
-      where: {
-        contract: { customerId: customer.id, deletedAt: null },
-        isVoided: false,
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-      select: {
-        id: true,
-        receiptNumber: true,
-        receiptType: true,
-        amount: true,
-        paidDate: true,
-        paymentMethod: true,
-        installmentNo: true,
-        fileUrl: true,
-        contractId: true,
-      },
-    });
-
-    // Resolve contract numbers
-    const contractIds = [...new Set(receipts.map((r) => r.contractId))];
-    const contracts = await this.prisma.contract.findMany({
-      where: { id: { in: contractIds } },
-      select: { id: true, contractNumber: true },
-    });
-    const contractMap = new Map(contracts.map((c) => [c.id, c.contractNumber]));
-
-    return receipts.map((r) => ({
-      id: r.id,
-      receiptNumber: r.receiptNumber,
-      receiptType: r.receiptType,
-      amount: toNum(r.amount),
-      paidDate: r.paidDate.toISOString(),
-      paymentMethod: r.paymentMethod,
-      installmentNo: r.installmentNo,
-      contractNumber: contractMap.get(r.contractId) || '-',
-      hasFile: !!r.fileUrl,
-    }));
+    // CRM ก้อน 3 — คำค้นย้ายเข้า CustomerPortalService.getReceipts (หน้าร้านใช้ตัวเดียวกัน) · คำตอบรูปเดิม
+    const receipts = await this.liffApiService.findCustomerReceipts(lineId);
+    if (!receipts) throw new NotFoundException('ไม่พบข้อมูลลูกค้า');
+    return receipts;
   }
 
   // GET liff/receipts/:receiptId/download → LiffDownloadController (Task 22 M-3)

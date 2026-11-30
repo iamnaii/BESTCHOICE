@@ -110,10 +110,24 @@ export class ShopAccountPaymentController {
 
   private async streamDocument(res: Response, documentId: string): Promise<void> {
     const { stream, filename, contentType } = await this.documents.getDocumentStream(documentId);
+    // HTML เก่าของสัญญาห้ามเรนเดอร์ inline บน origin หน้าร้าน (API ไม่มี CSP) — เฉพาะ PDF เปิดในแท็บ
+    const disposition = contentType === 'application/pdf' ? 'inline' : 'attachment';
     res.set({
       'Content-Type': contentType,
-      'Content-Disposition': `inline; filename="${encodeURIComponent(filename)}"`,
+      'Content-Disposition': `${disposition}; filename="${encodeURIComponent(filename)}"`,
+      'X-Content-Type-Options': 'nosniff',
     });
+    // สตรีมจาก storage ระยะไกลอาจพังหลังคืนมาแล้ว — ผูก error/close ก่อน pipe (ตาม pipeDocumentStream)
+    // ไม่เรียกตัวนั้นตรง ๆ เพราะมันตั้ง Cache-Control ทับค่าที่แรงกว่าของ middleware กลาง
+    stream.once('error', () => {
+      if (res.headersSent) res.destroy();
+      else {
+        res.removeHeader('Content-Disposition');
+        res.removeHeader('Content-Type');
+        res.status(503).json({ message: 'ดาวน์โหลดเอกสารไม่สำเร็จ กรุณาลองใหม่' });
+      }
+    });
+    res.once('close', () => stream.destroy());
     stream.pipe(res);
   }
 }

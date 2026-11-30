@@ -1,6 +1,8 @@
 jest.mock('@sentry/nestjs', () => ({ captureException: jest.fn(), captureMessage: jest.fn() }));
 
 import { HttpException, INestApplication, NotFoundException } from '@nestjs/common';
+import http from 'http';
+import type { AddressInfo } from 'net';
 import { Readable } from 'stream';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -376,5 +378,105 @@ describe('/api/shop/account (HTTP)', () => {
     expect(portal.assertOwnSaleReceipt).toHaveBeenCalledWith('c-1', 's-1');
     expect(saleReceipts.generate).toHaveBeenCalledWith('s-1', null);
     await get('sales/s-1/receipt', false).expect(401);
+  });
+
+  describe('ดาวน์โหลด — สตรีมจาก storage (รีวิว Task 9)', () => {
+    const get = (path: string) =>
+      request(app.getHttpServer())
+        .get(`/api/shop/account/${path}`)
+        .set('Cookie', '__session=active-token');
+
+    beforeEach(() => {
+      portal.resolveDownloadDocumentId.mockResolvedValue('doc-1');
+    });
+
+    it('สตรีมพังก่อนส่งข้อมูล = 503 JSON ไม่ทำให้โปรเซสล้ม', async () => {
+      documents.getDocumentStream.mockResolvedValueOnce({
+        stream: new Readable({
+          read() {
+            this.destroy(new Error('storage down'));
+          },
+        }),
+        filename: 'สัญญา.pdf',
+        contentType: 'application/pdf',
+      });
+      const res = await get('contracts/con-1/document').expect(503);
+      expect(String(res.body.message)).toContain('ดาวน์โหลดเอกสารไม่สำเร็จ');
+      expect(res.headers['content-disposition']).toBeUndefined();
+    });
+
+    it('สตรีมพังหลังส่งข้อมูลแล้ว = ตัดการเชื่อมต่อ (ไม่ค้าง)', async () => {
+      let sent = false;
+      documents.getDocumentStream.mockResolvedValueOnce({
+        stream: new Readable({
+          read() {
+            if (!sent) {
+              sent = true;
+              this.push(Buffer.alloc(1024, 1));
+            } else {
+              setTimeout(() => this.destroy(new Error('mid-transfer')), 20);
+            }
+          },
+        }),
+        filename: 'สัญญา.pdf',
+        contentType: 'application/pdf',
+      });
+      await expect(get('contracts/con-1/document').buffer(true)).rejects.toBeDefined();
+    });
+
+    it('ลูกค้าตัดการเชื่อมต่อ = ทำลายสตรีมต้นทาง', async () => {
+      const source = new Readable({ read() {} });
+      source.push(Buffer.alloc(1024, 1));
+      documents.getDocumentStream.mockResolvedValueOnce({
+        stream: source,
+        filename: 'สัญญา.pdf',
+        contentType: 'application/pdf',
+      });
+      const server = app.getHttpServer();
+      if (!server.listening) await new Promise<void>((r) => server.listen(0, r));
+      const { port } = server.address() as AddressInfo;
+      await new Promise<void>((resolve, reject) => {
+        const req = http.get(
+          {
+            port,
+            path: '/api/shop/account/contracts/con-1/document',
+            headers: { Cookie: '__session=active-token' },
+          },
+          (res) => {
+            res.once('data', () => {
+              req.destroy();
+              resolve();
+            });
+          },
+        );
+        req.on('error', () => undefined);
+        setTimeout(() => reject(new Error('no data')), 3000);
+      });
+      await new Promise((r) => setTimeout(r, 150));
+      expect(source.destroyed).toBe(true);
+    });
+
+    it('เอกสารที่ไม่ใช่ PDF (HTML เก่า) = attachment · PDF = inline', async () => {
+      documents.getDocumentStream.mockImplementationOnce(async () => ({
+        stream: Readable.from([Buffer.from('<script>1</script>')]),
+        filename: 'สัญญา.html',
+        contentType: 'text/html',
+      }));
+      const html = await get('contracts/con-1/document').expect(200);
+      expect(html.headers['content-disposition']).toMatch(/^attachment;/);
+      documents.getDocumentStream.mockImplementationOnce(async () => ({
+        stream: Readable.from([Buffer.from('%PDF')]),
+        filename: 'สัญญา.pdf',
+        contentType: 'application/pdf',
+      }));
+      const pdf = await get('contracts/con-1/document').expect(200);
+      expect(pdf.headers['content-disposition']).toMatch(/^inline;/);
+    });
+
+    it('ใบเสร็จขายสดที่ไม่ใช่ของเขา (assertOwnSaleReceipt ปฏิเสธ) = 404 ไม่สร้าง PDF', async () => {
+      portal.assertOwnSaleReceipt.mockRejectedValueOnce(new NotFoundException('ไม่พบใบเสร็จ'));
+      await get('sales/other/receipt').expect(404);
+      expect(saleReceipts.generate).not.toHaveBeenCalled();
+    });
   });
 });

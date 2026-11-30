@@ -13,7 +13,8 @@ import { ShopAccountSessionGuard } from './shop-account-session.guard';
 
 /**
  * CRM ก้อน 3 — `/api/shop/account/*` (สเปก 2026-11-30 ส่วนที่ 1 + 3) · PrismaModule / AuditModule / ShopBotDefenseModule /
- * StaffNotifyModule เป็น @Global · forwardRef เพราะ LineOaModule ↔ ContractsModule ↔ ChatbotFinanceModule ↔ PaySolutionsModule ↔ SalesModule วนกัน
+ * StaffNotifyModule เป็น @Global · forwardRef เพราะ LineOaModule ↔ ContractsModule ↔ ChatbotFinanceModule ↔ PaySolutionsModule วนกัน ·
+ * SalesModule ไม่มีทางวนกลับมาที่โมดูลนี้ — ใช้ forwardRef ให้สม่ำเสมอเท่านั้น (ไม่ใช่เพราะวน)
  */
 @Module({
   imports: [

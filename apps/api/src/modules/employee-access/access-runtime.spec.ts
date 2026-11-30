@@ -65,7 +65,7 @@ describe('authenticated runtime HTTP boundary', () => {
       imports: [PassportModule], controllers: [ProductsController, FacebookWebhookController, EmployeeAccessController, InviteController],
       providers: [{ provide: InviteService, useValue: invites }, JwtStrategy, JwtAuthGuard, RolesGuard, BranchGuard, AccessPolicyService,
         { provide: ConfigService, useValue: { get: () => 'runtime-test-secret' } },
-        { provide: PrismaService, useValue: { user: { findUnique: async () => ({ id: 'u', name: 'Staff', role: 'SALES', isActive: active, branchId: 'legacy-wrong', accessibleCompanies: ['FINANCE'] }) }, customer: { findFirst: async () => ({ id: 'customer', name: 'Customer' }) } } },
+        { provide: PrismaService, useValue: { user: { findUnique: async () => ({ id: 'u', name: 'Staff', role: 'SALES', isActive: active, branchId: 'legacy-wrong', accessibleCompanies: ['FINANCE'] }) }, customer: { findFirst: async () => ({ id: 'customer', name: 'Customer' }) }, customerLineLink: { findFirst: async () => ({ customer: { id: 'customer', name: 'Customer' } }) } } },
         { provide: AccessSnapshotService, useValue: { forUser: async () => structuredClone(snapshot) } },
         { provide: APP_GUARD, useClass: BeforeAuthenticationGuard },
         { provide: APP_INTERCEPTOR, useClass: AccessPolicyInterceptor },
@@ -110,7 +110,7 @@ describe('authenticated runtime HTTP boundary', () => {
     await request(app.getHttpServer()).get('/products/a').set('Authorization', bearer(token)).expect(401);
   });
   it('rejects signed CUSTOMER token on a staff route', async () => {
-    const customer = jwt.sign({ sub: 'customer', role: 'CUSTOMER', aud: 'shop' });
+    const customer = jwt.sign({ sub: 'customer', role: 'CUSTOMER', aud: 'shop', lnk: 'link-1', lna: 0 });
     await request(app.getHttpServer()).get('/products/a').set('Authorization', bearer(customer)).expect(403);
   });
   it('keeps independent public webhook authentication', async () => {

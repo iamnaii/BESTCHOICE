@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
+import { Navigate, useLocation } from 'react-router';
+import { useAuth } from '@/hooks/useAuth';
 import { Package } from '@/lib/icons';
 import { api } from '../lib/api';
 import ShopLayout from '../components/layout/ShopLayout';
 import OrderCard from '../components/orders/OrderCard';
-import { CategoryHero, Container, StatefulList } from '@/components';
+import { CategoryHero, Container, LoadingState, StatefulList } from '@/components';
 import { copy } from '@/lib/copy';
 
 interface OrderListItem {
@@ -15,10 +17,33 @@ interface OrderListItem {
 }
 
 export default function OrdersPage() {
+  const { customer, hydrating } = useAuth();
+  const location = useLocation();
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['my-orders'],
     queryFn: () => api.get('/api/shop/orders').then((r) => r.data as OrderListItem[]),
+    enabled: !!customer,
   });
+
+  if (hydrating) {
+    return (
+      <ShopLayout>
+        <Container>
+          <div className="py-10">
+            <LoadingState variant="list" rows={3} />
+          </div>
+        </Container>
+      </ShopLayout>
+    );
+  }
+  if (!customer) {
+    return (
+      <Navigate
+        to={`/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
+        replace
+      />
+    );
+  }
 
   return (
     <ShopLayout>

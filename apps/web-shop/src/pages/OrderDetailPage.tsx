@@ -1,4 +1,5 @@
-import { useParams } from 'react-router';
+import { Navigate, useLocation, useParams } from 'react-router';
+import { useAuth } from '@/hooks/useAuth';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import ShopLayout from '../components/layout/ShopLayout';
@@ -12,6 +13,7 @@ import {
   Stepper,
   ErrorState,
   Button,
+  LoadingState,
   type StepperStep,
 } from '@/components';
 import { copy, shopInfo } from '@/lib/copy';
@@ -56,12 +58,34 @@ function statusIndex(status: string): number {
 
 export default function OrderDetailPage() {
   const { orderNumber } = useParams<{ orderNumber: string }>();
+  const { customer, hydrating } = useAuth();
+  const location = useLocation();
   const { data, isError, refetch } = useQuery({
     queryKey: ['order', orderNumber],
     queryFn: () => api.get(`/api/shop/orders/${orderNumber}`).then((r) => r.data),
-    enabled: !!orderNumber,
+    enabled: !!orderNumber && !!customer,
     refetchInterval: 10000,
   });
+
+  if (hydrating) {
+    return (
+      <ShopLayout>
+        <Container>
+          <div className="py-10">
+            <LoadingState variant="list" rows={3} />
+          </div>
+        </Container>
+      </ShopLayout>
+    );
+  }
+  if (!customer) {
+    return (
+      <Navigate
+        to={`/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
+        replace
+      />
+    );
+  }
 
   if (isError && !data) {
     return (

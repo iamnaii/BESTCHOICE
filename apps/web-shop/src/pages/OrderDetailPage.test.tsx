@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
 import OrderDetailPage from './OrderDetailPage';
+import { AuthContext } from '@/contexts/AuthContext';
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock('@/lib/api', () => ({ api: { get } }));
@@ -26,11 +27,12 @@ const pickupOrder = {
 
 function openOrder() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}>
+  const auth = { customer: { id: 'c1', name: 'บีม', phone: null, lineId: null, loyaltyBalance: 0 }, token: 't', setAuth: vi.fn(), logout: vi.fn(), hydrating: false };
+  render(<QueryClientProvider client={client}><AuthContext.Provider value={auth}>
     <MemoryRouter initialEntries={['/orders/TEST-ORDER']}><Routes>
       <Route path="/orders/:orderNumber" element={<OrderDetailPage />} />
     </Routes></MemoryRouter>
-  </QueryClientProvider>);
+  </AuthContext.Provider></QueryClientProvider>);
   return client;
 }
 

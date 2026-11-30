@@ -7,6 +7,16 @@ export function setAccessToken(token: string | null) {
   accessToken = token;
 }
 
+let unauthorizedHandler: (() => void) | null = null;
+
+/**
+ * `AuthContext` ลงทะเบียนตัวนี้ = ออกจากระบบ — token หน้าร้านที่ส่งไปใช้ไม่ได้แล้ว (หมดอายุ · ลูกค้ายกเลิกผูก LINE ·
+ * token รุ่นก่อน CRM ก้อน 3 PR ก ที่ไม่มี claim `lnk`) · ถ้าไม่ล้าง sessionStorage หน้าจอจะค้างว่าล็อกอินอยู่ทั้งที่ใช้อะไรไม่ได้
+ */
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
+}
+
 // Same-origin in both dev and prod.
 // Dev: Vite proxy rewrites /api → http://localhost:3000 (see vite.config).
 // Prod: Firebase Hosting on www.bestchoicephone.com rewrites /api/** to the
@@ -47,7 +57,15 @@ api.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
-      setAccessToken(null);
+      // ออกจากระบบเฉพาะคำขอที่แนบ token หน้าร้านไป — 401 ของคำขอที่ไม่มี token ไม่ได้บอกอะไรเรื่องการล็อกอิน ·
+      // CRM ก้อน 3 PR ข: เส้นทาง cookie `/api/shop/account/*` ต้องไม่ทำให้ล็อกอิน LINE หลุด — เติมเงื่อนไข path ตอนเพิ่มเส้นทางนั้น
+      // และต้องเป็น token ปัจจุบัน — 401 ของคำขอที่ส่งด้วย token รุ่นเก่า (ล็อกอินใหม่ไปแล้วระหว่างรอ) ต้องไม่ล้างล็อกอินใหม่
+      const sentToken =
+        accessToken !== null && err.config?.headers?.Authorization === `Bearer ${accessToken}`;
+      if (sentToken) {
+        setAccessToken(null);
+        unauthorizedHandler?.();
+      }
     }
     return Promise.reject(err);
   }

@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Navigate, useLocation } from 'react-router';
+import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { MapPin, Plus } from '@/lib/icons';
 import { api } from '@/lib/api';
@@ -16,16 +18,20 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  LoadingState,
   StatefulList,
 } from '@/components';
 import type { ShippingAddress } from '@/types/shipping';
 
 export default function AddressBookPage() {
   const qc = useQueryClient();
+  const { customer, hydrating } = useAuth();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['addresses'],
     queryFn: () => api.get('/api/shop/me/addresses').then((r) => r.data as ShippingAddress[]),
+    enabled: !!customer,
   });
   const mut = useMutation({
     mutationFn: (addr: ShippingAddress) =>
@@ -37,6 +43,26 @@ export default function AddressBookPage() {
     },
     onError: () => toast.error('บันทึกไม่สำเร็จ'),
   });
+
+  if (hydrating) {
+    return (
+      <ShopLayout>
+        <Container>
+          <div className="py-10">
+            <LoadingState variant="list" rows={3} />
+          </div>
+        </Container>
+      </ShopLayout>
+    );
+  }
+  if (!customer) {
+    return (
+      <Navigate
+        to={`/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
+        replace
+      />
+    );
+  }
 
   return (
     <ShopLayout>

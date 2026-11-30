@@ -382,7 +382,7 @@ const SHOP_ROUTES = [
 ];
 
 export function shopRoutes() {
-  return SHOP_ROUTES.map(([p, sample = p]) => ({ path: p, sample, auth: p === '/account' || p.startsWith('/account/') }));
+  return SHOP_ROUTES.map(([p, sample = p]) => ({ path: p, sample, auth: p === '/account' || p.startsWith('/account/') || p === '/orders' || p.startsWith('/orders/') }));
 }
 
 // ── CLI ─────────────────────────────────────────────────────────────────────────────────────────

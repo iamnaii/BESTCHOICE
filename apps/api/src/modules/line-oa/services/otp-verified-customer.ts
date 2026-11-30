@@ -124,6 +124,23 @@ export async function findOtpVerifiedCustomerId(
   return link?.customerId ?? null;
 }
 
+/**
+ * แถวผูก LINE การเงินที่ยังผูกของ LINE นี้ — เกณฑ์เดียวกับ `findOtpVerifiedCustomerId` (`VERIFIED_FINANCE_LINK_WHERE`)
+ * แต่คืนรหัสแถวด้วย เพราะ token ล็อกอินหน้าร้านผูกกับแถวนี้ (claim `lnk` — `ShopAuthSocialService.signToken`) และ
+ * `JwtStrategy` ตรวจทุกคำขอว่าแถวยังผูก (CRM ก้อน 3 · PR ก) · token พก `linkedAt` ด้วย (claim `lna`) เพราะ
+ * `VerificationService` ใช้แถวเดิมซ้ำเมื่อชี้ไป LINE ใหม่/ยืนยันซ้ำ — รหัสแถวอย่างเดียวจะปลุก token ที่เพิกถอนแล้วขึ้นมาใหม่ ·
+ * ไม่ให้ `findOtpVerifiedCustomerId` เรียกตัวนี้ เพราะมีเทสตรวจคำค้นของตัวเดิมตรงตัว
+ */
+export async function findOtpVerifiedLink(
+  prisma: Pick<PrismaService, 'customerLineLink'>,
+  lineUserId: string,
+): Promise<{ id: string; customerId: string; linkedAt: Date } | null> {
+  return prisma.customerLineLink.findFirst({
+    where: { lineUserId, ...VERIFIED_FINANCE_LINK_WHERE },
+    select: { id: true, customerId: true, linkedAt: true },
+  });
+}
+
 /** LINE + ลูกค้าของห้องแชท — สิ่งที่ใช้ตัดสินว่าห้องยืนยัน OTP แล้วหรือไม่ */
 export interface FinanceLineRoomRef {
   lineUserId: string | null;

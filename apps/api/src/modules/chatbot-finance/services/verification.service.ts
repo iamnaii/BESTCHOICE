@@ -3,6 +3,8 @@ import {
   Logger,
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
@@ -11,11 +13,11 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import * as Sentry from '@sentry/nestjs';
 import { createHash, randomInt, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { bangkokCalendarParts, bangkokMidnight } from '../../../utils/date.util';
+import { bangkokCalendarParts, bangkokDateString, bangkokMidnight } from '../../../utils/date.util';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { TestModeService } from '../../test-mode/test-mode.service';
 import { AuditService } from '../../audit/audit.service';
-import { LineChannelType, Prisma } from '@prisma/client';
+import { ChatbotOtpRequest, LineChannelType, Prisma } from '@prisma/client';
 import { maskPhone } from '../utils/mask-phone';
 import { CustomerMergeService, SYSTEM_ACTOR } from '../../chat-prospects/customer-merge.service';
 import { JourneyEntryWriter } from '../../customer-journey/journey-entry-writer.service';
@@ -33,6 +35,18 @@ import {
   recordLineFinanceConsentInTx,
 } from '../../pdpa/line-finance-consent';
 import { runWithTransactionRetry } from '../../../utils/transaction-retry.util';
+import { StaffNotifyService } from '../../staff-notify/staff-notify.service';
+import {
+  SHOP_OTP_BUDGET_EXHAUSTED_CODE,
+  SHOP_OTP_BUDGET_EXHAUSTED_MESSAGE,
+  SHOP_OTP_DAILY_REQUESTS_PER_CUSTOMER,
+  SHOP_OTP_QUOTA_KEY_PREFIX,
+  SHOP_OTP_SMS_BUDGET_KEY,
+  otpSmsText,
+  readShopOtpDailySmsBudget,
+  shopOtpBudgetAlertAt,
+  shopOtpSubjectKey,
+} from './shop-otp-policy';
 
 const OTP_TTL_MS = 5 * 60 * 1000; // 5 นาที
 /** ทรานแซกชันของ `bind` ลองซ้ำสูงสุดกี่ครั้งเมื่อโดน deadlock/serialization (Task 29 fix round 1 — เท่าปุ่มยกเลิกผูก) */
@@ -82,7 +96,13 @@ type IssuedOtp = {
   hash: string;
   phone: string;
   quotaKeys: string[];
+  /** CRM ก้อน 3 — แถวนับที่คืนเสมอเมื่อส่ง SMS ไม่สำเร็จ (งบ SMS ของหน้าร้าน: ส่งไม่ออก = ไม่มีค่าใช้จ่าย) · LINE = [] */
+  refundAlwaysKeys: string[];
   attemptsAtIssue: number;
+  /** tag Sentry ของ SMS ที่ล้ม — LINE = 'finance-verify' (ค่าเดิม) · หน้าร้าน = 'shop-account' */
+  flow: 'finance-verify' | 'shop-account';
+  /** หน้าร้าน — จำนวน SMS ของวันนี้หลังนับครั้งนี้ (ใช้ตัดสินจุดเตือน 80%) */
+  budgetUsed?: number;
 };
 
 // T4-C9: per-lineUserId lock — เดิมนับ "เบอร์ไม่พบ" ซึ่งกลายเป็น oracle ว่าเบอร์ไหนเป็นลูกค้า (M4)
@@ -142,6 +162,8 @@ export class VerificationService {
     // โมดูลนี้อยู่แล้ว จึงหยิบผ่าน ModuleRef (strict: false) ตอนใช้ แทนการ import โมดูลกลับเป็นวงจร
     // (precedent: ContractWorkflowService.resolveCreditApplier) · @Optional เพื่อ spec ที่ new service เอง
     @Optional() private moduleRef?: ModuleRef,
+    // CRM ก้อน 3 — แจ้งเจ้าของเมื่องบ SMS หน้าร้านถึง 80% (โมดูล staff-notify เป็น @Global · ไม่มี = ข้าม)
+    @Optional() private staffNotify?: StaffNotifyService,
   ) {}
 
   /**
@@ -259,17 +281,7 @@ export class VerificationService {
     now: Date,
   ): Promise<IssuedOtp | null> {
     const existing = await tx.chatbotOtpRequest.findUnique({ where: { lineUserId } });
-    if (existing && now.getTime() - existing.lastRequestAt.getTime() < OTP_REQUEST_COOLDOWN_MS) {
-      throw new BadRequestException(
-        this.cooldownMessage(
-          OTP_REQUEST_COOLDOWN_MS - (now.getTime() - existing.lastRequestAt.getTime()),
-        ),
-      );
-    }
-    // I1: ผิดครบแล้วในช่วงเดิม → ขอรหัสใหม่ไม่ได้จนหมดช่วง (เดิม upsert รีเซ็ต attempts เป็น 0 ทุกครั้ง)
-    if (existing && existing.expiresAt > now && existing.attempts >= OTP_MAX_ATTEMPTS) {
-      throw new BadRequestException(this.lockedOutMessage(existing.expiresAt, now));
-    }
+    this.assertRequestAllowed(existing, now);
     const decoy = async (): Promise<null> => {
       await this.writeOtpRow(tx, lineUserId, existing, now, {
         customerId: DECOY_CUSTOMER_ID,
@@ -295,17 +307,7 @@ export class VerificationService {
       return decoy();
     }
 
-    // Search with multiple Thai phone formats (DB may store 0812345678 or 081-234-5678)
-    const digits = phone.replace(/\D/g, '');
-    const phoneVariants = [digits];
-    if (digits.length === 10) {
-      phoneVariants.push(`${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`);
-      phoneVariants.push(`${digits.slice(0, 3)}-${digits.slice(3)}`);
-    }
-    const customer = await tx.customer.findFirst({
-      where: { phone: { in: phoneVariants }, deletedAt: null },
-      select: { id: true, name: true, phone: true },
-    });
+    const customer = await this.findCustomerByPhone(tx, phone);
 
     // ค้นเจอด้วยเบอร์ แปลว่ามีเบอร์ — กันชนิด null จาก schema (ผู้สนใจจากแชทไม่มีทางถูกค้นเจอทางนี้)
     const customerPhone = customer?.phone;
@@ -356,7 +358,15 @@ export class VerificationService {
       phone: customerPhone,
       hash,
     });
-    return { otp, hash, phone: customerPhone, quotaKeys, attemptsAtIssue };
+    return {
+      otp,
+      hash,
+      phone: customerPhone,
+      quotaKeys,
+      refundAlwaysKeys: [],
+      attemptsAtIssue,
+      flow: 'finance-verify',
+    };
   }
 
   /**
@@ -434,44 +444,9 @@ export class VerificationService {
       };
     }
 
-    // I1: กิน attempt ก่อนเทียบรหัสด้วย UPDATE … WHERE attempts < max AND expires_at > now RETURNING
-    // คำสั่งเดียว — คำขอขนานกี่ตัวก็ได้ไม่เกิน OTP_MAX_ATTEMPTS ครั้งต่อรหัส (เดิมอ่าน → เทียบ → increment
-    // แยกกัน ⇒ ยิงขนานได้เกิน 3) · เทียบกับแถวที่ UPDATE คืนมา ไม่ใช่แถวที่อ่านไว้ก่อนหน้า
+    // I1: กิน attempt ก่อนเทียบรหัส (UPDATE … RETURNING คำสั่งเดียว) — ตัวเดียวกับหน้าร้าน (consumeAndMatchOtp)
     const now = new Date();
-    const [consumed] = await this.prisma.chatbotOtpRequest.updateManyAndReturn({
-      where: {
-        lineUserId: params.lineUserId,
-        attempts: { lt: OTP_MAX_ATTEMPTS },
-        expiresAt: { gt: now },
-      },
-      data: { attempts: { increment: 1 } },
-    });
-    if (!consumed) {
-      // ไม่ได้ attempt — แยกเหตุจากแถวปัจจุบัน
-      const current = await this.prisma.chatbotOtpRequest.findUnique({
-        where: { lineUserId: params.lineUserId },
-      });
-      if (!current) throw new BadRequestException('กรุณาขอ OTP ใหม่');
-      if (current.expiresAt <= now) {
-        await this.prisma.chatbotOtpRequest.deleteMany({ where: { id: current.id } });
-        throw new BadRequestException('OTP หมดอายุ กรุณาขอใหม่');
-      }
-      if (current.attempts >= OTP_MAX_ATTEMPTS) {
-        // ผิดครบแล้ว — คงแถวไว้จนหมดช่วง (ลบ = ขอใหม่แล้วได้ attempts ใหม่ทันที)
-        throw new BadRequestException(this.lockedOutMessage(current.expiresAt, now));
-      }
-      // แถวถูกเขียนใหม่ระหว่างคำสั่ง (ขอรหัสใหม่พร้อมกัน) — ให้ลองอีกครั้ง ไม่เทียบรหัสโดยไม่กิน attempt
-      throw new BadRequestException('กรุณาลองใหม่อีกครั้ง');
-    }
-
-    if (!this.otpMatches(otpInput, consumed.hash)) {
-      const remaining = OTP_MAX_ATTEMPTS - consumed.attempts;
-      throw new BadRequestException(
-        remaining > 0
-          ? `OTP ไม่ถูกต้อง (เหลือ ${remaining} ครั้ง)`
-          : this.lockedOutMessage(consumed.expiresAt, now),
-      );
-    }
+    const consumed = await this.consumeAndMatchOtp(params.lineUserId, otpInput, now);
 
     // ✅ Verified — bind
     const customer = await this.prisma.customer.findUnique({
@@ -494,6 +469,74 @@ export class VerificationService {
       customerId: customer.id,
       customerName: customer.name,
       consentRecordedAt: consentRecordedAt.toISOString(),
+    };
+  }
+
+  /**
+   * CRM ก้อน 3 — ขอรหัสจากหน้าร้าน: เจ้าของคำขอ = แถว PENDING ของ `shop_account_sessions` (คีย์ `shop:<id>`) · ใช้ตัวสร้างรหัส ·
+   * แถวหลอก · cooldown 60 วิ (ล็อก `otp-request:shop:<id>`) · เวลาตอบขั้นต่ำ ชุดเดียวกับ LINE · เพดานแยก: 3 รหัส/ลูกค้า/วัน + งบ SMS รวม
+   * ของหน้าร้าน (ตัดสินก่อนค้นเบอร์ — งบหมด = 429 ข้อความเดียวทุกเบอร์) · **ไม่ใช้โหมดทดสอบ** (session หน้าร้านเปิดข้อมูลสัญญาทันที)
+   */
+  async requestShopOtp(params: { pendingSessionId: string; phone: string }): Promise<{
+    maskedPhone: string;
+    expiresInSeconds: number;
+  }> {
+    const phone = this.normalizePhone(params.phone);
+    if (!phone) throw new BadRequestException('เบอร์โทรไม่ถูกต้อง');
+
+    const startedAt = Date.now();
+    const response = {
+      maskedPhone: maskPhone(phone),
+      expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
+    };
+    const key = shopOtpSubjectKey(params.pendingSessionId);
+    const budget = await readShopOtpDailySmsBudget(this.prisma);
+    const issued = await this.withOtpRequestLock(key, (tx) =>
+      this.issueShopOtpLocked(tx, key, phone, budget, new Date()),
+    );
+    if (issued) {
+      this.dispatchOtpSms(key, issued);
+      this.alertShopBudgetIfThreshold(issued.budgetUsed, budget);
+    }
+    await this.waitForResponseFloor(startedAt);
+    return response;
+  }
+
+  /**
+   * CRM ก้อน 3 — ยืนยันรหัสของหน้าร้าน: กิน attempt แบบ atomic ชุดเดียวกับ LINE · ถูก = คืนลูกค้า (ไม่ผูกอะไรกับ LINE) ·
+   * **ไม่ลบแถว OTP** — `ShopAccountSessionService.verify` ลบในธุรกรรมเดียวกับการเปิด session · เบอร์ของลูกค้าเปลี่ยนหลังส่งรหัส =
+   * ไม่ผ่าน (รหัสพิสูจน์เบอร์เดิม)
+   */
+  async verifyShopOtp(params: { pendingSessionId: string; otp: string }): Promise<{
+    customerId: string;
+    customerName: string;
+    customerPhone: string;
+    otpRowId: string;
+  }> {
+    const otpInput = params.otp.replace(/\D/g, '');
+    if (otpInput.length !== OTP_LENGTH) {
+      throw new BadRequestException(`รหัส OTP ต้องเป็นตัวเลข ${OTP_LENGTH} หลัก`);
+    }
+    const consumed = await this.consumeAndMatchOtp(
+      shopOtpSubjectKey(params.pendingSessionId),
+      otpInput,
+      new Date(),
+    );
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: consumed.customerId, deletedAt: null },
+      select: { id: true, name: true, phone: true },
+    });
+    const sentTo = this.normalizePhone(consumed.phone);
+    const current = customer?.phone ? this.normalizePhone(customer.phone) : null;
+    if (!customer?.phone || !sentTo || sentTo !== current) {
+      await this.prisma.chatbotOtpRequest.deleteMany({ where: { id: consumed.id } });
+      throw new NotFoundException('ไม่พบข้อมูลลูกค้า');
+    }
+    return {
+      customerId: customer.id,
+      customerName: customer.name,
+      customerPhone: customer.phone,
+      otpRowId: consumed.id,
     };
   }
 
@@ -815,21 +858,18 @@ export class VerificationService {
     return `รบกวนรอ ${Math.ceil(waitMs / 1000)} วินาทีก่อนขอ OTP ใหม่`;
   }
 
-  /** M1: ส่ง SMS โดยไม่ให้ requestOtp รอผล — ล้มเมื่อไร handleSmsFailure เก็บกวาด (ไม่ throw ออกไป) */
-  private dispatchOtpSms(lineUserId: string, issued: IssuedOtp): void {
+  /** M1: ส่ง SMS โดยไม่ให้ผู้ขอรอผล — ล้มเมื่อไร handleSmsFailure เก็บกวาด (ไม่ throw ออกไป) · `subjectKey` = คีย์แถว OTP */
+  private dispatchOtpSms(subjectKey: string, issued: IssuedOtp): void {
     let sending: Promise<unknown>;
     try {
-      sending = this.notifications.sendSmsFromQueue(
-        issued.phone,
-        `BESTCHOICE: รหัส OTP ของคุณคือ ${issued.otp} (ใช้ได้ใน 5 นาที)`,
-      );
+      sending = this.notifications.sendSmsFromQueue(issued.phone, otpSmsText(issued.otp));
     } catch (err) {
       sending = Promise.reject(err);
     }
     const dispatch: Promise<void> = sending
       .then(
         () => this.logger.log(`[Verify] OTP sent to ${maskPhone(issued.phone)}`),
-        (err: unknown) => this.handleSmsFailure(lineUserId, issued, err),
+        (err: unknown) => this.handleSmsFailure(subjectKey, issued, err),
       )
       // Task 21 R-3: logger/Sentry ที่โยนเองต้องไม่กลายเป็น unhandled rejection (งานนี้ไม่มีใครรอ)
       .catch(() => undefined)
@@ -845,22 +885,29 @@ export class VerificationService {
    * จริงทุกกรณี แม้ provider ล่ม
    */
   private async handleSmsFailure(
-    lineUserId: string,
+    subjectKey: string,
     issued: IssuedOtp,
     err: unknown,
   ): Promise<void> {
     this.logger.error(`[Verify] SMS send failed: ${err instanceof Error ? err.message : err}`);
-    Sentry.captureException(err, { tags: { kind: 'otp-sms', flow: 'finance-verify' } });
+    Sentry.captureException(err, { tags: { kind: 'otp-sms', flow: issued.flow } });
     try {
+      // CRM ก้อน 3 — งบ SMS ของหน้าร้าน: ส่งไม่ออก = ไม่มีค่าใช้จ่าย คืนเสมอ (ไม่ขึ้นกับว่ารหัสถูกเดาหรือยัง)
+      for (const key of issued.refundAlwaysKeys) {
+        await this.prisma.chatbotOtpRequest.updateMany({
+          where: { lineUserId: key, attempts: { gt: 0 } },
+          data: { attempts: { decrement: 1 } },
+        });
+      }
       const discard = { hash: this.decoyHash(), lastRequestAt: new Date(0) };
       const unguessed = await this.prisma.chatbotOtpRequest.updateMany({
-        where: { lineUserId, hash: issued.hash, attempts: issued.attemptsAtIssue },
+        where: { lineUserId: subjectKey, hash: issued.hash, attempts: issued.attemptsAtIssue },
         data: discard,
       });
       if (unguessed.count !== 1) {
         // รหัสถูกเดาไปแล้ว (หรือถูกแทนด้วยรหัสใหม่) — ยังทิ้งรหัสนี้ถ้าแถวยังถืออยู่ แต่ไม่คืนโควตา
         await this.prisma.chatbotOtpRequest.updateMany({
-          where: { lineUserId, hash: issued.hash },
+          where: { lineUserId: subjectKey, hash: issued.hash },
           data: discard,
         });
         return;
@@ -876,7 +923,7 @@ export class VerificationService {
         `[Verify] SMS failure cleanup failed: ${cleanupErr instanceof Error ? cleanupErr.message : cleanupErr}`,
       );
       Sentry.captureException(cleanupErr, {
-        tags: { kind: 'otp-sms-cleanup', flow: 'finance-verify' },
+        tags: { kind: 'otp-sms-cleanup', flow: issued.flow },
       });
     }
   }
@@ -899,6 +946,255 @@ export class VerificationService {
       level: 'warning',
       tags: { kind: 'otp-quota', flow: 'finance-verify', scope },
       extra: { customerId, linePrefix: lineUserId.slice(0, 8) },
+    });
+  }
+
+  /** cooldown 60 วิ + ผิดครบแล้วล็อกจนหมดช่วง — LINE และหน้าร้านใช้ร่วมกัน (ข้อความเดิม) */
+  private assertRequestAllowed(
+    existing: { lastRequestAt: Date; expiresAt: Date; attempts: number } | null,
+    now: Date,
+  ): void {
+    if (existing && now.getTime() - existing.lastRequestAt.getTime() < OTP_REQUEST_COOLDOWN_MS) {
+      throw new BadRequestException(
+        this.cooldownMessage(
+          OTP_REQUEST_COOLDOWN_MS - (now.getTime() - existing.lastRequestAt.getTime()),
+        ),
+      );
+    }
+    // I1: ผิดครบแล้วในช่วงเดิม → ขอรหัสใหม่ไม่ได้จนหมดช่วง (เดิม upsert รีเซ็ต attempts เป็น 0 ทุกครั้ง)
+    if (existing && existing.expiresAt > now && existing.attempts >= OTP_MAX_ATTEMPTS) {
+      throw new BadRequestException(this.lockedOutMessage(existing.expiresAt, now));
+    }
+  }
+
+  /**
+   * ค้นลูกค้าจากเบอร์ข้อความหลายรูปแบบ (DB อาจเก็บ 0812345678 หรือ 081-234-5678) — LINE และหน้าร้านใช้ตัวเดียวกัน ·
+   * CRM ก้อน 3: เบอร์เดียวกันมีลูกค้าที่ยังไม่ถูกลบหลายคน (ข้อมูลเก่า — database.md หัวข้อล็อกเบอร์หลัก) ⇒ เลือกคนที่สร้างก่อนแบบแน่นอน
+   * (เดิม `findFirst` ไม่มี orderBy = สุ่ม)
+   */
+  private findCustomerByPhone(client: Prisma.TransactionClient, phone: string) {
+    const digits = phone.replace(/\D/g, '');
+    const phoneVariants = [digits];
+    if (digits.length === 10) {
+      phoneVariants.push(`${digits.slice(0, 3)}-${digits.slice(3, 6)}-${digits.slice(6)}`);
+      phoneVariants.push(`${digits.slice(0, 3)}-${digits.slice(3)}`);
+    }
+    return client.customer.findFirst({
+      where: { phone: { in: phoneVariants }, deletedAt: null },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, name: true, phone: true },
+    });
+  }
+
+  /**
+   * I1: กิน attempt ก่อนเทียบรหัสด้วย UPDATE … WHERE attempts < max AND expires_at > now RETURNING คำสั่งเดียว — คำขอขนานกี่ตัวก็ได้
+   * ไม่เกิน OTP_MAX_ATTEMPTS ครั้งต่อรหัส (เดิมอ่าน → เทียบ → increment แยกกัน ⇒ ยิงขนานได้เกิน 3) · เทียบกับแถวที่ UPDATE คืนมา
+   * ไม่ใช่แถวที่อ่านไว้ก่อนหน้า · `key` = lineUserId (LINE) หรือ `shop:<id>` (หน้าร้าน)
+   */
+  private async consumeAndMatchOtp(
+    key: string,
+    otpInput: string,
+    now: Date,
+  ): Promise<ChatbotOtpRequest> {
+    const [consumed] = await this.prisma.chatbotOtpRequest.updateManyAndReturn({
+      where: {
+        lineUserId: key,
+        attempts: { lt: OTP_MAX_ATTEMPTS },
+        expiresAt: { gt: now },
+      },
+      data: { attempts: { increment: 1 } },
+    });
+    if (!consumed) {
+      // ไม่ได้ attempt — แยกเหตุจากแถวปัจจุบัน
+      const current = await this.prisma.chatbotOtpRequest.findUnique({
+        where: { lineUserId: key },
+      });
+      if (!current) throw new BadRequestException('กรุณาขอ OTP ใหม่');
+      if (current.expiresAt <= now) {
+        await this.prisma.chatbotOtpRequest.deleteMany({ where: { id: current.id } });
+        throw new BadRequestException('OTP หมดอายุ กรุณาขอใหม่');
+      }
+      if (current.attempts >= OTP_MAX_ATTEMPTS) {
+        // ผิดครบแล้ว — คงแถวไว้จนหมดช่วง (ลบ = ขอใหม่แล้วได้ attempts ใหม่ทันที)
+        throw new BadRequestException(this.lockedOutMessage(current.expiresAt, now));
+      }
+      // แถวถูกเขียนใหม่ระหว่างคำสั่ง (ขอรหัสใหม่พร้อมกัน) — ให้ลองอีกครั้ง ไม่เทียบรหัสโดยไม่กิน attempt
+      throw new BadRequestException('กรุณาลองใหม่อีกครั้ง');
+    }
+
+    if (!this.otpMatches(otpInput, consumed.hash)) {
+      const remaining = OTP_MAX_ATTEMPTS - consumed.attempts;
+      throw new BadRequestException(
+        remaining > 0
+          ? `OTP ไม่ถูกต้อง (เหลือ ${remaining} ครั้ง)`
+          : this.lockedOutMessage(consumed.expiresAt, now),
+      );
+    }
+    return consumed;
+  }
+
+  /**
+   * ขั้นขอรหัสของหน้าร้านใต้ล็อกของแถว PENDING นี้ — คืนรหัสที่ต้องส่ง SMS หรือ null (แถวหลอก: ไม่พบเบอร์ / เกินโควตาลูกค้า / งบเต็มระหว่างทาง)
+   * งบหมดตัดสิน**ก่อนค้นเบอร์** ⇒ ทุกเบอร์ได้ 429 ข้อความเดียว ไม่บอกว่าเบอร์มีในระบบ · แถวหลอกไม่กินงบ (นับเฉพาะ SMS ที่ส่งจริง)
+   */
+  private async issueShopOtpLocked(
+    tx: Prisma.TransactionClient,
+    key: string,
+    phone: string,
+    budget: number,
+    now: Date,
+  ): Promise<IssuedOtp | null> {
+    const existing = await tx.chatbotOtpRequest.findUnique({ where: { lineUserId: key } });
+    this.assertRequestAllowed(existing, now);
+
+    const budgetRow = await tx.chatbotOtpRequest.findUnique({
+      where: { lineUserId: SHOP_OTP_SMS_BUDGET_KEY },
+    });
+    const usedToday = budgetRow && budgetRow.expiresAt > now ? budgetRow.attempts : 0;
+    if (budget <= 0 || usedToday >= budget) throw this.shopBudgetExhausted();
+
+    const decoy = async (): Promise<null> => {
+      await this.writeOtpRow(tx, key, existing, now, {
+        customerId: DECOY_CUSTOMER_ID,
+        phone,
+        hash: this.decoyHash(),
+      });
+      return null;
+    };
+
+    const customer = await this.findCustomerByPhone(tx, phone);
+    const customerPhone = customer?.phone;
+    if (!customer || !customerPhone) {
+      this.logger.log(`[Verify] shop OTP requested for unknown phone (decoy)`);
+      return decoy();
+    }
+
+    const quotaKey = `${SHOP_OTP_QUOTA_KEY_PREFIX}${customer.id}`;
+    if (
+      !(await this.consumeDailyQuota(
+        tx,
+        quotaKey,
+        customer.id,
+        SHOP_OTP_DAILY_REQUESTS_PER_CUSTOMER,
+        now,
+      ))
+    ) {
+      this.reportShopQuotaHit(customer.id);
+      return decoy();
+    }
+
+    const budgetUsed = await this.consumeShopSmsBudget(tx, budget, now);
+    if (budgetUsed === null) {
+      // งบเต็มระหว่างทาง (คำขออื่นนับไปก่อน) — คืนโควตาลูกค้า ตอบเหมือนสำเร็จ ไม่ส่ง SMS (เบอร์ไม่พบก็ได้คำตอบนี้)
+      await tx.chatbotOtpRequest.updateMany({
+        where: { lineUserId: quotaKey, attempts: { gt: 0 } },
+        data: { attempts: { decrement: 1 } },
+      });
+      return decoy();
+    }
+
+    const otp = this.generateOtp();
+    const hash = this.hashOtp(otp);
+    const attemptsAtIssue = await this.writeOtpRow(tx, key, existing, now, {
+      customerId: customer.id,
+      phone: customerPhone,
+      hash,
+    });
+    return {
+      otp,
+      hash,
+      phone: customerPhone,
+      quotaKeys: [quotaKey],
+      refundAlwaysKeys: [SHOP_OTP_SMS_BUDGET_KEY],
+      attemptsAtIssue,
+      flow: 'shop-account',
+      budgetUsed,
+    };
+  }
+
+  /** นับ SMS ของหน้าร้านวันนี้ 1 ครั้ง (แบบ `consumeDailyQuota` แต่คืนยอดหลังนับ) — งบเต็ม = null */
+  private async consumeShopSmsBudget(
+    client: Prisma.TransactionClient,
+    budget: number,
+    now: Date,
+  ): Promise<number | null> {
+    const { year, month, day } = bangkokCalendarParts(now);
+    const windowEnd = bangkokMidnight(year, month, day + 1);
+    await client.chatbotOtpRequest.deleteMany({
+      where: { lineUserId: SHOP_OTP_SMS_BUDGET_KEY, expiresAt: { lte: now } },
+    });
+    await client.chatbotOtpRequest.createMany({
+      data: [
+        {
+          lineUserId: SHOP_OTP_SMS_BUDGET_KEY,
+          customerId: DECOY_CUSTOMER_ID,
+          phone: '',
+          hash: '',
+          expiresAt: windowEnd,
+          attempts: 0,
+          lastRequestAt: now,
+        },
+      ],
+      skipDuplicates: true,
+    });
+    const [row] = await client.chatbotOtpRequest.updateManyAndReturn({
+      where: { lineUserId: SHOP_OTP_SMS_BUDGET_KEY, attempts: { lt: budget } },
+      data: { attempts: { increment: 1 }, lastRequestAt: now },
+    });
+    return row ? row.attempts : null;
+  }
+
+  private shopBudgetExhausted(): HttpException {
+    return new HttpException(
+      { code: SHOP_OTP_BUDGET_EXHAUSTED_CODE, message: SHOP_OTP_BUDGET_EXHAUSTED_MESSAGE },
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+  }
+
+  /**
+   * ใช้งบถึง 80% = Sentry warning + แจ้งเจ้าของทาง LINE พนักงาน (dedupe ต่อวันไทย) — ไม่ throw ไม่ให้คำตอบรอ
+   * (ถูกเรียกหลังส่ง SMS แล้ว ⇒ logger/Sentry ที่โยนเองต้องไม่ทำให้ผู้ขอได้ 500 ทั้งที่รหัสออกไปแล้ว)
+   */
+  private alertShopBudgetIfThreshold(used: number | undefined, budget: number): void {
+    const alertAt = shopOtpBudgetAlertAt(budget);
+    if (used === undefined || alertAt === null || used !== alertAt) return;
+    try {
+      this.logger.warn(`[Verify] shop OTP SMS budget reached ${used}/${budget}`);
+      Sentry.captureMessage('[Verify] shop OTP SMS budget reached 80%', {
+        level: 'warning',
+        tags: { kind: 'otp-quota', flow: 'shop-account', scope: 'shop-sms-budget' },
+        extra: { used, budget },
+      });
+    } catch {
+      // ไม่ให้การแจ้งเตือนทำให้คำขอล้ม
+    }
+    const staffNotify = this.staffNotify;
+    if (!staffNotify) return;
+    const notifying: Promise<void> = Promise.resolve()
+      .then(() =>
+        staffNotify.notify('shop.otp_budget', {
+          title: 'งบรหัส SMS หน้าร้านใช้ไปแล้ว 80%',
+          lines: [
+            `วันนี้ส่งรหัสยืนยันตัวตนทางหน้าร้านไปแล้ว ${used} จาก ${budget} ข้อความ`,
+            'ครบงบแล้วหน้าร้านจะส่งรหัสไม่ได้จนถึงเที่ยงคืน (LINE ไม่กระทบ)',
+          ],
+          dedupeKey: bangkokDateString(),
+        }),
+      )
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => this.smsDispatches.delete(notifying));
+    this.smsDispatches.add(notifying);
+  }
+
+  private reportShopQuotaHit(customerId: string): void {
+    this.logger.warn(`[Verify] daily shop OTP quota reached — customer ${customerId}`);
+    Sentry.captureMessage('[Verify] daily OTP request quota reached', {
+      level: 'warning',
+      tags: { kind: 'otp-quota', flow: 'shop-account', scope: 'shop-customer' },
+      extra: { customerId },
     });
   }
 

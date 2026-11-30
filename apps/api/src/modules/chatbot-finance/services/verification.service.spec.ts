@@ -226,6 +226,17 @@ describe('VerificationService', () => {
       );
     });
 
+    it('CRM ก้อน 3: เบอร์ซ้ำ — เลือกลูกค้าที่สร้างก่อนแบบแน่นอน (createdAt แล้ว id)', async () => {
+      prisma.customer.findFirst.mockResolvedValue({ id: 'c1', name: 'สมชาย', phone: '0891234567' });
+
+      await service.requestOtp({ lineUserId: 'U123', phone: '0891234567' });
+
+      expect(prisma.customer.findFirst.mock.calls[0][0].orderBy).toEqual([
+        { createdAt: 'asc' },
+        { id: 'asc' },
+      ]);
+    });
+
     it('enforces cooldown (60s)', async () => {
       prisma.chatbotOtpRequest.findUnique.mockResolvedValue({
         lastRequestAt: new Date(), // just now

@@ -34,7 +34,7 @@ describe('StaffNotifyController', () => {
     const res = await controller.getRules();
     expect(res).toMatchObject({ configured: true, groupTargets: 2, usage: { used: 12, cap: 280, monthKey: '2026-10' }, monthlyCap: 280 });
     expect(res.webhookUrl).toMatch(/\/api\/webhooks\/line-staff$/);
-    expect(res.catalog).toHaveLength(18);
+    expect(res.catalog).toHaveLength(19);
     expect(res.catalog[0]).toMatchObject({ key: 'recurring_bill', group: 'บิลประจำ', defaults: { roles: ['OWNER', 'ACCOUNTANT'] } });
     expect(res.rules['stock.low']).toEqual(RULES['stock.low']);
     expect(res.unlinkedUsers).toEqual([{ id: 'u2', name: 'สมหญิง', role: 'ACCOUNTANT', branchName: null }]);

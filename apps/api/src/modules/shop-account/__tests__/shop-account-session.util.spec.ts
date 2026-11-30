@@ -124,4 +124,38 @@ describe('shop-account-session.util', () => {
       data: { revokedAt: now, revokedById: 'u1', revokeReason: 'STAFF' },
     });
   });
+
+  it('revokeShopAccountSessions: ระบุแถวด้วย id ได้', async () => {
+    const now = new Date('2026-11-30T05:00:00.000Z');
+    const client = {
+      shopAccountSession: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    await expect(
+      revokeShopAccountSessions(client as never, { id: 's1' }, 'LOGOUT', null, now),
+    ).resolves.toBe(1);
+    expect(client.shopAccountSession.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 's1',
+        status: 'ACTIVE',
+        revokedAt: null,
+        deletedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { revokedAt: now, revokedById: null, revokeReason: 'LOGOUT' },
+    });
+  });
+
+  it.each([
+    ['id ไม่มีค่า', { id: undefined }],
+    ['customerId ไม่มีค่า', { customerId: undefined }],
+    ['id ว่าง', { id: '' }],
+    ['customerId ช่องว่างล้วน', { customerId: '  ' }],
+    ['ไม่ระบุอะไรเลย', {}],
+  ])('revokeShopAccountSessions: %s = ปฏิเสธ ไม่ยกเลิก session ทั้งระบบ', async (_label, where) => {
+    const client = { shopAccountSession: { updateMany: jest.fn() } };
+    await expect(
+      revokeShopAccountSessions(client as never, where as never, 'STAFF', 'u1'),
+    ).rejects.toThrow('ต้องระบุ id หรือ customerId');
+    expect(client.shopAccountSession.updateMany).not.toHaveBeenCalled();
+  });
 });

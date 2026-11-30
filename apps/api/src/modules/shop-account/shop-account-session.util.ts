@@ -122,7 +122,8 @@ export function toSessionView(p: ShopAccountPrincipal): ShopAccountSessionView {
 
 /**
  * ยกเลิก session ที่ยังใช้ได้ — ลูกค้าออกจากระบบ (แถวเดียว / ทุกเครื่อง) หรือพนักงานยกเลิกให้ · คืนจำนวนแถวที่ยกเลิก ·
- * เรียกใน tx ของผู้เรียกได้ (managed) · audit เป็นหน้าที่ของผู้เรียก (หลัง commit)
+ * เรียกใน tx ของผู้เรียกได้ (managed) · audit เป็นหน้าที่ของผู้เรียก (หลัง commit) ·
+ * ค่าระบุแถวว่าง/ไม่มี = throw — Prisma ตัดเงื่อนไขที่เป็น `undefined` ทิ้ง ถ้าปล่อยผ่านจะยกเลิก session ของทุกคน
  */
 export async function revokeShopAccountSessions(
   client: Pick<Prisma.TransactionClient, 'shopAccountSession'>,
@@ -131,6 +132,10 @@ export async function revokeShopAccountSessions(
   revokedById: string | null,
   now: Date = new Date(),
 ): Promise<number> {
+  const scope: unknown = 'id' in where ? where.id : where.customerId;
+  if (typeof scope !== 'string' || scope.trim() === '') {
+    throw new Error('revokeShopAccountSessions: ต้องระบุ id หรือ customerId ที่ไม่ว่าง');
+  }
   const { count } = await client.shopAccountSession.updateMany({
     where: { ...where, status: 'ACTIVE', revokedAt: null, deletedAt: null, expiresAt: { gt: now } },
     data: { revokedAt: now, revokedById, revokeReason: reason },

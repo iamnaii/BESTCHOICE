@@ -1,6 +1,7 @@
 jest.mock('@sentry/nestjs', () => ({ captureException: jest.fn(), captureMessage: jest.fn() }));
 
-import { HttpException, INestApplication } from '@nestjs/common';
+import { HttpException, INestApplication, NotFoundException } from '@nestjs/common';
+import { Readable } from 'stream';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -18,6 +19,8 @@ import { LiffAfterSalesService } from '../../line-oa/liff-after-sales.service';
 import { ContractPaymentService } from '../../contracts/contract-payment.service';
 import { ShopAccountPaymentController } from '../shop-account-payment.controller';
 import { ShopAccountPaymentService } from '../shop-account-payment.service';
+import { DocumentsService } from '../../contracts/documents.service';
+import { SaleReceiptPdfService } from '../../sales/services/sale-receipt-pdf.service';
 
 /**
  * CRM ก้อน 3 — `/api/shop/account/*` ผ่าน HTTP จริง (`configureApp` ตัวเดียวกับ prod + `CsrfGuard` กลาง):
@@ -48,7 +51,11 @@ describe('/api/shop/account (HTTP)', () => {
     getProfile: jest.fn(),
     getReceipts: jest.fn(),
     findContractForCustomer: jest.fn(),
+    resolveDownloadDocumentId: jest.fn(),
+    assertOwnSaleReceipt: jest.fn(),
   };
+  const documents = { getDocumentStream: jest.fn() };
+  const saleReceipts = { generate: jest.fn() };
   const warranty = { getWarrantiesForCustomer: jest.fn() };
   const afterSales = { getCasesForCustomer: jest.fn() };
   const contractPayment = {
@@ -73,6 +80,8 @@ describe('/api/shop/account (HTTP)', () => {
         { provide: LiffAfterSalesService, useValue: afterSales },
         { provide: ContractPaymentService, useValue: contractPayment },
         { provide: ShopAccountPaymentService, useValue: payments },
+        { provide: DocumentsService, useValue: documents },
+        { provide: SaleReceiptPdfService, useValue: saleReceipts },
         { provide: APP_GUARD, useClass: CsrfGuard },
       ],
     })
@@ -326,5 +335,46 @@ describe('/api/shop/account (HTTP)', () => {
       .get('/api/shop/account/pay/not-a-uuid/status')
       .set('Cookie', '__session=active-token')
       .expect(400);
+  });
+
+  it('ดาวน์โหลดด้วย cookie: ตรวจเจ้าของด้วยรหัสลูกค้าใน session · ไม่ใช่เจ้าของ = 404 · ไม่มี session = 401 · no-store', async () => {
+    portal.resolveDownloadDocumentId.mockImplementation(
+      async (customerId: string, _kind: string, id: string) => {
+        if (id === 'other') throw new NotFoundException('ไม่พบสัญญา');
+        return `doc-${customerId}`;
+      },
+    );
+    documents.getDocumentStream.mockImplementation(async () => ({
+      stream: Readable.from([Buffer.from('%PDF-1.4 test')]),
+      filename: 'สัญญา.pdf',
+      contentType: 'application/pdf',
+    }));
+    portal.assertOwnSaleReceipt.mockResolvedValue(undefined);
+    saleReceipts.generate.mockResolvedValue({ pdf: Buffer.from('%PDF-sale'), saleNumber: 'S-1' });
+    const get = (path: string, cookie = true) => {
+      const r = request(app.getHttpServer()).get(`/api/shop/account/${path}`);
+      return cookie ? r.set('Cookie', '__session=active-token') : r;
+    };
+
+    await get('contracts/con-1/document', false).expect(401);
+    const doc = await get('contracts/con-1/document').expect(200);
+    expect(doc.headers['content-type']).toContain('application/pdf');
+    expect(doc.headers['cache-control']).toContain('no-store');
+    expect(portal.resolveDownloadDocumentId).toHaveBeenCalledWith(
+      'c-1',
+      'contract-document',
+      'con-1',
+    );
+    expect(documents.getDocumentStream).toHaveBeenCalledWith('doc-c-1');
+    await get('contracts/other/document').expect(404);
+
+    await get('receipts/r-1/download').expect(200);
+    expect(portal.resolveDownloadDocumentId).toHaveBeenCalledWith('c-1', 'receipt', 'r-1');
+
+    const sale = await get('sales/s-1/receipt').expect(200);
+    expect(sale.headers['cache-control']).toContain('no-store');
+    expect(portal.assertOwnSaleReceipt).toHaveBeenCalledWith('c-1', 's-1');
+    expect(saleReceipts.generate).toHaveBeenCalledWith('s-1', null);
+    await get('sales/s-1/receipt', false).expect(401);
   });
 });

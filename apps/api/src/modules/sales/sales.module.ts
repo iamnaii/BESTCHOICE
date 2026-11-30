@@ -19,6 +19,6 @@ import { IntegrationsModule } from '../integrations/integrations.module';
   // SalesReceiptPublicController = route สาธารณะผ่าน token (ไม่มี guard) — ดู security.md `sales-receipt-public`
   controllers: [SalesController, SalesReceiptPublicController],
   providers: [SalesService, SaleVoidService, SaleWarrantyNotifierService, SaleReceiptTokenService, SaleReceiptPdfService, SaleReceiptLineService],
-  exports: [SalesService, SaleVoidService],
+  exports: [SalesService, SaleVoidService, SaleReceiptPdfService],
 })
 export class SalesModule {}

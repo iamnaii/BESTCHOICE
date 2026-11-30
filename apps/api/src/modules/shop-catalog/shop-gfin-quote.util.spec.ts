@@ -3,10 +3,12 @@ import { GFIN_SETTINGS_DEFAULTS, type GfinSettings } from '../gfin-config/gfin-s
 import {
   computeShopGfinQuote,
   pickDefaultMonths,
+  quoteCardRate2,
   resolveShopGfinPlan,
   toGfinFactorRow,
   toGfinMappingRows,
   toGfinRuleRows,
+  type ShopGfinContext,
   type ShopGfinProduct,
 } from './shop-gfin-quote.util';
 
@@ -117,7 +119,7 @@ describe('computeShopGfinQuote', () => {
     });
   };
 
-  it('ตัวอย่างหลัก: ราคา 19,900 → ดาวน์ 4,200 ผ่อน 2,923 × 12', () => {
+  it('ตัวอย่างหลัก: ราคา 19,900 → ดาวน์ 4,200 ผ่อน 2,923 × 12 · ดาวน์ขั้นต่ำ 4,200', () => {
     // ราคาส่ง 22,500 · ดาวน์ตามสูตร 6,750 − ส่วนต่าง 2,600 = 4,150 → ปัดขึ้นหลักร้อย 4,200
     expect(quote('19900')).toEqual({
       ok: true,
@@ -125,6 +127,8 @@ describe('computeShopGfinQuote', () => {
       downAmount: 4200,
       financedAmount: 15750,
       months: 12,
+      minDownAmount: 4200,
+      atMinimum: false,
     });
   });
 
@@ -133,14 +137,23 @@ describe('computeShopGfinQuote', () => {
     expect(quote('15000')).toMatchObject({ ok: true, downAmount: 0, monthlyPayment: 2923, months: 12 });
   });
 
-  it('ไม่ส่ง % ดาวน์ = ดาวน์ขั้นต่ำ · ส่งต่ำกว่าขั้นต่ำ = ยกขึ้นเป็นขั้นต่ำ', () => {
-    expect(quote('19900', { downPct: new Decimal('0.10') })).toEqual(quote('19900'));
+  it('ไม่ส่ง % ดาวน์ = ดาวน์ขั้นต่ำ · ส่งต่ำกว่าขั้นต่ำ = ยกขึ้นเป็นขั้นต่ำ + atMinimum', () => {
+    expect(quote('19900', { downPct: new Decimal('0.10') })).toEqual({
+      ...quote('19900'),
+      atMinimum: true,
+    });
   });
 
   it('ส่ง % ดาวน์สูงกว่าขั้นต่ำ → ดาวน์เพิ่ม ยอดจัดลด', () => {
     const r = quote('19900', { downPct: new Decimal('0.50') });
     // ดาวน์ตามสูตร 11,250 − 2,600 = 8,650 → 8,700 · ยอดจัด 11,250
     expect(r).toMatchObject({ ok: true, downAmount: 8700, financedAmount: 11250 });
+  });
+
+  it('ส่ง % เกินเพดาน GFIN (maxDownPct 80%) → ตรึงที่ 80% (0.9 ได้แผนเดียวกับ 0.8)', () => {
+    expect(quote('19900', { downPct: new Decimal('0.9') })).toEqual(
+      quote('19900', { downPct: new Decimal('0.8') }),
+    );
   });
 
   it('ไม่มีเรทของงวดนั้น → no_rate_factor', () => {
@@ -152,5 +165,185 @@ describe('computeShopGfinQuote', () => {
     expect(r.ok).toBe(false);
     expect(!r.ok && r.reason).toBe('invalid');
     expect(!r.ok && r.errors?.length).toBeGreaterThan(0);
+  });
+
+  describe('ดาวน์เป็นบาท (downAmount — สเปค 2026-11-30)', () => {
+    it('มากกว่าขั้นต่ำ → ดาวน์ = เท่าที่ส่ง · ยอดจัด = ราคาขาย − ดาวน์', () => {
+      expect(quote('19900', { downAmount: 10000 })).toEqual({
+        ok: true,
+        monthlyPayment: 1875,
+        downAmount: 10000,
+        financedAmount: 9900,
+        months: 12,
+        minDownAmount: 4200,
+        atMinimum: false,
+      });
+    });
+
+    it('ไม่ลงหลักร้อย → ปัดขึ้น (4,250 → 4,300 · 2,897)', () => {
+      expect(quote('19900', { downAmount: 4250 })).toMatchObject({
+        downAmount: 4300,
+        financedAmount: 15600,
+        monthlyPayment: 2897,
+        atMinimum: false,
+      });
+    });
+
+    it('ต่ำกว่าขั้นต่ำ → แผนขั้นต่ำ + atMinimum · ปัดแล้วชนขั้นต่ำก็นับว่าต่ำกว่า (4,150 < 4,200)', () => {
+      for (const down of [2000, 4150]) {
+        expect(quote('19900', { downAmount: down })).toEqual({ ...quote('19900'), atMinimum: true });
+      }
+    });
+
+    it('เท่าขั้นต่ำพอดี → แผนขั้นต่ำตัวเดียวกับค่าตั้งต้น ไม่มีธง (ดาวน์เท่ากันได้ค่างวดเท่ากัน)', () => {
+      expect(quote('19900', { downAmount: 4200 })).toEqual(quote('19900'));
+    });
+
+    it('เพดาน 90% ของราคาขาย ปัดลงหลักร้อย (17,910 → 17,900 · ยอดจัด 2,000 · 459) — เมื่อเพดาน GFIN สูงกว่า', () => {
+      // maxDownPct 100: เพดาน GFIN = 22,500 − 2,600 = 19,900 > 17,900 ⇒ เพดาน 90% เป็นตัวตรึง
+      expect(
+        quote('19900', { downAmount: 50000, settings: { ...SETTINGS, maxDownPct: 100 } }),
+      ).toMatchObject({
+        downAmount: 17900,
+        financedAmount: 2000,
+        monthlyPayment: 459,
+        atMinimum: false,
+      });
+    });
+
+    it('เพดาน GFIN maxDownPct (80%) ของราคาส่ง: 17,900 → 15,400 · ดาวน์ที่แจ้ง GFIN 18,000 = 80% · เท่าแผน downPct 0.80', () => {
+      // ราคาส่ง 22,500 · ส่วนลดดาวน์ 2,600 · 0.8 × 22,500 − 2,600 = 15,400 (เดิมได้ 17,900 / 459 = แจ้ง GFIN 20,500 = 91.1%)
+      const r = quote('19900', { downAmount: 17900 });
+      expect(r).toEqual(quote('19900', { downPct: new Decimal('0.80') }));
+      expect(r).toMatchObject({
+        ok: true,
+        downAmount: 15400,
+        financedAmount: 4500,
+        monthlyPayment: 907,
+        atMinimum: false,
+      });
+      expect(quote('19900', { downAmount: 50000 })).toEqual(r);
+    });
+
+    it('เพดาน GFIN กับเครื่องฟรีดาวน์ (ราคา 15,000 · ส่วนลด 7,500): 13,500 → 10,500 = 0.8 × 22,500 − 7,500', () => {
+      const r = quote('15000', { downAmount: 13500 });
+      expect(r).toMatchObject({
+        ok: true,
+        downAmount: 10500,
+        financedAmount: 4500,
+        atMinimum: false,
+      });
+      expect(r).toEqual(quote('15000', { downPct: new Decimal('0.80') }));
+    });
+
+    it('ต่ำกว่าเพดานทั้งสอง → ไม่เปลี่ยน (15,300 ได้ 15,300)', () => {
+      expect(quote('19900', { downAmount: 15300 })).toMatchObject({
+        downAmount: 15300,
+        financedAmount: 4600,
+        atMinimum: false,
+      });
+    });
+
+    it('เพดาน GFIN ปัดลงหลักร้อย: ราคา 19,950 (ส่วนลด 2,550) เพดานดิบ 15,450 → 15,400 ไม่ใช่ 15,500', () => {
+      // 0.8 × 22,500 − 2,550 = 15,450 → ปัดลง 15,400 · แจ้ง GFIN 15,400 + 2,550 = 17,950 ≤ 18,000
+      // แผน downPct 0.80 ให้ดาวน์ 15,450 (ไม่ปัด) — ไม่ใช่ตัวเทียบ · เทียบกับแผนที่เงิน 15,400 ตรง ๆ (ต่ำกว่าเพดาน ไม่ถูกตรึง)
+      const at15400 = quote('19950', { downAmount: 15400 });
+      for (const downAmount of [20000, 15450]) {
+        const r = quote('19950', { downAmount });
+        expect(r).toMatchObject({
+          ok: true,
+          downAmount: 15400,
+          financedAmount: 4550,
+          atMinimum: false,
+        });
+        expect(r).toEqual(at15400);
+        if (!r.ok) throw new Error('quote failed');
+        expect(r.downAmount + 2550).toBeLessThanOrEqual(0.8 * 22500);
+      }
+    });
+
+    it('ยอดจัด ≤ 0 → invalid (ราคาขาย 26,000 สูงกว่าราคาส่ง 22,500 · เพดาน GFIN 100% ⇒ ดาวน์ 22,500)', () => {
+      expect(
+        quote('26000', { downAmount: 30000, settings: { ...SETTINGS, maxDownPct: 100 } }),
+      ).toEqual({ ok: false, reason: 'invalid', errors: ['เงินดาวน์ต้องน้อยกว่าราคาขาย'] });
+      // ค่าตั้งจริง (80%) ไม่ถึงกรณีนี้ — ตรึงที่ 0.8 × 22,500 = 18,000 · ยอดจัด 4,500
+      expect(quote('26000', { downAmount: 30000 })).toMatchObject({
+        ok: true,
+        downAmount: 18000,
+        financedAmount: 4500,
+        monthlyPayment: 907,
+        minDownAmount: 6800,
+        atMinimum: false,
+      });
+    });
+
+    it('ฟรีดาวน์ (ขั้นต่ำ 0) → ใส่เงินเท่าไรได้ดาวน์เท่านั้น', () => {
+      expect(quote('15000', { downAmount: 2000 })).toMatchObject({
+        downAmount: 2000,
+        financedAmount: 13000,
+        monthlyPayment: 2431,
+        minDownAmount: 0,
+        atMinimum: false,
+      });
+    });
+
+    it('ส่งทั้ง downPct และ downAmount → ใช้ downAmount', () => {
+      expect(quote('19900', { downPct: new Decimal('0.50'), downAmount: 10000 })).toMatchObject({
+        downAmount: 10000,
+      });
+    });
+  });
+});
+
+describe('quoteCardRate2', () => {
+  const ctx = (): ShopGfinContext => ({
+    settings: SETTINGS,
+    mappings: MAPPINGS,
+    rules: rules(),
+    factors: [FACTOR_12],
+  });
+
+  it('ไม่ส่งเงินดาวน์ → แผนค่าตั้งต้น · minDown = ดาวน์ของแผนนั้น · ไม่มีธง', () => {
+    expect(quoteCardRate2(ctx(), PRODUCT, new Decimal('19900'), null)).toEqual({
+      card: { down: 4200, monthly: 2923, months: 12 },
+      minDown: 4200,
+    });
+  });
+
+  it('ส่งเงินดาวน์ → แผนที่เงินนั้น · minDown ยังเป็นของแผนค่าตั้งต้น', () => {
+    expect(quoteCardRate2(ctx(), PRODUCT, new Decimal('19900'), null, 10000)).toEqual({
+      card: { down: 10000, monthly: 1875, months: 12 },
+      minDown: 4200,
+    });
+  });
+
+  it('เงินดาวน์ต่ำกว่าขั้นต่ำ → แผนขั้นต่ำ + atMinimum', () => {
+    expect(quoteCardRate2(ctx(), PRODUCT, new Decimal('19900'), null, 2000)).toEqual({
+      card: { down: 4200, monthly: 2923, months: 12, atMinimum: true },
+      minDown: 4200,
+    });
+  });
+
+  it('ไม่มีราคาขาย → null', () => {
+    expect(quoteCardRate2(ctx(), PRODUCT, null, null, 2000)).toBeNull();
+  });
+
+  it('แผนที่เงินดาวน์คิดไม่ได้ (ยอดจัด ≤ 0) → ไม่มีกล่องเรท 2 แต่ยังคืนดาวน์ขั้นต่ำ', () => {
+    // ราคาขาย 26,000 สูงกว่าราคาส่ง 22,500 · เพดาน GFIN 100% ⇒ ดาวน์ 22,500 = ราคาส่ง → ยอดจัด 0
+    const wide = { ...ctx(), settings: { ...SETTINGS, maxDownPct: 100 } };
+    expect(quoteCardRate2(wide, PRODUCT, new Decimal('26000'), null, 30000)).toEqual({
+      card: null,
+      minDown: 6800,
+    });
+    // แผนค่าตั้งต้นของเครื่องเดียวกันยังคิดได้
+    expect(quoteCardRate2(wide, PRODUCT, new Decimal('26000'), null)).toEqual({
+      card: { down: 6800, monthly: 2923, months: 12 },
+      minDown: 6800,
+    });
+  });
+
+  it('แผนค่าตั้งต้นคิดไม่ได้ (ไม่มีเรท) → null (ไม่รู้ดาวน์ขั้นต่ำ)', () => {
+    const noFactor = { ...ctx(), factors: [] };
+    expect(quoteCardRate2(noFactor, PRODUCT, new Decimal('19900'), null, 10000)).toBeNull();
   });
 });

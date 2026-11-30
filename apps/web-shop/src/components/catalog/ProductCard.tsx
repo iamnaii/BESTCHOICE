@@ -41,10 +41,12 @@ export interface ProductGroup {
   tags?: string[];
   /** Down payment in baht for the down % the shopper picked. */
   downAmount?: number | null;
+  /** สถานะ ②: เงินที่ลูกค้าใส่ไม่ถึงดาวน์ขั้นต่ำเรท 1 — `downAmount` เป็นของดาวน์ขั้นต่ำ. ไม่มีใน API รุ่นเก่า. */
+  downAtMinimum?: boolean;
   /** Tenure the monthly figure is quoted at. */
   installmentMonths?: number | null;
-  /** แผนเรท 2 ที่ค่าตั้งต้นของเครื่อง (ดาวน์ 0 = ฟรีดาวน์). ไม่มีใน API รุ่นเก่า. */
-  rate2?: { down: number; monthly: number; months: number } | null;
+  /** แผนเรท 2 (ดาวน์ 0 = ฟรีดาวน์ · สถานะ ② = ที่เงินที่ลูกค้าใส่ `atMinimum` = ยกขึ้นเป็นขั้นต่ำ). ไม่มีใน API รุ่นเก่า. */
+  rate2?: { down: number; monthly: number; months: number; atMinimum?: boolean } | null;
   condition: 'NEW' | 'USED';
   stock: { display: string; tone: string };
 }
@@ -148,9 +150,16 @@ export function ProductCard({
     setActive((shown + direction + photos.length) % photos.length);
   const swipe = useGallerySwipe(step, many);
 
+  // สถานะ ② (ลูกค้าพิมพ์เงินดาวน์ และ API รู้จักเงินดาวน์ — CatalogPage ส่ง down เฉพาะตอนนั้น)
+  const budgetMode = priceMode === 'installment' && !freeDownOnly && down != null && down > 0;
   const rate1Plan =
     hasQuote && p.downAmount != null
-      ? { down: p.downAmount, monthly: p.monthlyPaymentFrom!, months: p.installmentMonths ?? null }
+      ? {
+          down: p.downAmount,
+          monthly: p.monthlyPaymentFrom!,
+          months: p.installmentMonths ?? null,
+          atMinimum: p.downAtMinimum === true,
+        }
       : null;
   // สองราคาบนการ์ด = กล่องเรท 1 กับกล่องเรท 2 ขึ้นพร้อมกัน (กติกาเดียวกับ PlanTiles)
   const twoRates =
@@ -158,7 +167,7 @@ export function ProductCard({
     p.minPrice != null &&
     !freeDownOnly &&
     rate1Plan != null &&
-    showsRate2Tile(rate1Plan, p.rate2 ?? null);
+    showsRate2Tile(rate1Plan, p.rate2 ?? null, budgetMode);
 
   const isNew = p.condition === 'NEW';
   const isUnit = p.kind === 'UNIT';
@@ -370,7 +379,12 @@ export function ProductCard({
           {p.minPrice == null ? (
             <span className="text-sm font-medium text-muted-foreground">สอบถามราคา</span>
           ) : priceMode === 'installment' ? (
-            <PlanTiles rate1={rate1Plan} rate2={p.rate2 ?? null} freeDownOnly={freeDownOnly} />
+            <PlanTiles
+              rate1={rate1Plan}
+              rate2={p.rate2 ?? null}
+              freeDownOnly={freeDownOnly}
+              budgetMode={budgetMode}
+            />
           ) : priceMode === 'cash' ? (
             <>
               <div className="font-head text-xs font-medium text-muted-foreground leading-snug">

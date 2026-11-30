@@ -6,6 +6,7 @@ import { ShopCatalogService } from './shop-catalog.service';
 import { InstallmentPreviewService } from './installment-preview.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ListProductsDto } from './dto/list-products.dto';
+import * as gfinQuote from './shop-gfin-quote.util';
 
 /**
  * สเปค 2026-11-25 รอบ 2 — เงินดาวน์เป็นบาท (สถานะ ②)
@@ -168,20 +169,22 @@ describe('หน้ารวม: เงินดาวน์เป็นบา�
     expect(res.overBudgetCount).toBe(0);
   });
 
-  it('เท่าดาวน์ขั้นต่ำพอดี → ได้เรท 1 เท่ากับตอนไม่ใส่อะไร · ต่ำกว่า 1 บาท → ไม่มีเรท 1 (ช่องเป็น null)', async () => {
+  it('เท่าดาวน์ขั้นต่ำพอดี → เรท 1 เท่าตอนไม่ใส่อะไร ไม่มีธง · ต่ำกว่า 1 บาท → เรท 1 ที่ขั้นต่ำ + ธง (สเปค 2026-11-30)', async () => {
     prisma.product.findMany.mockResolvedValue([free()]);
     const base = await catalog.listGroupedByModel({});
     const exact = await catalog.listGroupedByModel({ downAmount: 2300 });
     expect(exact.data[0].downAmount).toBe(2300);
     expect(exact.data[0].monthlyPaymentFrom).toBe(base.data[0].monthlyPaymentFrom);
+    expect(exact.data[0].downAtMinimum).toBeUndefined();
 
-    // เครื่องนี้ฟรีดาวน์ จึงยังอยู่ในรายการแม้เงินไม่พอเรท 1
     const under = await catalog.listGroupedByModel({ downAmount: 2299 });
     expect(under.data).toHaveLength(1);
-    expect(under.data[0].monthlyPaymentFrom).toBeNull();
-    expect(under.data[0].downAmount).toBeNull();
-    expect(under.data[0].installmentMonths).toBeNull();
-    expect(under.data[0].rate2).toEqual({ down: 0, monthly: 2923, months: 12 });
+    expect(under.data[0].downAmount).toBe(2300);
+    expect(under.data[0].monthlyPaymentFrom).toBe(base.data[0].monthlyPaymentFrom);
+    expect(under.data[0].installmentMonths).toBe(12);
+    expect(under.data[0].downAtMinimum).toBe(true);
+    // เรท 2 ฟรีดาวน์ (ขั้นต่ำ 0) → ที่เงินที่ใส่ ปัดขึ้นหลักร้อย: ยอดจัด 15,000 − 2,300 = 12,700 → 2,377
+    expect(under.data[0].rate2).toEqual({ down: 2300, monthly: 2377, months: 12 });
   });
 
   it('เกินเพดาน → ตรึงที่ 90% ของราคาผ่อน (ปัดลงเป็นบาทเต็ม)', async () => {
@@ -191,13 +194,16 @@ describe('หน้ารวม: เงินดาวน์เป็นบา�
     expect(res.data[0].monthlyPaymentFrom).not.toBeNull();
   });
 
-  it('เงินไม่พอเรท 1 แต่ดาวน์ของแผนเรท 2 ≤ เงิน → ยังอยู่ในรายการ', async () => {
+  it('เงินไม่พอเรท 1 แต่ดาวน์ขั้นต่ำเรท 2 ≤ เงิน → อยู่ในรายการ · เรท 1 ที่ขั้นต่ำ + ธง · เรท 2 ที่เงินที่ใส่', async () => {
     prisma.product.findMany.mockResolvedValue([low2()]);
+    const base = await catalog.listGroupedByModel({});
     const res = await catalog.listGroupedByModel({ downAmount: 2000 });
     expect(res.data).toHaveLength(1);
-    expect(res.data[0].monthlyPaymentFrom).toBeNull();
-    expect(res.data[0].downAmount).toBeNull();
-    expect(res.data[0].rate2).toEqual({ down: 1000, monthly: 2923, months: 12 });
+    expect(res.data[0].downAmount).toBe(4500);
+    expect(res.data[0].monthlyPaymentFrom).toBe(base.data[0].monthlyPaymentFrom);
+    expect(res.data[0].downAtMinimum).toBe(true);
+    // ราคาขายเรท 2 16,700 − 2,000 = ยอดจัด 14,700 → 2,735
+    expect(res.data[0].rate2).toEqual({ down: 2000, monthly: 2735, months: 12 });
     expect(res.overBudgetCount).toBe(0);
     expect(res.nextDownFrom).toBeNull();
   });
@@ -214,7 +220,11 @@ describe('หน้ารวม: เงินดาวน์เป็นบา�
     expect(ids(mid)).toEqual(['u-free', 'u-low2']);
     expect(mid.overBudgetCount).toBe(2);
     expect(mid.nextDownFrom).toBe(3000);
-    expect(new Map(mid.data.map((d) => [d.id, d])).get('u-free')!.downAmount).toBe(2500);
+    const byMid = new Map(mid.data.map((d) => [d.id, d]));
+    expect(byMid.get('u-free')!.downAmount).toBe(2500);
+    // ตัวนับ/การตัดรายการยังใช้ดาวน์ขั้นต่ำของสองเรท แต่ตัวเลขบนการ์ดคิดที่เงินที่ใส่
+    expect(byMid.get('u-low2')!.rate2).toEqual({ down: 2500, monthly: 2646, months: 12 });
+    expect(byMid.get('u-low2')!.downAtMinimum).toBe(true);
   });
 
   it('ตัวนับไม่ขึ้นกับการแบ่งหน้า · freeDownCount นับก่อนตัดเงิน', async () => {
@@ -308,19 +318,121 @@ describe('หน้ารวม: เงินดาวน์เป็นบา�
     const under = await catalog.listGroupedByModel({ condition: 'NEW', downAmount: 2000 });
     expect(under.data).toHaveLength(1);
     expect(under.data[0].kind).toBe('GROUP');
-    expect(under.data[0].downAmount).toBeNull();
-    expect(under.data[0].rate2?.down).toBe(0);
+    expect(under.data[0].downAmount).toBe(2300);
+    expect(under.data[0].downAtMinimum).toBe(true);
+    // เรท 2 จากเครื่องที่การ์ดลิงก์ไป (ราคาผ่อน 15,000) ที่เงิน 2,000: ยอดจัด 13,000 → 2,431
+    expect(under.data[0].rate2).toEqual({ down: 2000, monthly: 2431, months: 12 });
 
     const enough = await catalog.listGroupedByModel({ condition: 'NEW', downAmount: 2300 });
     expect(enough.data[0].downAmount).toBe(2300);
     expect(enough.data[0].monthlyPaymentFrom).not.toBeNull();
+    expect(enough.data[0].downAtMinimum).toBeUndefined();
   });
 
   it('ไม่ส่งตัวเลขภายใน (ดาวน์ขั้นต่ำที่ใช้ตัดรายการ · ราคาส่ง / ส่วนลดดาวน์ของเรท 2) ออกในคำตอบ', async () => {
     prisma.product.findMany.mockResolvedValue(all());
     const res = await catalog.listGroupedByModel({ downAmount: 2500 });
-    for (const item of res.data) expect(Object.keys(item)).not.toContain('rate1MinDown');
+    for (const item of res.data) {
+      expect(Object.keys(item)).not.toContain('rate1MinDown');
+      expect(Object.keys(item)).not.toContain('rate2MinDown');
+    }
     expect(JSON.stringify(res)).not.toMatch(/gfinSubmitPrice|downDiscount|maxPrice/);
+  });
+
+  it('สถานะ ②: เรท 2 คิดที่เงินที่ใส่ · ต่ำกว่าดาวน์ขั้นต่ำเรท 2 → ขั้นต่ำ + ธง', async () => {
+    prisma.product.findMany.mockResolvedValue([paid()]);
+    const above = await catalog.listGroupedByModel({ downAmount: 10000 });
+    // 19,900 − 10,000 = ยอดจัด 9,900 → 1,875
+    expect(above.data[0].rate2).toEqual({ down: 10000, monthly: 1875, months: 12 });
+    const below = await catalog.listGroupedByModel({ downAmount: 3500 });
+    expect(below.data[0].downAmount).toBe(3500);
+    expect(below.data[0].downAtMinimum).toBeUndefined();
+    expect(below.data[0].rate2).toEqual({ down: 4200, monthly: 2923, months: 12, atMinimum: true });
+  });
+
+  it('เรท 2 เท่าดาวน์ขั้นต่ำพอดี → ผลเดียวกับค่าตั้งต้น ไม่มีธง', async () => {
+    prisma.product.findMany.mockResolvedValue([paid()]);
+    const res = await catalog.listGroupedByModel({ downAmount: 4200 });
+    expect(res.data[0].rate2).toEqual({ down: 4200, monthly: 2923, months: 12 });
+  });
+
+  it('เรท 2 เพดาน: 90% ของราคาขายเรท 2 และดาวน์ที่แจ้ง GFIN ไม่เกิน 80% ของราคาส่ง', async () => {
+    prisma.product.findMany.mockResolvedValue([paid()]);
+    const res = await catalog.listGroupedByModel({ downAmount: 50000 });
+    // 90%: 17,900 · GFIN: 0.8 × 22,500 − ส่วนลด 2,600 = 15,400 (ตัวต่ำกว่า) · ยอดจัด 4,500 → 907
+    expect(res.data[0].rate2).toEqual({ down: 15400, monthly: 907, months: 12 });
+  });
+
+  it('พิมพ์เงินดาวน์แล้ว freeDownCount ยังนับจากแผนค่าตั้งต้น', async () => {
+    prisma.product.findMany.mockResolvedValue(all());
+    const base = await catalog.listGroupedByModel({});
+    const typed = await catalog.listGroupedByModel({ downAmount: 10000 });
+    expect(typed.freeDownCount).toBe(base.freeDownCount);
+  });
+
+  it('parity: เรท 2 ที่เงินดาวน์ X = หน้ารายละเอียด GFIN ที่ส่ง customDownAmount X (รวมธงขั้นต่ำ)', async () => {
+    // paid = ราคาขายเรท 2 = ราคาผ่อน · low2 = ราคาขายเรท 2 (financePrice) ≠ ราคาผ่อน · free = ขั้นต่ำเรท 2 เป็น 0
+    for (const unit of [paid(), low2(), free()]) {
+      prisma.product.findMany.mockResolvedValue([unit]);
+      prisma.product.findFirst.mockResolvedValue({
+        id: unit.id,
+        installmentPrice: new Prisma.Decimal(String(unit.installmentPrice)),
+        financePrice: unit.financePrice,
+        prices: [],
+        category: unit.category,
+        brand: unit.brand,
+        model: unit.model,
+        storage: unit.storage,
+        deviceOrigin: unit.deviceOrigin,
+        warrantyExpired: null,
+        warrantyExpireDate: null,
+        deletedAt: null,
+      });
+      for (const x of [5000, 3500]) {
+        const list = await catalog.listGroupedByModel({ downAmount: x });
+        const detail = await preview.preview({
+          productId: unit.id,
+          provider: 'GFIN',
+          customDownAmount: x,
+        });
+        expect(detail.available).toBe(true);
+        expect(list.data).toHaveLength(1);
+        expect(list.data[0].rate2).toEqual({
+          down: Math.ceil(detail.downAmount!),
+          monthly: Math.ceil(detail.monthlyPayment!),
+          months: detail.months,
+          ...(detail.atMinimum ? { atMinimum: true } : {}),
+        });
+      }
+    }
+  });
+
+  it('เรท 2 ที่เงินที่ใส่คิดไม่ได้ (ไม่มีกล่อง) → ดาวน์ขั้นต่ำเรท 2 ยังถูกนับ (ฟรีดาวน์ · ตัดรายการ)', async () => {
+    // ยอดจัด ≤ 0 ไม่เกิดกับค่าตั้งจริง (เพดาน GFIN 80%) — จำลองผลของตัวคิดที่คืน { card: null, minDown }
+    const actual = gfinQuote.quoteCardRate2;
+    const spy = jest
+      .spyOn(gfinQuote, 'quoteCardRate2')
+      .mockImplementation((ctx, product, salePrice, templateMonths, downAmount) => {
+        const quoted = actual(ctx, product, salePrice, templateMonths, downAmount);
+        return downAmount !== undefined && quoted
+          ? { card: null, minDown: quoted.minDown }
+          : quoted;
+      });
+    try {
+      prisma.product.findMany.mockResolvedValue(all());
+      const base = await catalog.listGroupedByModel({});
+      const low = await catalog.listGroupedByModel({ downAmount: 500 });
+      expect(low.freeDownCount).toBe(base.freeDownCount);
+      expect(low.freeDownCount).toBe(1);
+      // u-free: เรท 1 ขั้นต่ำ 2,300 > 500 แต่เรท 2 ขั้นต่ำ 0 ≤ 500 → ยังอยู่ (ไม่มีกล่องเรท 2)
+      expect(ids(low)).toEqual(['u-free']);
+      expect(low.data[0].rate2).toBeNull();
+      // u-low2 ยังนับด้วยขั้นต่ำเรท 2 (1,000)
+      expect(low.overBudgetCount).toBe(3);
+      expect(low.nextDownFrom).toBe(1000);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

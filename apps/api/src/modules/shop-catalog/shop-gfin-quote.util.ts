@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { DOWN_PAYMENT_STEP, roundUpToStep } from '@installment/shared';
 import {
   calcGfinInstallment,
   findGfinMapping,
@@ -184,12 +185,43 @@ export function resolveShopGfinPlan(input: {
 }
 
 export type ShopGfinQuoteResult =
-  | { ok: true; monthlyPayment: number; downAmount: number; financedAmount: number; months: number }
+  | {
+      ok: true;
+      monthlyPayment: number;
+      downAmount: number;
+      financedAmount: number;
+      months: number;
+      /** ดาวน์ขั้นต่ำของเรท 2 เป็นบาท = ดาวน์ที่ลูกค้าวางเมื่อดาวน์ขั้นต่ำ (0 = ฟรีดาวน์) */
+      minDownAmount: number;
+      /** ดาวน์ที่ขอมาต่ำกว่าขั้นต่ำ → คิดที่ขั้นต่ำ */
+      atMinimum: boolean;
+    }
   | { ok: false; reason: 'no_rate_factor' | 'invalid'; errors?: string[] };
 
 /**
+ * เพดานที่ 1 ของเงินดาวน์เรท 2 = 90% ของราคาขายเรท 2 ปัดลงหลักร้อย (สเปค 2026-11-30 หัวข้อ 4)
+ * เพดานที่ 2 = `maxDownPct`% ของราคาส่ง − ส่วนลดดาวน์ ปัดลงหลักร้อย (ดู `computeShopGfinQuote`) — ใช้ตัวที่ต่ำกว่า
+ * ด้วยค่าตั้งปัจจุบัน (maxDownPct 80) เพดานที่ 2 ต่ำกว่าเสมอ
+ */
+const MAX_RATE2_DOWN_RATIO = new Decimal('0.90');
+
+/** ปัดลงเป็นหลักร้อย (ขั้นของดาวน์เรท 2) */
+function floorToStep(amount: Decimal): Decimal {
+  return amount.div(DOWN_PAYMENT_STEP).floor().mul(DOWN_PAYMENT_STEP);
+}
+
+/**
  * ขั้นที่ 2 — คิดดาวน์/ค่างวดของแผน · `factor` = เรทของ (งวดของแผน, % คอมของแผน) ผู้เรียกหามาให้
- * `downPct` เป็นสัดส่วน (0.30) — ไม่ส่ง = ดาวน์ขั้นต่ำของเรท 2 · ต่ำกว่าขั้นต่ำถูกยกขึ้น
+ * ดาวน์ (เลือกหนึ่ง — `downAmount` ชนะ):
+ * - `downAmount` = เงินที่ลูกค้าวางเป็นบาท (สเปค 2026-11-30): ปัดขึ้นหลักร้อย ไม่เกินเพดาน · ไม่เกินดาวน์ขั้นต่ำ = แผนขั้นต่ำ
+ *   ตัวเดียวกับค่าตั้งต้น (ดาวน์เท่ากันได้ค่างวดเท่ากัน) · `atMinimum` = เงินที่ส่ง **น้อยกว่า** ดาวน์ขั้นต่ำ
+ * - `downPct` เป็นสัดส่วน (0.30) — ต่ำกว่าขั้นต่ำถูกยกขึ้น + `atMinimum` · เกินเพดาน GFIN ตรึงที่ `maxDownPct`
+ * - ไม่ส่งทั้งคู่ = ดาวน์ขั้นต่ำ
+ * เพดานของเงินที่ลูกค้าวาง (โหมดบาท) = ตัวที่ต่ำกว่าของ (1) 90% ของราคาขายเรท 2 ปัดลงหลักร้อย และ
+ * (2) เพดานดาวน์ของ GFIN: ดาวน์ที่แจ้ง GFIN (= เงินที่วาง + ส่วนลดดาวน์) ไม่เกิน `settings.maxDownPct`% ของราคาส่ง
+ * — ปัดลงหลักร้อย (หน้า GFIN / GfinPanel ของพนักงานรับได้ไม่เกินนี้ ⇒ ค่างวดที่หน้าร้านโชว์ต้องทำสัญญาได้จริง)
+ * สรุป: เพดานเรท 2 = ต่ำกว่าของ (ก) 90% ของราคาขายเรท 2 ปัดลงหลักร้อย กับ (ข) `maxDownPct`% ของราคาส่ง − ส่วนลดดาวน์
+ * ปัดลงหลักร้อย — ด้วยค่าตั้งปัจจุบัน (ข) ต่ำกว่าเสมอ
  * ผลลัพธ์ไม่มีราคาส่ง/ส่วนลดดาวน์ (ห้ามออกหน้าร้าน)
  */
 export function computeShopGfinQuote(
@@ -200,31 +232,65 @@ export function computeShopGfinQuote(
     settings: GfinSettings;
     factor: GfinRateFactorRow | null;
     downPct?: Decimal;
+    downAmount?: number;
   },
 ): ShopGfinQuoteResult {
-  if (!input.factor) return { ok: false, reason: 'no_rate_factor' };
-  const downPct =
-    input.downPct !== undefined ? Decimal.max(input.downPct, plan.minDownPct) : plan.minDownPct;
+  const factor = input.factor;
+  if (!factor) return { ok: false, reason: 'no_rate_factor' };
 
-  const result = calcGfinInstallment({
-    installmentPrice: input.salePrice,
-    product: {
-      brand: input.product.brand ?? '',
-      model: input.product.model,
-      storage: input.product.storage ?? '',
-      category: shopGfinCategory(input.product.category),
-    },
-    months: plan.months,
-    downPct,
-    shopCommissionPct: new Decimal(plan.commissionPct),
-    contractFee: new Decimal(input.settings.contractFee),
-    mapping: plan.mapping,
-    overpriceRule: plan.rule,
-    // เรท 2 ให้ส่วนเกินราคาเต็มเฉพาะเครื่องไทย — เครื่องนอก/ยังไม่ระบุได้ครึ่งเดียว
-    deviceOrigin: input.product.deviceOrigin,
-    rateFactor: input.factor,
-  });
-  if (!result.isValid) return { ok: false, reason: 'invalid', errors: result.errors };
+  const calc = (down: { downPct?: Decimal; customerDownAmount?: Decimal }) =>
+    calcGfinInstallment({
+      installmentPrice: input.salePrice,
+      product: {
+        brand: input.product.brand ?? '',
+        model: input.product.model,
+        storage: input.product.storage ?? '',
+        category: shopGfinCategory(input.product.category),
+      },
+      months: plan.months,
+      ...down,
+      shopCommissionPct: new Decimal(plan.commissionPct),
+      contractFee: new Decimal(input.settings.contractFee),
+      mapping: plan.mapping,
+      overpriceRule: plan.rule,
+      // เรท 2 ให้ส่วนเกินราคาเต็มเฉพาะเครื่องไทย — เครื่องนอก/ยังไม่ระบุได้ครึ่งเดียว
+      deviceOrigin: input.product.deviceOrigin,
+      rateFactor: factor,
+    });
+
+  const atMin = calc({ downPct: plan.minDownPct });
+  if (!atMin.isValid) return { ok: false, reason: 'invalid', errors: atMin.errors };
+
+  let result = atMin;
+  let atMinimum = false;
+  // เพดานดาวน์ของ GFIN เป็นสัดส่วนของราคาส่ง (0.80)
+  const maxDownRatio = new Decimal(input.settings.maxDownPct).div(100);
+  if (input.downAmount !== undefined) {
+    const cap90 = floorToStep(input.salePrice.mul(MAX_RATE2_DOWN_RATIO));
+    // ราคาส่งและส่วนลดดาวน์ไม่ขึ้นกับเงินดาวน์ — ใช้ของแผนขั้นต่ำ
+    const capGfin = floorToStep(atMin.gfinSubmitPrice.mul(maxDownRatio).sub(atMin.downDiscount));
+    const target = Decimal.min(roundUpToStep(new Decimal(input.downAmount)), cap90, capGfin);
+    // เพดานไม่สูงกว่าแผนขั้นต่ำเกิดได้: ดาวน์ขั้นต่ำ (ค่าตั้งส่วนกลางหรือกติการายรุ่น — ตั้งได้ถึง 80% เท่า maxDownPct)
+    // ชนเพดาน GFIN · หรือ 90% ของราคาขายเรท 2 ต่ำกว่าดาวน์ขั้นต่ำ — ถ้าเกิด = แผนขั้นต่ำ
+    if (target.lte(atMin.downAmountActual)) {
+      atMinimum = new Decimal(input.downAmount).lt(atMin.downAmountActual);
+    } else {
+      result = calc({ customerDownAmount: target });
+      if (!result.isValid) return { ok: false, reason: 'invalid', errors: result.errors };
+      if (result.financedAmount.lte(0)) {
+        return { ok: false, reason: 'invalid', errors: ['เงินดาวน์ต้องน้อยกว่าราคาขาย'] };
+      }
+    }
+  } else if (input.downPct !== undefined) {
+    // เพดานเดียวกับโหมดบาท: % ที่แจ้ง GFIN ไม่เกิน maxDownPct
+    const downPct = Decimal.min(input.downPct, maxDownRatio);
+    if (input.downPct.lt(plan.minDownPct)) {
+      atMinimum = true;
+    } else if (downPct.gt(plan.minDownPct)) {
+      result = calc({ downPct });
+      if (!result.isValid) return { ok: false, reason: 'invalid', errors: result.errors };
+    }
+  }
 
   return {
     ok: true,
@@ -232,6 +298,8 @@ export function computeShopGfinQuote(
     downAmount: result.downAmountActual.toNumber(),
     financedAmount: result.financedAmount.toNumber(),
     months: plan.months,
+    minDownAmount: atMin.downAmountActual.toNumber(),
+    atMinimum,
   };
 }
 
@@ -280,23 +348,37 @@ export function shopGfinSalePrice(p: {
   return installment && installment.gt(0) ? installment : null;
 }
 
-/** แผนเรท 2 ที่การ์ดหน้ารวมแสดง — ดาวน์/ค่างวดปัดขึ้นเป็นบาทเต็ม (แบบเดียวกับเรท 1 บนการ์ด) */
+/**
+ * แผนเรท 2 ที่การ์ดหน้ารวมแสดง — ดาวน์/ค่างวดปัดขึ้นเป็นบาทเต็ม (แบบเดียวกับเรท 1 บนการ์ด)
+ * ข้อสังเกตเรื่องคำนวณราคาขายเรท 2 กลับ: ดู `toStorefrontPreview` (installment-preview.service.ts) — หน้ารวมตอนนี้คืน
+ * ค่างวดที่เงิน X ของทุกการ์ดในคำขอเดียว ⇒ ข้อเดียวกันใช้ได้ทีละหลายเครื่อง · เรื่องที่รอเจ้าของตัดสินครอบทั้งสองที่
+ * ที่ X สูง ดาวน์เรท 2 ของการ์ด = เพดาน (ข) จึงเผย `0.8 × ราคาส่ง − ส่วนลดดาวน์` ต่อการ์ด — กลุ่มเดียวกับหมายเหตุใน
+ * `toStorefrontPreview` (มีอยู่เดิมผ่าน `downPct`) และอยู่ในเรื่องที่รอเจ้าของตัดสิน
+ */
 export interface CardRate2 {
   down: number;
   monthly: number;
   months: number;
+  /** สถานะ ②: เงินที่ลูกค้าใส่ไม่ถึงดาวน์ขั้นต่ำเรท 2 → คิดที่ขั้นต่ำ (มีเฉพาะเมื่อ true) */
+  atMinimum?: boolean;
 }
 
 /**
- * แผนเรท 2 ของการ์ด = เรท 2 ที่ค่าตั้งต้น (งวดตั้งต้นของเครื่อง + ดาวน์ขั้นต่ำของเรท 2)
- * คือผลเดียวกับ `/shop/installment-preview?provider=GFIN` ที่ไม่ส่ง months / downPct
+ * แผนเรท 2 ของการ์ด (งวดตั้งต้นของเครื่องเสมอ)
+ * - ไม่ส่ง `downAmount` = ค่าตั้งต้น (ดาวน์ขั้นต่ำ) = ผลเดียวกับ `/shop/installment-preview?provider=GFIN` ที่ไม่ส่งดาวน์
+ * - ส่ง `downAmount` (สถานะ ② — สเปค 2026-11-30) = ที่เงินนั้น = ผลเดียวกับ preview GFIN ที่ส่ง `customDownAmount`
+ *   (คำนวณราคากลับได้ทีละหลายเครื่อง — ดูหมายเหตุที่ `CardRate2` / `toStorefrontPreview`)
+ * `minDown` = ดาวน์ขั้นต่ำของเรท 2 (ดาวน์ของแผนค่าตั้งต้น · 0 = ฟรีดาวน์) — ใช้นับฟรีดาวน์และตัดรายการ
+ * - แผนที่เงินนั้นคิดไม่ได้ (เช่น ยอดจัด ≤ 0) แต่แผนค่าตั้งต้นคิดได้ → `card: null` (ไม่มีกล่องเรท 2) + `minDown` ยังนับ
+ * - แผนค่าตั้งต้นคิดไม่ได้ → null (ไม่รู้ดาวน์ขั้นต่ำ)
  */
 export function quoteCardRate2(
   ctx: ShopGfinContext,
   product: ShopGfinProduct,
   salePrice: Decimal | null,
   templateMonths: number | null,
-): CardRate2 | null {
+  downAmount?: number,
+): { card: CardRate2 | null; minDown: number } | null {
   if (!salePrice) return null;
   const commissionPct = commissionPctForCategory(ctx.settings, product.category);
   const factors = ctx.factors.filter((f) => f.isActive && f.shopCommissionPct === commissionPct);
@@ -309,16 +391,28 @@ export function quoteCardRate2(
     templateMonths,
   });
   if (!plan.ok) return null;
-  const quote = computeShopGfinQuote(plan, {
-    product,
-    salePrice,
-    settings: ctx.settings,
-    factor: factors.find((f) => f.months === plan.months) ?? null,
-  });
-  if (!quote.ok) return null;
+  const quoteAt = (down?: number) =>
+    computeShopGfinQuote(plan, {
+      product,
+      salePrice,
+      settings: ctx.settings,
+      factor: factors.find((f) => f.months === plan.months) ?? null,
+      downAmount: down,
+    });
+  const quote = quoteAt(downAmount);
+  if (!quote.ok) {
+    if (downAmount === undefined) return null;
+    // แผนที่เงิน X คิดไม่ได้ — แผนค่าตั้งต้นคิดได้ = ยังรู้ดาวน์ขั้นต่ำ (นับฟรีดาวน์ / ตัดรายการ)
+    const base = quoteAt();
+    return base.ok ? { card: null, minDown: Math.ceil(base.minDownAmount) } : null;
+  }
   return {
-    down: Math.ceil(quote.downAmount),
-    monthly: Math.ceil(quote.monthlyPayment),
-    months: quote.months,
+    card: {
+      down: Math.ceil(quote.downAmount),
+      monthly: Math.ceil(quote.monthlyPayment),
+      months: quote.months,
+      ...(quote.atMinimum ? { atMinimum: true } : {}),
+    },
+    minDown: Math.ceil(quote.minDownAmount),
   };
 }

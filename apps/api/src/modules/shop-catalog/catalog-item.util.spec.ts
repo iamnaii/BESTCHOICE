@@ -94,6 +94,21 @@ describe('modelRank', () => {
     expect(modelRank('iPhone 15 Pro Max')).toBeLessThan(modelRank('iPhone 16e'));
   });
 
+  it('iPhone Air อยู่หลัง 17 Pro ก่อน 17 (เจ้าของ 2026-11-30) · ไม่สนตัวพิมพ์', () => {
+    expect(modelRank('iPhone Air')).toBe(173);
+    expect(modelRank('IPHONE AIR')).toBe(173);
+    expect(modelRank('iPhone Air')).toBeLessThan(modelRank('iPhone 17 Pro'));
+    expect(modelRank('iPhone Air')).toBeGreaterThan(modelRank('iPhone 17'));
+    expect(desc(['iPhone 17', 'iPhone Air', 'iPhone 16 Pro Max', 'iPhone 17 Pro'])).toEqual([
+      'iPhone 17 Pro',
+      'iPhone Air',
+      'iPhone 17',
+      'iPhone 16 Pro Max',
+    ]);
+    expect(modelRank('iPhone 17 Pro')).toBe(174);
+    expect(modelRank('iPhone 17')).toBe(172.5);
+  });
+
   it('อ่านไม่ออก (SE / ข้อมูลเพี้ยน) ได้ 0 → ไปท้ายแถว ไม่แทรกกลาง', () => {
     expect(modelRank('iPhone SE (3rd gen)')).toBe(0);
     expect(modelRank('')).toBe(0);

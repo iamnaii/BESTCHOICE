@@ -618,17 +618,21 @@ describe('ShopCatalogService', () => {
   });
 
   describe('listAvailableModels', () => {
-    it('returns distinct models with counts, iPhone-only base, sorted by count desc', async () => {
+    it('group ตามรุ่น + หมวด · นับแยกมือ 1 / มือ 2 · เรียงรุ่นใหม่ → เก่า (modelRank ตัวเดียวกับการ์ด)', async () => {
       prisma.product.groupBy.mockResolvedValue([
-        { model: 'iPhone 16', _count: { id: 5 } },
-        { model: 'iPhone 15', _count: { id: 2 } },
+        { model: 'iPhone 15', category: 'PHONE_USED', _count: { id: 9 } },
+        { model: 'iPhone 16', category: 'PHONE_NEW', _count: { id: 1 } },
+        { model: 'iPhone 16', category: 'PHONE_USED', _count: { id: 3 } },
+        { model: 'iPhone SE (3rd gen)', category: 'PHONE_USED', _count: { id: 2 } },
+        { model: 'iPhone 17 Pro', category: 'PHONE_NEW', _count: { id: 2 } },
+        { model: 'iPhone 16 Pro Max', category: 'PHONE_USED', _count: { id: 1 } },
       ]);
 
       const result = await service.listAvailableModels();
 
       expect(prisma.product.groupBy).toHaveBeenCalledWith(
         expect.objectContaining({
-          by: ['model'],
+          by: ['model', 'category'],
           where: expect.objectContaining({
             AND: expect.arrayContaining([
               { brand: 'Apple' },
@@ -636,13 +640,25 @@ describe('ShopCatalogService', () => {
               { deletedAt: null },
             ]),
           }),
-          orderBy: [{ _count: { id: 'desc' } }],
         }),
       );
       expect(result).toEqual([
-        { model: 'iPhone 16', count: 5 },
-        { model: 'iPhone 15', count: 2 },
+        { model: 'iPhone 17 Pro', count: 2, newCount: 2, usedCount: 0 },
+        { model: 'iPhone 16 Pro Max', count: 1, newCount: 0, usedCount: 1 },
+        { model: 'iPhone 16', count: 4, newCount: 1, usedCount: 3 },
+        { model: 'iPhone 15', count: 9, newCount: 0, usedCount: 9 },
+        // modelRank อ่านไม่ออก (0) → ท้ายสุด ไม่ว่ามีของกี่เครื่อง
+        { model: 'iPhone SE (3rd gen)', count: 2, newCount: 0, usedCount: 2 },
       ]);
+    });
+
+    it('รุ่นที่ modelRank เท่ากัน → เรียงตามชื่อ', async () => {
+      prisma.product.groupBy.mockResolvedValue([
+        { model: 'iPhone SE (3rd gen)', category: 'PHONE_USED', _count: { id: 1 } },
+        { model: 'iPhone SE (2nd gen)', category: 'PHONE_USED', _count: { id: 5 } },
+      ]);
+      const result = await service.listAvailableModels();
+      expect(result.map((r) => r.model)).toEqual(['iPhone SE (2nd gen)', 'iPhone SE (3rd gen)']);
     });
   });
 

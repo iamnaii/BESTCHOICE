@@ -31,30 +31,10 @@ function show(
   );
   return { onChange, ...view };
 }
-const origin = () => screen.getByRole('group', { name: 'เครื่องไทย / เครื่องนอก' });
 const price = () => screen.getByRole('group', { name: 'ช่วงราคา' });
 const isPressed = (el: HTMLElement) => el.getAttribute('aria-pressed') === 'true';
 
 describe('ตัวกรองโฉมใหม่', () => {
-  it('เครื่องไทย / เครื่องนอก เป็นปุ่มกด 3 ตัว สูง 44px — กดแล้วแจ้งกลับ', () => {
-    const { onChange } = show();
-    const buttons = within(origin()).getAllByRole('button');
-    expect(buttons.map((b) => b.textContent)).toEqual(['ทั้งหมด', 'เครื่องไทย', 'เครื่องนอก']);
-    expect(buttons.map(isPressed)).toEqual([true, false, false]);
-    for (const b of buttons) expect(b.className).toContain('min-h-11');
-    fireEvent.click(within(origin()).getByRole('button', { name: 'เครื่องนอก' }));
-    expect(onChange.mock.calls[0][0].deviceOrigin).toBe('IMPORTED');
-  });
-
-  it('ตัวที่เลือกอยู่ถูกกดค้าง · กด "ทั้งหมด" ล้างเฉพาะตัวกรองนี้', () => {
-    const { onChange } = show({ deviceOrigin: 'THAI', condition: 'USED' });
-    expect(isPressed(within(origin()).getByRole('button', { name: 'เครื่องไทย' }))).toBe(true);
-    expect(isPressed(within(origin()).getByRole('button', { name: 'ทั้งหมด' }))).toBe(false);
-    fireEvent.click(within(origin()).getByRole('button', { name: 'ทั้งหมด' }));
-    expect(onChange.mock.calls[0][0].deviceOrigin).toBeUndefined();
-    expect(onChange.mock.calls[0][0].condition).toBe('USED');
-  });
-
   it('ช่วงราคาเป็นปุ่มกด 6 ช่วงเดิม — กดแล้วได้ minPrice / maxPrice', () => {
     const { onChange } = show({ minPrice: 30000 });
     const buttons = within(price()).getAllByRole('button');

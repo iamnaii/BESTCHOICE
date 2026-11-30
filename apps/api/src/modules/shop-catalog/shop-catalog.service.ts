@@ -598,15 +598,36 @@ export class ShopCatalogService {
     };
   }
 
-  async listAvailableModels(): Promise<{ model: string; count: number }[]> {
+  /**
+   * รุ่นที่มีของ (ดรอปดาวน์ "รุ่น" ของหน้ารวม) · นับแยกมือ 1 / มือ 2 ให้หน้าเว็บตัดรุ่นตามประเภทที่เลือกได้
+   * เรียงรุ่นใหม่ → เก่าด้วย `modelRank` ตัวเดียวกับการ์ดและหน้ารุ่น (เจ้าของ 2026-11-30) · อ่านไม่ออกไปท้าย เรียงตามชื่อ
+   */
+  async listAvailableModels(): Promise<
+    Array<{ model: string; count: number; newCount: number; usedCount: number }>
+  > {
     const excludeDemo = await readBoolFlag(this.prisma, 'shop_hide_demo_products', false);
     const rows = await this.prisma.product.groupBy({
-      by: ['model'],
+      by: ['model', 'category'],
       where: shopBaseWhere(excludeDemo),
       _count: { id: true },
-      orderBy: [{ _count: { id: 'desc' as const } }],
     });
-    return rows.map((r) => ({ model: r.model, count: r._count?.id ?? 0 }));
+    const byModel = new Map<
+      string,
+      { model: string; count: number; newCount: number; usedCount: number }
+    >();
+    for (const r of rows) {
+      const n = r._count?.id ?? 0;
+      const entry = byModel.get(r.model) ?? { model: r.model, count: 0, newCount: 0, usedCount: 0 };
+      entry.count += n;
+      if (r.category === 'PHONE_NEW') entry.newCount += n;
+      else if (r.category === 'PHONE_USED') entry.usedCount += n;
+      byModel.set(r.model, entry);
+    }
+    return [...byModel.values()].sort(
+      (a, b) =>
+        modelRank(b.model) - modelRank(a.model) ||
+        (a.model < b.model ? -1 : a.model > b.model ? 1 : 0),
+    );
   }
 
   async listRelated(productId: string): Promise<ProductGroup[]> {

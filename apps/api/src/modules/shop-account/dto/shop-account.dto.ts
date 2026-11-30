@@ -1,4 +1,4 @@
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
 
 export class ShopOtpRequestDto {
   @IsString({ message: 'กรุณาระบุเบอร์โทร' })
@@ -18,4 +18,18 @@ export class ShopOtpVerifyDto {
   @IsOptional()
   @IsIn([true, false], { message: 'ค่าจำเครื่องไม่ถูกต้อง' })
   remember?: unknown;
+}
+
+export class ShopAccountPayDto {
+  @IsUUID('all', { message: 'รหัสสัญญาไม่ถูกต้อง' })
+  contractId!: string;
+
+  /** ไม่รับเลขงวดจากลูกค้า — ค่างวด = งวดค้างเลขน้อยสุด (server เลือก) · ปิดยอด = ยอดของ server */
+  @IsIn(['INSTALLMENT', 'PAYOFF'], { message: 'ประเภทการชำระไม่ถูกต้อง' })
+  purpose!: 'INSTALLMENT' | 'PAYOFF';
+
+  /** ยอดที่ลูกค้าเห็นบนจอ — ใช้เทียบเท่านั้น (ต่างเกิน 0.01 = 400 ให้โหลดยอดใหม่) */
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'ยอดชำระไม่ถูกต้อง' })
+  @Min(0.01, { message: 'ยอดชำระไม่ถูกต้อง' })
+  expectedAmount!: number;
 }

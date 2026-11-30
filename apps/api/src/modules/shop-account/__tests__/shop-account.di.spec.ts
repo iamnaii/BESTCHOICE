@@ -7,6 +7,7 @@ import { ShopBotDefenseGuard } from '../../shop-bot-defense/shop-bot-defense.gua
 import { StaffNotifyService } from '../../staff-notify/staff-notify.service';
 import { ShopAccountOtpController } from '../shop-account-otp.controller';
 import { ShopAccountController } from '../shop-account.controller';
+import { ShopAccountPaymentController } from '../shop-account-payment.controller';
 import { ShopAccountSessionGuard } from '../shop-account-session.guard';
 
 // บูตใน jest ปกติ (ไม่มี .env): strategy JWT ต้องการ secret ตอนสร้าง provider — ค่าใดก็ได้
@@ -21,6 +22,7 @@ process.env.JWT_REFRESH_SECRET ??= 'test-jwt-refresh-secret-di-boot';
 const SHOP_ACCOUNT_CONTROLLERS = new Map<any, unknown>([
   [ShopAccountOtpController, ShopBotDefenseGuard],
   [ShopAccountController, ShopAccountSessionGuard],
+  [ShopAccountPaymentController, ShopAccountSessionGuard],
 ]);
 
 /** PATH_METADATA เป็นสตริงหรืออาร์เรย์ — ตัด `/` หัวท้ายเพื่อต่อ path */
@@ -50,6 +52,9 @@ describe('ShopAccountModule — DI ใน AppModule จริง', () => {
     );
     expect(moduleRef.get(ShopAccountController, { strict: false })).toBeInstanceOf(
       ShopAccountController,
+    );
+    expect(moduleRef.get(ShopAccountPaymentController, { strict: false })).toBeInstanceOf(
+      ShopAccountPaymentController,
     );
   });
 

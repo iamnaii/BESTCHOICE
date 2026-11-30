@@ -16,6 +16,8 @@ import { CustomerPortalService } from '../../line-oa/services/customer-portal.se
 import { LiffWarrantyService } from '../../line-oa/liff-warranty.service';
 import { LiffAfterSalesService } from '../../line-oa/liff-after-sales.service';
 import { ContractPaymentService } from '../../contracts/contract-payment.service';
+import { ShopAccountPaymentController } from '../shop-account-payment.controller';
+import { ShopAccountPaymentService } from '../shop-account-payment.service';
 
 /**
  * CRM ก้อน 3 — `/api/shop/account/*` ผ่าน HTTP จริง (`configureApp` ตัวเดียวกับ prod + `CsrfGuard` กลาง):
@@ -53,6 +55,7 @@ describe('/api/shop/account (HTTP)', () => {
     assertNoPendingBankRefundForPayoff: jest.fn(),
     getEarlyPayoffQuote: jest.fn(),
   };
+  const payments = { createPayment: jest.fn(), getPaymentStatus: jest.fn() };
   const xhr = { 'X-Requested-With': 'XMLHttpRequest' };
   const sessionCookie = (res: request.Response) =>
     ([] as string[])
@@ -61,7 +64,7 @@ describe('/api/shop/account (HTTP)', () => {
 
   beforeAll(async () => {
     const mod = await Test.createTestingModule({
-      controllers: [ShopAccountOtpController, ShopAccountController],
+      controllers: [ShopAccountOtpController, ShopAccountController, ShopAccountPaymentController],
       providers: [
         { provide: ShopAccountSessionService, useValue: sessions },
         { provide: VerificationService, useValue: verification },
@@ -69,6 +72,7 @@ describe('/api/shop/account (HTTP)', () => {
         { provide: LiffWarrantyService, useValue: warranty },
         { provide: LiffAfterSalesService, useValue: afterSales },
         { provide: ContractPaymentService, useValue: contractPayment },
+        { provide: ShopAccountPaymentService, useValue: payments },
         { provide: APP_GUARD, useClass: CsrfGuard },
       ],
     })
@@ -291,5 +295,36 @@ describe('/api/shop/account (HTTP)', () => {
     expect(portal.getReceipts).toHaveBeenCalledWith('c-1');
     expect(warranty.getWarrantiesForCustomer).toHaveBeenCalledWith({ id: 'c-1', name: 'นาย ก' });
     expect(afterSales.getCasesForCustomer).toHaveBeenCalledWith('c-1');
+  });
+
+  it('POST pay: ต้องมี X-Requested-With · DTO ไม่รับประเภทอื่น/ยอดผิดรูป · ส่ง principal + dto ให้ service', async () => {
+    payments.createPayment.mockResolvedValue({
+      paymentUrl: 'https://gw.test/pay',
+      trackingId: '11111111-1111-4111-8111-111111111111',
+      amount: 1515.83,
+    });
+    const body = {
+      contractId: '22222222-2222-4222-8222-222222222222',
+      purpose: 'INSTALLMENT',
+      expectedAmount: 1515.83,
+    };
+    const send = (b: Record<string, unknown>, withXhr = true) => {
+      const r = request(app.getHttpServer())
+        .post('/api/shop/account/pay')
+        .set('Cookie', '__session=active-token');
+      return (withXhr ? r.set(xhr) : r).send(b);
+    };
+    await send(body, false).expect(403);
+    await send({ ...body, purpose: 'AMOUNT' }).expect(400);
+    await send({ ...body, expectedAmount: 1.234 }).expect(400);
+    await send({ ...body, contractId: 'not-a-uuid' }).expect(400);
+    const ok = await send(body).expect(201);
+    expect(ok.body.data.trackingId).toBe('11111111-1111-4111-8111-111111111111');
+    expect(payments.createPayment).toHaveBeenCalledWith(PRINCIPAL, body);
+
+    await request(app.getHttpServer())
+      .get('/api/shop/account/pay/not-a-uuid/status')
+      .set('Cookie', '__session=active-token')
+      .expect(400);
   });
 });

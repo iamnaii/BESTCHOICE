@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
 import { PaySolutionsService } from './paysolutions.service';
+import { PaySolutionsIntentService } from './services/paysolutions-intent.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ConfigService } from '@nestjs/config';
 import { LineOaService } from '../line-oa/line-oa.service';
@@ -374,5 +375,36 @@ describe('PaySolutionsService.handlePaymentCallback — payment JE (F-1-003)', (
       expect.stringContaining('no OWNER user'),
       expect.objectContaining({ level: 'error' }),
     );
+  });
+});
+
+/**
+ * CRM ก้อน 3 · review m10 — DB spec ของหน้าร้านผูก intent ตรง จึงไม่เห็นถ้า facade ทิ้ง `shop` (ทิ้งแล้วได้ 400 "กรุณาระบุ LINE ID"
+ * แบบปิดไว้ก่อน แต่หน้าร้านชำระไม่ได้เลย)
+ */
+describe('PaySolutionsService facade — createPaymentIntent', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('ส่ง shop (CRM ก้อน 3) ต่อให้ intent ครบทุกพารามิเตอร์ตามลำดับ', async () => {
+    const spy = jest
+      .spyOn(PaySolutionsIntentService.prototype, 'createPaymentIntent')
+      .mockResolvedValue({ paymentId: 'p', paymentUrl: 'u', gatewayRef: 'g' });
+    const config = { get: (_k: string, def?: string) => def ?? '' };
+    const facade = new PaySolutionsService(
+      {} as never,
+      config as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    const shop = { customerId: 'c1', returnUrlBase: 'https://shop.test/contract' };
+    await facade.createPaymentIntent('con1', 100, 'd', undefined, 3, undefined, shop);
+    expect(spy).toHaveBeenCalledWith('con1', 100, 'd', undefined, 3, undefined, shop);
   });
 });

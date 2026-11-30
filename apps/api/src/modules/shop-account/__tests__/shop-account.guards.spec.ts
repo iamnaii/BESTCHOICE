@@ -7,6 +7,7 @@ import { ACCESS_POLICIES } from '../../employee-access/access-policy.registry';
 import { ShopBotDefenseGuard } from '../../shop-bot-defense/shop-bot-defense.guard';
 import { ShopAccountOtpController } from '../shop-account-otp.controller';
 import { ShopAccountController } from '../shop-account.controller';
+import { ShopAccountPaymentController } from '../shop-account-payment.controller';
 import { ShopAccountSessionGuard } from '../shop-account-session.guard';
 import { SHOP_ACCOUNT_REVERIFY_MESSAGE } from '../shop-account-session.util';
 
@@ -26,6 +27,11 @@ const KNOWN: Record<string, { cls: any; guard: unknown; classification: string }
   },
   ShopAccountController: {
     cls: ShopAccountController,
+    guard: ShopAccountSessionGuard,
+    classification: 'customer',
+  },
+  ShopAccountPaymentController: {
+    cls: ShopAccountPaymentController,
     guard: ShopAccountSessionGuard,
     classification: 'customer',
   },

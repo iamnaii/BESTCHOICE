@@ -29,6 +29,7 @@ import { assertNoPendingBankRefund } from '../../refunds/pending-bank-refund';
 import {
   buildPayoffQuoteSnapshot,
   PAYOFF_ELIGIBLE_CONTRACT_STATUSES,
+  PAYOFF_NOT_ELIGIBLE_MESSAGE,
   type PaySolutionsPayoffPort,
   type PayoffQuoteSnapshot,
 } from '../payoff-quote-snapshot';
@@ -36,6 +37,7 @@ import {
   findOpenPayoffIntent,
   lockPayoffIntent,
   openPayoffIntentMessage,
+  openPayoffIntentShopMessage,
 } from '../payoff-intent-guard';
 
 /**
@@ -75,11 +77,33 @@ export function stalePayoffLinkMessage(totalPayoff: string): string {
   );
 }
 
+/** CRM ก้อน 3 — ยอดปิดที่หน้าร้านส่งมาไม่ตรงยอดปิดของ server (ข้อความไม่อ้างหน้าจอ LINE) */
+export function shopPayoffAmountChangedMessage(totalPayoff: string): string {
+  const formatted = Number(totalPayoff).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `ยอดปิดสัญญาเปลี่ยนแล้ว — ยอดล่าสุด ${formatted} บาท · กรุณาโหลดยอดปิดใหม่แล้วกดชำระอีกครั้ง`;
+}
+
+/**
+ * CRM ก้อน 3 — ผู้สร้างคำสั่งชำระจากหน้าร้าน: เจ้าของสัญญา = ลูกค้าที่ยืนยันด้วยรหัส SMS (session) แทน LINE ·
+ * returnUrlBase = หน้า `/contract` ของหน้าร้าน (ต่อท้าย `?ref=<id แถวติดตาม>`)
+ */
+export interface ShopPaymentIntentOptions {
+  customerId: string;
+  returnUrlBase: string;
+}
+
 export interface PaymentIntentResult {
   paymentId: string;
   paymentUrl: string;
   gatewayRef: string;
   qrCodeUrl?: string;
+  /** id ของแถวติดตาม (ref ของ return URL) — createPaymentIntent ตั้งค่าเสมอ · ผู้สร้างอื่นอาจไม่ตั้ง */
+  trackingId?: string;
+  /** ยอดที่ส่ง gateway จริง (หลังใช้ยอดของ server/ลิงก์) */
+  amount?: number;
 }
 
 /**
@@ -120,6 +144,7 @@ export class PaySolutionsIntentService {
     lineId?: string,
     installmentNo?: number,
     paymentLinkToken?: string,
+    shop?: ShopPaymentIntentOptions,
   ): Promise<PaymentIntentResult> {
     // ตรวจสอบว่า contract มีอยู่จริง
     const contract = await this.prisma.contract.findUnique({
@@ -133,14 +158,22 @@ export class PaySolutionsIntentService {
       throw new NotFoundException('ไม่พบสัญญาที่ระบุ');
     }
 
-    // ตรวจสอบว่า contract เป็นของ customer ที่ผูก LINE (บังคับ — ป้องกันสร้าง intent โดยไม่ยืนยันตัวตน)
-    // Task 22 I-1 (ก): เจ้าของ = ลูกค้าของแถว OTP ช่อง FINANCE ที่ยังผูกของ LINE นี้ (findOtpVerifiedCustomerId) — ไม่ใช่คอลัมน์
-    // `line_id_finance` (แยกจากแถว OTP ได้: ค่าที่พนักงาน/นำเข้าเขียนก่อน Task 22 · กู้ลูกค้าที่ถูกลบ) · ไม่มีแถว = ปฏิเสธ
-    if (!lineId) {
-      throw new BadRequestException('กรุณาระบุ LINE ID เพื่อยืนยันตัวตน');
-    }
-    if ((await findOtpVerifiedCustomerId(this.prisma, lineId)) !== contract.customerId) {
-      throw new BadRequestException('สัญญานี้ไม่ตรงกับบัญชี LINE ของคุณ');
+    if (shop) {
+      // CRM ก้อน 3 — หน้าร้าน: เจ้าของ = ลูกค้าที่ยืนยันด้วยรหัส SMS (session) · ไม่รับ token ของลิงก์ (หน้าร้านไม่มีหน้า /pay/:token)
+      if (contract.customerId !== shop.customerId) {
+        throw new BadRequestException('สัญญานี้ไม่ตรงกับบัญชีของคุณ');
+      }
+      if (paymentLinkToken) throw new BadRequestException('ลิงก์ชำระเงินไม่ถูกต้อง');
+    } else {
+      // ตรวจสอบว่า contract เป็นของ customer ที่ผูก LINE (บังคับ — ป้องกันสร้าง intent โดยไม่ยืนยันตัวตน)
+      // Task 22 I-1 (ก): เจ้าของ = ลูกค้าของแถว OTP ช่อง FINANCE ที่ยังผูกของ LINE นี้ (findOtpVerifiedCustomerId) — ไม่ใช่คอลัมน์
+      // `line_id_finance` (แยกจากแถว OTP ได้: ค่าที่พนักงาน/นำเข้าเขียนก่อน Task 22 · กู้ลูกค้าที่ถูกลบ) · ไม่มีแถว = ปฏิเสธ
+      if (!lineId) {
+        throw new BadRequestException('กรุณาระบุ LINE ID เพื่อยืนยันตัวตน');
+      }
+      if ((await findOtpVerifiedCustomerId(this.prisma, lineId)) !== contract.customerId) {
+        throw new BadRequestException('สัญญานี้ไม่ตรงกับบัญชี LINE ของคุณ');
+      }
     }
     // Task 39 — ลิงก์ `/pay/:token` ที่ไม่ใช่ `INSTALLMENT` (ส่ง token แทนเลขงวด): ยอดที่ตัดเงิน = ยอดของลิงก์ที่เก็บไว้ (server ตัดสิน
     // ไม่เชื่อ client) · ตรวจลิงก์ก่อนด่าน #24 (token ใช้ไม่ได้ = ข้อความของลิงก์)
@@ -157,16 +190,25 @@ export class PaySolutionsIntentService {
     if (isPayoff) {
       // Task 41 — สถานะเดียวกับหน้า LIFF ยอดปิด (ข้อความลูกค้าเดียวกัน) · เดิม create-intent ไม่ตรวจสถานะ (Task 39 m-5)
       if (!PAYOFF_ELIGIBLE_CONTRACT_STATUSES.includes(contract.status)) {
-        throw new BadRequestException('สัญญานี้ไม่สามารถปิดยอดก่อนกำหนดได้');
+        throw new BadRequestException(PAYOFF_NOT_ELIGIBLE_MESSAGE);
       }
       // คำตัดสินเจ้าของ #24 (2026-10-31): ห้ามปิดยอดก่อนกำหนด (JP4) ขณะมีคำขอคืนเงินที่อนุมัติแล้วแต่ยังไม่บันทึกผลธนาคาร — บังคับที่นี่
       // (ก่อนเรียก gateway) เพราะ webhook ห้ามปฏิเสธเงินที่ตัดแล้ว (แบบเดียวกับกติกา "ห้ามข้ามงวด" ที่บังคับตอนส่ง QR) · webhook ตรวจซ้ำ
       // ในธุรกรรมของ JP4 แล้วถอยเป็น FIFO + งานแจ้ง (Task 41)
-      await assertNoPendingBankRefund(this.prisma, contractId, 'EARLY_PAYOFF', 'customer');
+      await assertNoPendingBankRefund(
+        this.prisma,
+        contractId,
+        'EARLY_PAYOFF',
+        shop ? 'shop-customer' : 'customer',
+      );
       // Task 41 (ค) — มี QR ปิดยอดของสัญญานี้ที่ยังเปิดอยู่ = 400 ก่อนเรียก gateway (ชั้นที่ 1 · ชั้นที่ 2 ใต้ล็อกตอนสร้างแถวติดตามข้างล่าง)
       const openPayoff = await findOpenPayoffIntent(this.prisma, contractId);
       if (openPayoff) {
-        throw new BadRequestException(openPayoffIntentMessage(openPayoff.expiresAt));
+        throw new BadRequestException(
+          shop
+            ? openPayoffIntentShopMessage(openPayoff.expiresAt)
+            : openPayoffIntentMessage(openPayoff.expiresAt),
+        );
       }
       // Task 41 (คำตัดสินเจ้าของ #43) — ยอดปิดของ server (ตัวเดียวกับหน้า LIFF ยอดปิด · % ส่วนลดค่าเริ่มต้นเดียวกัน) เก็บเป็น snapshot บน
       // แถวติดตาม ให้ webhook คำนวณใหม่ ณ เวลาที่เงินเข้าแล้วลง JP4 · ทาง `LiffEarlyPayoff`: ยอดที่ตัดเงิน = ยอดปิดของ server (ไม่เชื่อยอดจาก
@@ -175,7 +217,11 @@ export class PaySolutionsIntentService {
       payoffQuote = await this.serverPayoffQuote(contractId);
       if (!sourceLink) {
         if (!dClose(amount, payoffQuote.totalPayoff)) {
-          throw new BadRequestException(payoffAmountChangedMessage(payoffQuote.totalPayoff));
+          throw new BadRequestException(
+            shop
+              ? shopPayoffAmountChangedMessage(payoffQuote.totalPayoff)
+              : payoffAmountChangedMessage(payoffQuote.totalPayoff),
+          );
         }
         amount = Number(payoffQuote.totalPayoff);
       } else if (!dClose(sourceLink.amount, payoffQuote.totalPayoff)) {
@@ -219,7 +265,11 @@ export class PaySolutionsIntentService {
     const trackingId = randomUUID();
 
     // เรียก Pay Solutions API v2 (ตาม Web API Guideline v1.2.2)
-    const returnUrlWithRef = `${this.returnUrl || `${this.config.get('FRONTEND_URL', 'http://localhost:5173')}/liff/contract`}?ref=${trackingId}`;
+    const returnBase = shop
+      ? shop.returnUrlBase
+      : this.returnUrl ||
+        `${this.config.get('FRONTEND_URL', 'http://localhost:5173')}/liff/contract`;
+    const returnUrlWithRef = `${returnBase}?ref=${trackingId}`;
 
     const paymentPayload = {
       merchantId: await this.gateway.getMerchantId(),
@@ -270,7 +320,11 @@ export class PaySolutionsIntentService {
           await lockPayoffIntent(tx, contractId);
           const raced = await findOpenPayoffIntent(tx, contractId);
           if (raced) {
-            throw new BadRequestException(openPayoffIntentMessage(raced.expiresAt));
+            throw new BadRequestException(
+              shop
+                ? openPayoffIntentShopMessage(raced.expiresAt)
+                : openPayoffIntentMessage(raced.expiresAt),
+            );
           }
         }
         if (paymentRecord) {
@@ -345,6 +399,8 @@ export class PaySolutionsIntentService {
       paymentId: paymentRecord?.id || tracking?.id || orderRef,
       paymentUrl,
       gatewayRef,
+      trackingId,
+      amount,
     };
   }
 

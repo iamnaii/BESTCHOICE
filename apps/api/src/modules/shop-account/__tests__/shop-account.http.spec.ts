@@ -1,6 +1,6 @@
 jest.mock('@sentry/nestjs', () => ({ captureException: jest.fn(), captureMessage: jest.fn() }));
 
-import { INestApplication } from '@nestjs/common';
+import { HttpException, INestApplication } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -10,6 +10,7 @@ import { ShopBotDefenseGuard } from '../../shop-bot-defense/shop-bot-defense.gua
 import { VerificationService } from '../../chatbot-finance/services/verification.service';
 import { ShopAccountOtpController } from '../shop-account-otp.controller';
 import { ShopAccountController } from '../shop-account.controller';
+import { SHOP_OTP_BUDGET_EXHAUSTED_MESSAGE } from '../../chatbot-finance/services/shop-otp-policy';
 import { ShopAccountSessionService } from '../shop-account-session.service';
 
 /**
@@ -202,5 +203,26 @@ describe('/api/shop/account (HTTP)', () => {
       .set('Cookie', '__session=active-token')
       .expect(201);
     expect(all.body.data).toEqual({ success: true, revokedCount: 2 });
+    expect(sessionCookie(all)).toMatch(/^__session=;/);
+    expect(sessionCookie(all)).toContain('Expires=Thu, 01 Jan 1970');
+    expect(sessions.logoutAll).toHaveBeenCalledWith(PRINCIPAL);
+  });
+
+  it('POST otp/request งบ SMS หมด = 429 แต่ cookie PENDING ยังถูกตั้ง + no-store', async () => {
+    verification.requestShopOtp.mockRejectedValue(
+      new HttpException(
+        { code: 'SHOP_OTP_BUDGET_EXHAUSTED', message: SHOP_OTP_BUDGET_EXHAUSTED_MESSAGE },
+        429,
+      ),
+    );
+    const res = await request(app.getHttpServer())
+      .post('/api/shop/account/otp/request')
+      .set(xhr)
+      .send({ phone: '0812345678' })
+      .expect(429);
+    expect(res.body.code).toBe('SHOP_OTP_BUDGET_EXHAUSTED');
+    expect(String(res.body.message)).toContain(SHOP_OTP_BUDGET_EXHAUSTED_MESSAGE);
+    expect(sessionCookie(res)).toMatch(/^__session=pending-token;/);
+    expect(res.headers['cache-control']).toContain('no-store');
   });
 });

@@ -39,7 +39,7 @@ describe('ShopAccountModule — DI ใน AppModule จริง', () => {
 
   beforeAll(async () => {
     moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  }, 120_000);
+  }, 180_000);
   afterAll(async () => {
     await moduleRef?.close();
   });

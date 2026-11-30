@@ -49,11 +49,12 @@ export class ShopAccountSessionService {
     if (rawToken) {
       const row = await this.findPendingSession(rawToken, now);
       if (row) {
-        await this.prisma.shopAccountSession.updateMany({
+        // compare-and-set: verify อาจกินแถวนี้ไปแล้วระหว่าง find กับ update — ไม่ใช่ 1 แถว = ตกไปสร้างใหม่ (ไม่ส่ง SMS ให้ session ที่ยืนยันไม่ได้)
+        const extended = await this.prisma.shopAccountSession.updateMany({
           where: { id: row.id, status: 'PENDING', deletedAt: null },
           data: { expiresAt },
         });
-        return { id: row.id, token: rawToken };
+        if (extended.count === 1) return { id: row.id, token: rawToken };
       }
       await this.revokeReplacedActive(rawToken, now);
     }

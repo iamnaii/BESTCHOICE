@@ -299,6 +299,58 @@ it('ขอรหัสใหม่ขณะ cookie เป็น ACTIVE = ยก�
   expect(audit!.newValue).toMatchObject({ actor: 'CUSTOMER', customerId: c.id, via: 'REVERIFY' });
 });
 
+it('รหัสเดียวเปิดได้ session เดียว — verify พร้อมกันสองคำขอ: สำเร็จ 1 ล้ม 1 · ACTIVE 1 แถว · แถว OTP ถูกลบ', async () => {
+  const phone = `09${digits()}`;
+  const c = await customer(phone);
+  await prisma.chatbotOtpRequest.deleteMany({
+    where: {
+      lineUserId: { startsWith: SHOP_OTP_QUOTA_KEY_PREFIX },
+      customerId: { in: customerIds },
+    },
+  });
+  const pending = await sessions.ensurePendingSession(null, META);
+  await verification.requestShopOtp({ pendingSessionId: pending.id, phone });
+  await verification._settleSmsDispatchesForTests();
+  const code = lastOtp();
+
+  const results = await Promise.allSettled([
+    sessions.verify(pending.token, code, false, META),
+    sessions.verify(pending.token, code, false, META),
+  ]);
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1);
+  expect(
+    await prisma.shopAccountSession.count({ where: { customerId: c.id, status: 'ACTIVE' } }),
+  ).toBe(1);
+  expect(
+    await prisma.chatbotOtpRequest.count({ where: { lineUserId: `shop:${pending.id}` } }),
+  ).toBe(0);
+});
+
+it('ensurePendingSession: cookie PENDING ที่ยังใช้ได้ = id/token เดิม + ต่ออายุเป็น now + 10 นาที', async () => {
+  const first = await sessions.ensurePendingSession(null, META);
+  const now = new Date(Date.now() + 3 * 60_000);
+  const again = await sessions.ensurePendingSession(first.token, META, now);
+  expect(again).toEqual({ id: first.id, token: first.token });
+  const row = await prisma.shopAccountSession.findUnique({ where: { id: first.id } });
+  expect(row!.expiresAt.getTime()).toBe(now.getTime() + 10 * 60_000);
+});
+
+it('ensurePendingSession: แถว PENDING ถูกกินระหว่าง find กับ update (race) = ไม่คืนแถวที่ใช้ไม่ได้ แต่สร้างใหม่ id/token ใหม่', async () => {
+  const first = await sessions.ensurePendingSession(null, META);
+  const spy = jest.spyOn(sessions, 'findPendingSession').mockResolvedValueOnce({ id: first.id });
+  await prisma.shopAccountSession.update({
+    where: { id: first.id },
+    data: { deletedAt: new Date() },
+  });
+  const again = await sessions.ensurePendingSession(first.token, META);
+  spy.mockRestore();
+  expect(again.id).not.toBe(first.id);
+  expect(again.token).not.toBe(first.token);
+  const fresh = await prisma.shopAccountSession.findUnique({ where: { id: again.id } });
+  expect(fresh).toMatchObject({ status: 'PENDING', deletedAt: null });
+});
+
 it('lastSeenAt เขียนไม่เกินทุก 5 นาที', async () => {
   const phone = `09${digits()}`;
   await customer(phone);

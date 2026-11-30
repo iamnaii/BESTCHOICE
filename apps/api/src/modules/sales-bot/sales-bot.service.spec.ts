@@ -3,6 +3,7 @@ import {
   SalesBotService,
   redactMediaUrls,
   shopClockLine,
+  latestTurnContent,
   NO_STOCK_TOOL_RESULT,
   STAFF_FALLBACK_REPLY,
   groundingGuardNote,
@@ -1832,5 +1833,29 @@ describe('shopClockLine — เวลาร้านต่อหน้าข้�
   it('19:00 ขึ้นไป / ก่อน 10:00 = นอกเวลาทำการ (ข้ามวันตามเวลาไทย)', () => {
     expect(shopClockLine(new Date('2026-09-22T12:00:00Z'))).toContain('19:00 น. · นอกเวลาทำการ');
     expect(shopClockLine(new Date('2026-09-22T19:30:00Z'))).toContain('พุธ 23/09 02:30 น. · นอกเวลาทำการ');
+  });
+});
+
+describe('latestTurnContent — บรรทัดระบบหน้าข้อความล่าสุด (เลิกขายเครื่องนอก 2026-11-30)', () => {
+  const now = new Date('2026-11-30T03:05:00Z');
+
+  it('ไม่มีข้อความเพจเดิมเรื่องเครื่องนอก → เท่ากับรูปเดิมทุกตัวอักษร (เวลาร้าน + ข้อความ)', () => {
+    const prior = [
+      { role: 'user' as const, content: 'สนใจ iPhone 15' },
+      { role: 'assistant' as const, content: 'พี่สนใจความจุไหนคะ' },
+    ];
+    expect(latestTurnContent(now, prior, '128GB')).toBe(`${shopClockLine(now)}\n128GB`);
+    expect(latestTurnContent(now, undefined, '128GB')).toBe(`${shopClockLine(now)}\n128GB`);
+  });
+
+  it('ข้อความเพจเดิมพูดถึงตารางผ่อนเครื่องนอก → แทรกบรรทัดสั่งสคริปต์ขั้น 3.5 ระหว่างเวลาร้านกับข้อความ', () => {
+    const prior = [
+      { role: 'user' as const, content: 'ฟรีดาวน์มีรุ่นไหนบ้าง?' },
+      { role: 'assistant' as const, content: 'อันนี้ตารางผ่อนเครื่องนอกค่ะ 😊\n\nดาวน์ 0 บาท\nประกันร้าน 30 วัน' },
+    ];
+    const lines = latestTurnContent(now, prior, '15 Pro ค่ะ').split('\n');
+    expect(lines[0]).toBe(shopClockLine(now));
+    expect(lines[1]).toContain('ตอนนี้ร้านไม่มีเครื่องนอกแล้วค่ะ');
+    expect(lines[2]).toBe('15 Pro ค่ะ');
   });
 });

@@ -1,4 +1,8 @@
-import { estimateReplyConfidence, parseRecommendationBudget } from './bot-input.util';
+import {
+  estimateReplyConfidence,
+  importedAutoReplyLine,
+  parseRecommendationBudget,
+} from './bot-input.util';
 
 describe('shared production/evaluation bot policy', () => {
   it.each([
@@ -26,4 +30,53 @@ describe('shared production/evaluation bot policy', () => {
   ] as const)('preserves confidence for %s with %p', (reply, tools, expected) =>
     expect(estimateReplyConfidence(reply, [...tools])).toBe(expected),
   );
+});
+
+describe('importedAutoReplyLine — ข้อความอัตโนมัติเดิมของเพจยังพูดถึงเครื่องนอก (เจ้าของเลิกขาย 2026-11-30)', () => {
+  const pageAutoReply = {
+    role: 'assistant' as const,
+    content:
+      'อันนี้ตารางผ่อนเครื่องนอกค่ะ 😊\n\nดาวน์ 0 บาท\nประกันร้าน 30 วัน\nแถมเคสกับฟิล์มให้ด้วยค่ะ\n\nสนใจรุ่นไหนคะ',
+  };
+
+  it('ประวัติฝั่งร้านมีโปรเครื่องนอกเดิม และยังไม่เคยบอกว่าไม่มีแล้ว → บรรทัดระบบสั่งก้อนแรก', () => {
+    const line = importedAutoReplyLine([{ role: 'user', content: 'ฟรีดาวน์มีรุ่นไหนบ้าง?' }, pageAutoReply]);
+    expect(line).toContain('ตอนนี้ร้านไม่มีเครื่องนอกแล้วค่ะ');
+    expect(line).toContain('ลูกค้าไม่เห็น');
+  });
+
+  it('บอกลูกค้าไปแล้วว่าร้านไม่มีเครื่องนอก → ไม่ซ้ำ', () => {
+    expect(
+      importedAutoReplyLine([
+        pageAutoReply,
+        { role: 'user', content: '15 Pro ค่ะ' },
+        {
+          role: 'assistant',
+          content: 'ตอนนี้ร้านไม่มีเครื่องนอกแล้วค่ะ\nมีเครื่องไทยทั้งมือ 1 และมือสองคัดสภาพ',
+        },
+      ]),
+    ).toBeNull();
+  });
+
+  it('คำตอบเรื่องเอาเครื่องนอกของลูกค้ามาเทิร์น (ร้านยังรับ) ไม่ใช่โปรเดิม → ไม่สั่ง', () => {
+    expect(
+      importedAutoReplyLine([
+        { role: 'user', content: 'มีไอโฟนเครื่องนอกอยู่ เอามาเทิร์นได้ไหมคะ' },
+        {
+          role: 'assistant',
+          content:
+            'เครื่องนอกนำมาเทิร์นได้ค่ะ\nราคารับซื้อจะต่ำกว่าเครื่องไทยรุ่นเดียวกันประมาณ 1,500 บาท',
+        },
+      ]),
+    ).toBeNull();
+  });
+
+  it('ลูกค้าพูดถึงเครื่องนอกเอง (ไม่ใช่ข้อความฝั่งร้าน) → persona ตอบเอง ไม่สั่ง', () => {
+    expect(importedAutoReplyLine([{ role: 'user', content: 'ขอตารางผ่อนเครื่องนอกหน่อยค่ะ' }])).toBeNull();
+  });
+
+  it('ไม่มีประวัติ / ไม่มีคำว่าเครื่องนอก → ไม่สั่ง', () => {
+    expect(importedAutoReplyLine(undefined)).toBeNull();
+    expect(importedAutoReplyLine([{ role: 'assistant', content: 'ฟรีดาวน์มีเฉพาะเครื่องไทยมือสองบางเครื่องค่ะ' }])).toBeNull();
+  });
 });

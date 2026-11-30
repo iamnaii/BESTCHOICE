@@ -33,10 +33,9 @@ export const GET_INSTALLMENT_RATES_TOOL = {
     'budget; retry once with the plain English model name without storage, then follow the persona rule ' +
     'for an empty table. deviceOrigin and condition are internal labels — never print ' +
     'THAI/IMPORTED to the customer; deviceOrigin is the origin the numbers were quoted for ' +
-    "(THAI = the shop's regular table unless the customer asked for an imported phone). " +
-    'Pass deviceOrigin IMPORTED only when the customer wants an imported phone (GFIN gives imported ' +
-    'phones a lower price, so rate2 differs). Never quote these rows for the imported free-down promo ' +
-    '(promo rates come from search_knowledge_base only). Each match carries `condition` ("มือ 1" = new, ' +
+    "(THAI = the shop's regular table). The shop sells Thai-market phones only (no imported phones " +
+    'since 2026-11-30) — omit deviceOrigin or pass THAI, never IMPORTED. Never quote these rows as ' +
+    'free-down prices (staff confirm free-down units and payments). Each match carries `condition` ("มือ 1" = new, ' +
     '"มือสอง" = used) — the same model+storage can have BOTH rows with different numbers (มือ 1 rows ' +
     'come first); quote ONLY the row whose condition matches what the customer is buying (pass ' +
     '`condition` to filter).',

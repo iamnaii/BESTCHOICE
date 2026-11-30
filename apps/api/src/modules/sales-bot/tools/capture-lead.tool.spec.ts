@@ -1,7 +1,14 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import { Test, TestingModule } from '@nestjs/testing';
-import { CaptureLeadTool } from './capture-lead.tool';
+import {
+  CaptureLeadTool,
+  captureLeadHandoffMessage,
+  hasDeliveryAddress,
+  isDeliveryLead,
+  parseDeliveryAddress,
+  parseDeliveryFlag,
+} from './capture-lead.tool';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CustomerPiiService } from '../../customers/customer-pii.service';
 import { CustomerMergeService, SYSTEM_ACTOR } from '../../chat-prospects/customer-merge.service';
@@ -341,6 +348,71 @@ describe('CaptureLeadTool', () => {
     expect(result.handoffMessage).not.toContain('โอน' + 'เสร็จ');
     expect(result.handoffMessage).toContain('ยังไม่ต้องโอน');
     expect(result.handoffMessage).toContain('ติดต่อกลับ');
+  });
+
+  // เจ้าของเคาะ 2026-11-30: ส่งเครื่องฟรีไม่เกิน 100 กม. — ลูกค้าที่ให้ส่ง (มีที่อยู่) ต้องไม่ถูกชวนแวะร้าน
+  it('ลูกค้าให้ส่งเครื่อง (มีที่อยู่) → ข้อความปิดท้ายแบบส่งเครื่อง ไม่ชวนแวะร้าน · ประโยคสิทธิ์ข้อมูลรวมที่อยู่', async () => {
+    h.prisma.chatRoom.findUnique.mockResolvedValue(room());
+    const result = await tool.run({
+      customerName: 'พี่ส่ง', phone: '0855555555', address: '12 หมู่ 3 ต.ห้วยโป่ง อ.โคกสำโรง จ.ลพบุรี', downAmount: 0, roomId: 'room-1',
+    });
+    expect(result.handoffMessage).toBe(captureLeadHandoffMessage(true));
+    expect(result.handoffMessage).toContain('วันส่งเครื่อง');
+    expect(result.handoffMessage).toContain('ที่อยู่');
+    expect(result.handoffMessage).toContain('คำสั่งซื้อนี้เท่านั้น');
+    expect(result.handoffMessage).toContain('ยังไม่ต้องโอน');
+    expect(result.handoffMessage).not.toContain('แวะมาดูเครื่องที่ร้าน');
+    // ห้ามทวนที่อยู่ของลูกค้ากลับในแชท
+    expect(result.handoffMessage).not.toContain('ห้วยโป่ง');
+  });
+
+  it('ลูกค้ามารับที่ร้าน (ไม่มีที่อยู่) → ข้อความปิดท้ายเดิมทุกตัวอักษร', async () => {
+    h.prisma.chatRoom.findUnique.mockResolvedValue(room());
+    const result = await tool.run({ customerName: 'พี่รับ', phone: '0844444444', downAmount: 0, roomId: 'room-1' });
+    expect(result.handoffMessage).toBe(
+      'ทีมงานจะเช็คเอกสารแล้วติดต่อกลับไปนะคะ 🙏 ยังไม่ต้องโอนอะไรทั้งนั้น แวะมาดูเครื่องที่ร้านก่อนได้เลยค่ะ ' +
+        'ข้อมูลชื่อ-เบอร์จะใช้ติดต่อเรื่องคำสั่งซื้อนี้เท่านั้นนะคะ',
+    );
+  });
+
+  it('ลูกค้าให้ส่งแต่ยังไม่ให้ที่อยู่ (delivery: true) → ข้อความแบบส่งเครื่อง ไม่ชวนแวะร้าน', async () => {
+    h.prisma.chatRoom.findUnique.mockResolvedValue(room());
+    const result = await tool.run({ customerName: 'พี่ส่ง', phone: '0833333333', delivery: true, downAmount: 0, roomId: 'room-1' });
+    expect(result.handoffMessage).toBe(captureLeadHandoffMessage(true));
+    expect(result.handoffMessage).not.toContain('แวะมาดูเครื่องที่ร้าน');
+  });
+
+  it('มารับที่ร้าน (delivery: false) แม้บอทใส่ที่อยู่มา → ข้อความแบบมารับที่ร้าน', async () => {
+    h.prisma.chatRoom.findUnique.mockResolvedValue(room());
+    const result = await tool.run({
+      customerName: 'พี่รับ', phone: '0822222222', delivery: false, address: 'อ.เมือง จ.ลพบุรี', downAmount: 0, roomId: 'room-1',
+    });
+    expect(result.handoffMessage).toBe(captureLeadHandoffMessage(false));
+  });
+
+  it('ตัดสินว่าให้ส่ง: ช่อง delivery ก่อน · ไม่ส่งมา = ดูว่ามีที่อยู่ (ว่าง/ช่องว่างล้วน = ไม่มี)', () => {
+    expect(hasDeliveryAddress(undefined)).toBe(false);
+    expect(hasDeliveryAddress('')).toBe(false);
+    expect(hasDeliveryAddress('   ')).toBe(false);
+    expect(hasDeliveryAddress('อ.เมือง จ.สระบุรี')).toBe(true);
+    expect(isDeliveryLead({})).toBe(false);
+    expect(isDeliveryLead({ address: 'อ.เมือง จ.สระบุรี' })).toBe(true);
+    expect(isDeliveryLead({ delivery: true })).toBe(true);
+    expect(isDeliveryLead({ delivery: false, address: 'อ.เมือง จ.สระบุรี' })).toBe(false);
+  });
+
+  it('อ่านช่องจากโมเดล: delivery รับ boolean/สตริง · ที่อยู่ต้องเป็นสตริง ตัดช่องว่าง ไม่เกิน 500 ตัว', () => {
+    expect(parseDeliveryFlag(true)).toBe(true);
+    expect(parseDeliveryFlag('true')).toBe(true);
+    expect(parseDeliveryFlag(false)).toBe(false);
+    expect(parseDeliveryFlag('false')).toBe(false);
+    expect(parseDeliveryFlag(undefined)).toBeUndefined();
+    expect(parseDeliveryFlag('ใช่')).toBeUndefined();
+    expect(parseDeliveryAddress('  อ.เมือง  ')).toBe('อ.เมือง');
+    expect(parseDeliveryAddress('   ')).toBeUndefined();
+    expect(parseDeliveryAddress(12345)).toBeUndefined();
+    expect(parseDeliveryAddress({ street: 'x' })).toBeUndefined();
+    expect(parseDeliveryAddress('ก'.repeat(800))).toHaveLength(500);
   });
 
   it('จัดรูปเบอร์ก่อนใช้ทุกที่: "081-234 5678" → "0812345678"', async () => {

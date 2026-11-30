@@ -41,7 +41,14 @@ export const CAPTURE_LEAD_TOOL = {
       address: {
         type: 'string',
         description:
-          'ที่อยู่ — ห้ามถามลูกค้าเด็ดขาด (ร้านไม่มีบริการจัดส่ง ลูกค้ารับเครื่องที่ร้าน) ใส่เฉพาะเมื่อลูกค้าพิมพ์มาเอง',
+          'ที่อยู่สำหรับส่งเครื่อง — ใส่เฉพาะลูกค้าที่ให้ร้านส่งเครื่องและอยู่ในระยะไม่เกิน 100 กม. จากร้าน (ส่งฟรี) ' +
+          'ตามที่ลูกค้าพิมพ์มา ห้ามถามลูกค้าที่จะมารับที่ร้าน · ห้ามทวนที่อยู่กลับในแชท',
+      },
+      delivery: {
+        type: 'boolean',
+        description:
+          'true = ลูกค้าเลือกให้ร้านส่งเครื่อง (อยู่ในระยะไม่เกิน 100 กม. จากร้าน) แม้ยังไม่ให้ที่อยู่ · ' +
+          'false = ลูกค้ามารับที่ร้าน — ข้อความปิดท้ายที่ tool คืนมาเปลี่ยนตามช่องนี้',
       },
       visitPlan: {
         type: 'string',
@@ -71,6 +78,8 @@ export interface CaptureLeadInput {
   customerName: string;
   phone: string;
   address?: string;
+  /** ลูกค้าเลือกให้ร้านส่งเครื่อง — ไม่ส่งมา = ตัดสินจากที่อยู่ (isDeliveryLead) */
+  delivery?: boolean;
   visitPlan?: string;
   productId?: string;
   packageChoice?: 'A' | 'B' | 'C';
@@ -663,6 +672,7 @@ export class CaptureLeadTool {
             productNote: input.productNote ?? null,
             downAmount: input.downAmount,
             address: input.address ?? null,
+            delivery: isDeliveryLead(input),
             visitPlan: input.visitPlan ?? null,
             roomId: input.roomId,
             phoneValid: typedPhone === null ? null : phone !== null,
@@ -702,17 +712,59 @@ export class CaptureLeadTool {
     // (เดิมโค้ดบังคับปิดท้ายว่า "จะส่ง QR ดาวน์ X บาทให้ในแชทนี้" ทุกครั้ง ซึ่งขัดกับ
     //  คำสั่งสอนบอทเองที่เขียนว่า "ยังไม่ต้องโอนอะไรทั้งนั้น มาดูเครื่องก่อนได้ค่ะ")
     const promptPayQr: string | null = null;
-    // ประโยคท้าย = privacy notice ตาม พ.ร.บ.คุ้มครองข้อมูลฯ (ใช้ข้อมูลเพื่อคำสั่งซื้อนี้เท่านั้น)
-    const pdpaNote = 'ข้อมูลชื่อ-เบอร์จะใช้ติดต่อเรื่องคำสั่งซื้อนี้เท่านั้นนะคะ';
-    const handoffMessage =
-      `ทีมงานจะเช็คเอกสารแล้วติดต่อกลับไปนะคะ 🙏 ` +
-      `ยังไม่ต้องโอนอะไรทั้งนั้น แวะมาดูเครื่องที่ร้านก่อนได้เลยค่ะ ${pdpaNote}`;
 
     return {
       customerId,
       promptPayQr,
       downAmount: input.downAmount,
-      handoffMessage,
+      handoffMessage: captureLeadHandoffMessage(isDeliveryLead(input)),
     };
   }
+}
+
+/** ที่อยู่ที่ใช้ได้จริง (ช่องว่าง/เว้นวรรคล้วน = ไม่มี) */
+export function hasDeliveryAddress(address: string | undefined): boolean {
+  return typeof address === 'string' && address.trim().length > 0;
+}
+
+/**
+ * ลูกค้าเลือกให้ร้านส่งเครื่องหรือไม่ — ช่อง delivery ตัดสินก่อน (ลูกค้าให้ส่งแต่ยังไม่ให้ที่อยู่ = true ·
+ * มารับที่ร้านแม้บอทเผลอใส่ที่อยู่ = false) · ไม่ส่งช่องนี้มา (prompt รุ่นก่อน) = ถือว่าให้ส่งเมื่อมีที่อยู่
+ */
+export function isDeliveryLead(input: { delivery?: boolean; address?: string }): boolean {
+  return input.delivery ?? hasDeliveryAddress(input.address);
+}
+
+/** อ่านช่อง delivery จาก input ของโมเดล — รับ true/false หรือสตริง "true"/"false" · อื่น ๆ = ไม่ได้ส่งมา */
+export function parseDeliveryFlag(value: unknown): boolean | undefined {
+  if (value === true || value === 'true') return true;
+  if (value === false || value === 'false') return false;
+  return undefined;
+}
+
+/** ที่อยู่จากโมเดล — สตริงเท่านั้น ตัดช่องว่าง ยาวไม่เกิน 500 ตัวอักษร · ว่าง = ไม่มี */
+export function parseDeliveryAddress(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim().slice(0, 500);
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/**
+ * ข้อความปิดท้ายหลัง capture_lead — ใช้ทั้งบอทจริงและ bot-eval (ห้ามมีสำเนาที่สอง)
+ * ประโยคท้าย = privacy notice ตาม พ.ร.บ.คุ้มครองข้อมูลฯ (ใช้ข้อมูลเพื่อคำสั่งซื้อนี้เท่านั้น)
+ * ลูกค้าให้ส่งเครื่อง (ไม่เกิน 100 กม. ส่งฟรี — เจ้าของอนุมัติร่าง 2026-11-30): ไม่ชวนแวะร้าน + แจ้งว่าใช้ที่อยู่ส่งเครื่อง
+ */
+export function captureLeadHandoffMessage(delivery: boolean): string {
+  if (delivery) {
+    return (
+      `ทีมงานจะเช็คเอกสารแล้วติดต่อกลับไปนะคะ 🙏 ` +
+      `ยังไม่ต้องโอนอะไรทั้งนั้น ทีมงานแจ้งขั้นตอนและวันส่งเครื่องให้ทางแชทนี้ค่ะ ` +
+      `ข้อมูลชื่อ เบอร์ และที่อยู่จะใช้ติดต่อและส่งเครื่องสำหรับคำสั่งซื้อนี้เท่านั้นนะคะ`
+    );
+  }
+  return (
+    `ทีมงานจะเช็คเอกสารแล้วติดต่อกลับไปนะคะ 🙏 ` +
+    `ยังไม่ต้องโอนอะไรทั้งนั้น แวะมาดูเครื่องที่ร้านก่อนได้เลยค่ะ ` +
+    `ข้อมูลชื่อ-เบอร์จะใช้ติดต่อเรื่องคำสั่งซื้อนี้เท่านั้นนะคะ`
+  );
 }

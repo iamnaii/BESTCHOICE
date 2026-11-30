@@ -53,6 +53,8 @@ const CUSTOMER_READ_FIELDS = new Set([
   'lineIdFinance',
   // Task 27 — สถานะ LINE น้องเบส (verified + วันที่ผูก) จากแถว OTP · ไม่มี U-id · เห็นเท่ากับ lineIdFinance
   'financeLine',
+  // CRM ก้อน 3 — สถานะเข้าระบบหน้าร้าน (จำนวนเครื่อง + ใช้ล่าสุด) · ไม่มี token/hash · ไม่มีรายการนี้ = projection ของ managed ตัดทิ้ง
+  'shopAccount',
   'lineIdShop',
   'facebookLink',
   'facebookName',

@@ -89,6 +89,10 @@ export class CustomersService {
     return this.write.unlinkFinanceLineByStaff(id, actor);
   }
 
+  revokeShopAccountSessionsByStaff(id: string, actor: { id: string }) {
+    return this.write.revokeShopAccountSessionsByStaff(id, actor);
+  }
+
   fillPlaceholderContact(
     id: string,
     dto: FillProspectContactDto,

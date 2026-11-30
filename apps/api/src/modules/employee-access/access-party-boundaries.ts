@@ -37,6 +37,8 @@ export const PARTY_WRITE_ROUTES = [
   'CustomersController.update',
   // Task 27 — ปุ่ม "ยกเลิกการผูก" LINE น้องเบส (customers.update ต่อลูกค้า · ตอบ { id } ใต้ managed)
   'CustomersController.unlinkFinanceLine',
+  // CRM ก้อน 3 — ปุ่ม "ยกเลิกการเข้าระบบหน้าร้านทุกเครื่อง" (customers.update ต่อลูกค้า · ตอบ { id, revokedCount } ใต้ managed)
+  'CustomersController.revokeShopAccountSessions',
   'CustomersController.remove',
   'CustomersController.fillContact',
   'CustomersController.updateContact',
@@ -327,6 +329,8 @@ export class AccessPartyBoundaries implements OnModuleInit {
                       return { placeholderId: result.placeholderId, targetId: result.targetId };
                     if (route === 'ContactsController.merge')
                       return { primaryId: result.primaryId, duplicateId: req.body?.duplicateId };
+                    if (route === 'CustomersController.revokeShopAccountSessions')
+                      return { id: result.id, revokedCount: result.revokedCount };
                     // Mutation acknowledgement never doubles as a broad party/history read.
                     return route === 'ContactsController.ensureRole'
                       ? {

@@ -10,7 +10,12 @@ import {
 } from './tools/calculate-installment.tool';
 import { ListPromotionsTool, LIST_PROMOTIONS_TOOL } from './tools/list-promotions.tool';
 import { HandoffToHumanTool, HANDOFF_TO_HUMAN_TOOL } from './tools/handoff-to-human.tool';
-import { CaptureLeadTool, CAPTURE_LEAD_TOOL } from './tools/capture-lead.tool';
+import {
+  CaptureLeadTool,
+  CAPTURE_LEAD_TOOL,
+  parseDeliveryAddress,
+  parseDeliveryFlag,
+} from './tools/capture-lead.tool';
 import {
   GetInstallmentRatesTool,
   GET_INSTALLMENT_RATES_TOOL,
@@ -715,7 +720,8 @@ export class SalesBotService {
         return this.captureLead.run({
           customerName: String(input.customerName ?? ''),
           phone: String(input.phone ?? ''),
-          address: input.address as string | undefined,
+          address: parseDeliveryAddress(input.address),
+          delivery: parseDeliveryFlag(input.delivery),
           productId: input.productId ? String(input.productId) : undefined,
           packageChoice: input.packageChoice as 'A' | 'B' | 'C' | undefined,
           productNote: input.productNote ? String(input.productNote) : undefined,

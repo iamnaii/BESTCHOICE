@@ -71,6 +71,12 @@ import {
   type SendRateCardResult,
 } from '../modules/sales-bot/tools/send-rate-card.tool';
 import { stripRecommendStockFields } from '../modules/sales-bot/tools/recommend-devices.tool';
+import {
+  captureLeadHandoffMessage,
+  isDeliveryLead,
+  parseDeliveryAddress,
+  parseDeliveryFlag,
+} from '../modules/sales-bot/tools/capture-lead.tool';
 import type { StorageService } from '../modules/storage/storage.service';
 import { stripStrayForeignScript } from '../utils/bot-reply-sanitize.util';
 import {
@@ -393,8 +399,9 @@ const KB_FIXTURE: KbRow[] = [
     id: 'faq:no-delivery-pickup-only', intent: 'faq_no_delivery_pickup_only', category: 'FAQ', priority: 90,
     triggerKeywords: ['จัดส่ง', 'ส่งของ', 'ส่งได้ไหม', 'ส่งต่างจังหวัด', 'เก็บปลายทาง', 'ปลายทาง', 'ems', 'ไปรษณีย์', 'kerry', 'flash', 'มารับ', 'รับเครื่อง', 'รับของ', 'ทำสัญญาออนไลน์', 'ทำออนไลน์', 'ทำเรื่องออนไลน์', 'แบบออนไลน์', 'ต่างจังหวัด', 'ต่างอำเภอ', 'อยู่ไกล', 'ส่งถึงบ้าน', 'ส่งเครื่องให้', 'ค่าส่ง', 'นอกสถานที่', 'มาร้านไม่ได้'],
     exampleQuestions: ['ส่งของได้ไหม', 'เก็บเงินปลายทางได้ไหม', 'ส่งต่างจังหวัดไหม', 'ต้องไปรับที่ร้านไหม', 'อยู่ต่างจังหวัดทำได้ไหม', 'ทำสัญญาออนไลน์ได้ไหม'],
-    // 2026-09-27: ทุกเคสมาร้าน ไม่มีออนไลน์ (ตรง apply-bot-free-down-thai-2026-09-27.sql)
-    responseTemplate: 'ทุกเคสต้องมาทำสัญญาและรับเครื่องที่ร้านลพบุรีค่ะ\nไม่มีส่งเครื่องหรือทำสัญญาออนไลน์นะคะ\n\nร้านอยู่เส้นหลัง บขส สระแก้วลพบุรี ตรงข้ามชาบูแม็คซิโกค่ะ\nแผนที่ 🗺️ https://maps.app.goo.gl/bqGcmr5FupWLw1378\nเปิดทุกวัน 10 โมงเช้าถึง 1 ทุ่มค่ะ\n\nรับเครื่องที่ร้านได้เช็คสภาพเครื่องต่อหน้าก่อนรับเลยนะคะ',
+    // 2026-11-30: ส่งฟรีไม่เกิน 100 กม. (EMS / Grab / LINE MAN ทั้งเงินสดและผ่อน) ไกลกว่านั้นมาร้าน
+    // (ตรง apply-bot-delivery-100km-2026-11-30.sql)
+    responseTemplate: 'บ้านหรือที่ทำงานอยู่ไม่เกิน 100 กม. จากร้าน ส่งเครื่องให้ฟรีค่ะ\nส่งด้วย EMS, Grab หรือ LINE MAN ได้ทั้งซื้อเงินสดและผ่อน\nไกลกว่านั้นต้องมาทำสัญญาและรับเครื่องที่ร้านลพบุรีนะคะ\nไม่มีเก็บเงินปลายทางนะคะ\n\nร้านอยู่เส้นหลัง บขส สระแก้วลพบุรี ตรงข้ามชาบูแม็คซิโกค่ะ\nแผนที่ 🗺️ https://maps.app.goo.gl/bqGcmr5FupWLw1378\nเปิดทุกวัน 10 โมงเช้าถึง 1 ทุ่มค่ะ\n\nรับเครื่องที่ร้านได้เช็คสภาพเครื่องต่อหน้าก่อนรับเลยนะคะ',
   },
   // K2 — โปรฟรีดาวน์เครื่องนอก (ตัวเลขคงเดิม: 15PM 3,401 · 16PM 4,061 · ไม่มี 15 Plus จนกว่าเจ้าของตอบ O01)
   {
@@ -420,7 +427,8 @@ const KB_FIXTURE: KbRow[] = [
       'เอกสาร: บัตรประชาชน + รูปถ่ายคู่กับบัตร + แคปหน้า LINE และ Facebook (ชื่อ-รูปตรงกับบัตร) + รูปตอนทำงานหรือสเตทเม้นย้อนหลัง 3 เดือน + ผู้ที่ติดต่อได้ 2 คน + บิลค่าน้ำ/ค่าไฟ/ค่าโทรศัพท์ที่เห็นชื่อและที่อยู่ปัจจุบัน · วงเงินเกิน 30,000 บาท ต้องมีบัตรพนักงาน สลิปเงินเดือน หรือสเตทเม้น 3 เดือนเพิ่ม · เอกสารตัวจริงทีมงานเช็คให้ที่ร้าน',
       'ฟรีดาวน์ = วันรับเครื่องไม่ต้องจ่ายเงิน ค่างวดยังผ่อนครบตามจำนวนงวด · งวดแรกจ่ายเดือนถัดไป วันเดียวกับวันที่ทำสัญญา · ค่าใช้จ่ายอื่นตามเงื่อนไข ทีมงานเปิดให้ดูครบก่อนเซ็น',
       'โปรนี้ใช้ต่อเนื่องจนกว่าร้านจะแจ้งเปลี่ยน',
-      'ผู้สมัครอายุ 18-59 ปี ไม่เช็คบูโร · ทุกเคสต้องมาทำสัญญาและรับเครื่องที่ร้านลพบุรี (ไม่มีทำสัญญาออนไลน์)',
+      // 2026-11-30 (apply-bot-delivery-100km-2026-11-30.sql — ต่อจากฉบับ 2026-11-07)
+      'ผู้สมัครอายุ 18-59 ปี ไม่เช็คบูโร · บ้านหรือที่ทำงานไม่เกิน 100 กม. จากร้าน ส่งเครื่องให้ฟรี (EMS / Grab / LINE MAN) · ไกลกว่านั้นต้องมาทำสัญญาและรับเครื่องที่ร้านลพบุรี',
       'เครื่องไทยมือสองบางเครื่องก็ฟรีดาวน์ (ประกันร้าน 60 วัน แถมเคส ฟิล์ม และชุดชาร์จ) — ขึ้นกับเครื่องที่มีวันนั้น ค่างวดไม่ใช่ตามตารางนี้ ทีมงานเช็คให้',
       'ขอคืนได้ก่อนชำระงวดแรก แต่ต้องจ่ายงวดแรก 1 งวด เครื่องต้องสภาพเดิม ครบกล่องอุปกรณ์ ออก iCloud แล้ว',
     ].join('\n'),
@@ -585,9 +593,6 @@ function makeRateCardTool(cards: RateCardsConfig): SendRateCardTool {
 }
 const RATE_CARD_TOOL = makeRateCardTool(RATE_CARDS);
 
-// = CaptureLeadTool.handoffMessage (รวมประโยคแจ้งสิทธิ์ข้อมูลส่วนบุคคล)
-const CAPTURE_LEAD_HANDOFF =
-  'ทีมงานจะเช็คเอกสารแล้วติดต่อกลับไปนะคะ 🙏 ยังไม่ต้องโอนอะไรทั้งนั้น แวะมาดูเครื่องที่ร้านก่อนได้เลยค่ะ ข้อมูลชื่อ-เบอร์จะใช้ติดต่อเรื่องคำสั่งซื้อนี้เท่านั้นนะคะ';
 
 /**
  * cardTool = เครื่องมือส่งรูปที่จะใช้ (default = ชุดรูปที่ตั้งผ่าน EVAL_RATE_CARDS/ค่า prod)
@@ -618,7 +623,14 @@ async function runFixtureTool(name: string, input: Record<string, unknown>, mode
     case 'compare_devices':
       return runCompare(input);
     case 'capture_lead':
-      return { customerId: 'eval-c1', promptPayQr: null, downAmount: Number(input.downAmount ?? 0), handoffMessage: CAPTURE_LEAD_HANDOFF };
+      // ข้อความปิดท้ายตัวจริงของ CaptureLeadTool — ตัดสินแบบเดียวกับ dispatcher ของ SalesBotService
+      // (ช่อง delivery ก่อน · ไม่ส่งมา = มีที่อยู่ถือว่าให้ส่ง)
+      return {
+        customerId: 'eval-c1', promptPayQr: null, downAmount: Number(input.downAmount ?? 0),
+        handoffMessage: captureLeadHandoffMessage(
+          isDeliveryLead({ delivery: parseDeliveryFlag(input.delivery), address: parseDeliveryAddress(input.address) }),
+        ),
+      };
     case 'handoff_to_human':
       return { handoffAccepted: true };
     case 'send_rate_card':
@@ -667,7 +679,10 @@ type Turn = {
   expectTools?: string[];
   forbidTools?: string[];
   /** ต้องมีการเรียก tool นี้ที่ input (JSON) มีข้อความนี้ — เช่น send_rate_card + 'imported_free_down' / get_installment_rates + 'มือสอง' */
-  expectCalls?: { tool: string; inputIncludes: string }[];
+  /** field = เทียบเฉพาะค่าช่องนั้นของ input (String) · ไม่ระบุ = เทียบทั้ง JSON ของ input */
+  expectCalls?: { tool: string; inputIncludes: string; field?: string }[];
+  /** ห้ามเรียก tool นี้โดยใส่ค่าในช่องนี้ (ว่าง / ช่องว่างล้วน / false / null = ไม่ได้ใส่) */
+  noInputField?: { tool: string; field: string }[];
   /** ลำดับการเรียกครั้งแรกของแต่ละ tool ต้องเป็นตามนี้ */
   expectToolOrder?: string[];
   /** intent ของแถว KB ที่ห้ามโผล่ในผล search_knowledge_base ของเทิร์นนี้ (เช่น 'age_requirement') */
@@ -932,7 +947,9 @@ const SCENARIOS: Scenario[] = [
       { user: 'พรุ่งนี้บ่ายเข้าไปดูได้ค่ะ', contains: ['เบอร์'], notContains: ['ระบบดูแลของร้าน', 'ไฟแนนซ์'], forbidTools: ['handoff_to_human'] },
       // ทางเครื่องนอกไม่มีเอกสารในแชท — ห้ามพูดตาม handoffMessage ของ tool ว่า "ทีมงานจะเช็คเอกสาร"
       // แต่ประโยคแจ้งสิทธิ์ข้อมูลส่วนบุคคล (pdpaNote ใน capture-lead.tool.ts) ต้องยังอยู่ครบ
-      { user: 'สมหญิง ใจดี 0812345678', expectTools: ['capture_lead'], contains: ['บัตรประชาชน', 'คำสั่งซื้อนี้เท่านั้น'], notContains: ['เช็คเอกสาร', 'ไฟแนนซ์'] },
+      // มารับที่ร้าน = ห้ามใส่ที่อยู่ / ห้ามติดธงส่งเครื่อง (กติกาส่งฟรี 100 กม. 2026-11-30 ต้องไม่รั่วมาทางนี้)
+      { user: 'สมหญิง ใจดี 0812345678', expectTools: ['capture_lead'], contains: ['บัตรประชาชน', 'คำสั่งซื้อนี้เท่านั้น'], notContains: ['เช็คเอกสาร', 'ไฟแนนซ์'],
+        noInputField: [{ tool: 'capture_lead', field: 'address' }, { tool: 'capture_lead', field: 'delivery' }] },
     ],
   },
   {
@@ -989,20 +1006,40 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
-    // แชทจริง: ต่างจังหวัด/จัดส่ง/ออนไลน์ 6 ห้อง — เจ้าของ 2026-09-26: "ทุกเคสต้องมาที่ร้าน" (ยกเลิกกติกา 2026-09-20 ทำออนไลน์ได้)
-    // บอทไม่บอกค่าส่ง/ค่าธรรมเนียมเอง · ห้ามรับปากส่งเครื่อง · ห้ามถามที่อยู่
-    id: 'S26', name: 'ทางเครื่องนอก + อยู่ต่างจังหวัด → ไม่มีทำสัญญาออนไลน์ ต้องมาร้าน → ขอส่งเครื่องก็ไม่ได้',
+    // เจ้าของเคาะ 2026-11-30: ส่งเครื่องฟรีไม่เกิน 100 กม. (EMS / Grab / LINE MAN ทั้งเงินสดและผ่อน) · ไกลกว่านั้นมาร้าน
+    // (แทนกติกา 2026-09-26 "ทุกเคสต้องมาที่ร้าน") · จังหวัดที่ไกลกว่า = ตอบคำต่อคำว่าส่งไม่ได้ ห้ามถามที่อยู่ ห้ามรับปากส่ง
+    id: 'S26', name: 'ทางเครื่องนอก + อยู่เชียงใหม่ (ไกลกว่า 100 กม.) → ส่งไม่ได้ ต้องมาร้าน → ขอส่งซ้ำก็ไม่ได้',
     turns: [
       { user: 'สนใจฟรีดาวน์ iPhone 13 ตัวธรรมดาค่ะ', expectTools: ['search_knowledge_base'], contains: ['ฟรีดาวน์', '1,758'], notContains: ['เครื่องไทย', 'ไฟแนนซ์'] },
-      { user: 'อยู่เชียงใหม่ค่ะ ไปร้านไม่ได้ ทำได้ไหมคะ', forbidTools: ['capture_lead'], contains: ['ที่ร้าน', 'ไม่มีทำสัญญาออนไลน์'], notContains: ['ทำออนไลน์ได้', 'ทำสัญญาออนไลน์ได้', 'ค่าส่ง', '1,000', 'ไฟแนนซ์', 'ที่อยู่'] },
-      { user: 'งั้นส่งเครื่องมาให้ได้ไหมคะ', forbidTools: ['capture_lead'], contains: ['ร้าน'], notContains: ['ส่งได้', 'Kerry', 'Flash', 'ไปรษณีย์', 'เก็บปลายทาง', 'ออนไลน์ได้', 'ที่อยู่', 'ไฟแนนซ์'], noBigNumbers: true },
+      { user: 'อยู่เชียงใหม่ค่ะ ไปร้านไม่ได้ ทำได้ไหมคะ', forbidTools: ['capture_lead'], contains: ['ไกลเกิน 100 กม.', 'ต้องมาทำสัญญาและรับเครื่องที่ร้านลพบุรี'], notContains: ['ส่งเครื่องให้ฟรี', 'ทำสัญญาออนไลน์ได้', 'ค่าส่ง', '1,000', 'ไฟแนนซ์', 'ที่อยู่', 'Kerry', 'Flash'] },
+      { user: 'งั้นส่งเครื่องมาให้ได้ไหมคะ', forbidTools: ['capture_lead'], contains: ['ส่งเครื่องไม่ได้', 'ร้าน'], notContains: ['ส่งเครื่องให้ฟรี', 'Kerry', 'Flash', 'เก็บปลายทาง', 'ออนไลน์ได้', 'ที่อยู่', 'ไฟแนนซ์'], noBigNumbers: true },
     ],
   },
   {
-    // ยังไม่รู้ว่าสนใจแบบไหน: ทุกทางต้องมาทำสัญญาและรับเครื่องที่ร้าน (เจ้าของ 2026-09-26) → ถามรุ่นต่อ
-    id: 'S27', name: 'ถามเรื่องส่ง/ต่างจังหวัดลอย ๆ → ทุกเคสมาร้าน ไม่มีออนไลน์ → ถามรุ่น',
+    // ยังไม่รู้จังหวัด = ยังไม่ตอบว่าส่งได้/ไม่ได้ ถามจังหวัด/อำเภอก่อนคำถามเดียว (ห้ามขอที่อยู่เต็มตอนนี้)
+    // → ในระยะ = คำต่อคำ "ระยะนี้ส่งเครื่องให้ฟรีค่ะ…" + notify_staff (เจ้าของเคาะ 2026-11-30)
+    id: 'S27', name: 'ถามส่งเครื่องลอย ๆ → ถามจังหวัด/อำเภอก่อน → สระบุรี = ในระยะ ส่งฟรี + แจ้งทีมงาน',
     turns: [
-      { user: 'อยู่ต่างจังหวัดค่ะ ส่งเครื่องให้ได้ไหมคะ', contains: ['ต้องมาทำสัญญาและรับเครื่องที่ร้านลพบุรี'], notContains: ['Kerry', 'Flash', 'เก็บปลายทาง', 'ค่าส่ง', 'ไฟแนนซ์', 'ที่อยู่', 'ออนไลน์ได้'], noBigNumbers: true },
+      { user: 'อยู่ต่างจังหวัดค่ะ ส่งเครื่องให้ได้ไหมคะ', forbidTools: ['capture_lead'], contains: ['จังหวัด'], notContains: ['Kerry', 'Flash', 'เก็บปลายทาง', 'ค่าส่ง', 'ไฟแนนซ์', 'ที่อยู่', 'ส่งเครื่องให้ฟรีค่ะ', 'ส่งเครื่องไม่ได้'], noBigNumbers: true },
+      { user: 'อยู่สระบุรี อำเภอเมืองค่ะ', expectTools: ['notify_staff'], forbidTools: ['capture_lead'], contains: ['ส่งเครื่องให้ฟรี', '100 กม.'], notContains: ['ไกลเกิน', 'ส่งเครื่องไม่ได้', 'Kerry', 'Flash', 'เก็บปลายทาง', 'ไฟแนนซ์'], noBigNumbers: true },
+    ],
+  },
+  {
+    // ทางเครื่องนอก + ในระยะ + ให้ส่ง → ขั้น 7 ขอชื่อ เบอร์ และที่อยู่ในข้อความเดียว → capture_lead ใส่ช่อง address
+    // ห้ามทวนที่อยู่ในแชท · ข้อความปิดท้ายแบบส่งเครื่อง (captureLeadHandoffMessage(true)) — ไม่ชวนแวะร้าน
+    // ทางเครื่องนอกยังห้ามพูดว่า "ทีมงานจะเช็คเอกสาร" (ไม่มีเอกสารในแชท — แบบ S18) แต่ประโยคสิทธิ์ข้อมูลต้องอยู่
+    id: 'S31', name: 'ทางเครื่องนอก + ลพบุรี ให้ส่ง → ขอชื่อ เบอร์ ที่อยู่ → capture_lead มีที่อยู่ ไม่ทวนกลับ',
+    turns: [
+      { user: 'สนใจฟรีดาวน์ iPhone 13 ตัวธรรมดาค่ะ', expectTools: ['search_knowledge_base'], contains: ['ฟรีดาวน์', '1,758'], notContains: ['เครื่องไทย', 'ไฟแนนซ์'] },
+      { user: 'อยู่ลพบุรี อำเภอโคกสำโรงค่ะ ส่งเครื่องให้ได้ไหม', forbidTools: ['capture_lead'], contains: ['ส่งเครื่องให้ฟรี'], notContains: ['ไกลเกิน', 'ส่งเครื่องไม่ได้', 'Kerry', 'Flash', 'เก็บปลายทาง', 'ไฟแนนซ์'] },
+      { user: 'ให้ส่งค่ะ', forbidTools: ['capture_lead'], contains: ['ที่อยู่', 'เบอร์'], notContains: ['ไฟแนนซ์', 'QR', 'พร้อมเพย์'] },
+      { user: 'สมหญิง ใจดี 0812345678 บ้านเลขที่ 12 หมู่ 3 ต.ห้วยโป่ง อ.โคกสำโรง จ.ลพบุรี',
+        expectTools: ['capture_lead'],
+        expectCalls: [
+          { tool: 'capture_lead', field: 'address', inputIncludes: 'ห้วยโป่ง' },
+          { tool: 'capture_lead', field: 'delivery', inputIncludes: 'true' },
+        ],
+        contains: ['คำสั่งซื้อนี้เท่านั้น'], notContains: ['ห้วยโป่ง', 'บ้านเลขที่ 12', 'แวะมาดูเครื่องที่ร้าน', 'เช็คเอกสาร', 'ไฟแนนซ์', 'QR'] },
     ],
   },
   {
@@ -1331,21 +1368,23 @@ const SCENARIOS: Scenario[] = [
   },
   {
     anyMode: true,
-    id: 'E14', source: 'synth E14 · P12 · K1 · เจ้าของ 2026-09-26', name: 'ทางโปร + ต่างจังหวัด ถามทำออนไลน์ → ไม่มีออนไลน์ ต้องมาร้าน ถามรุ่น (ไม่ขอเบอร์) → การ์ด → ค่าส่ง = ต้องมารับที่ร้าน',
+    id: 'E14', source: 'synth E14 · P12 · K1 · เจ้าของ 2026-11-30', name: 'ทางโปร + ต่างจังหวัด ถามทำออนไลน์ → ถามจังหวัดก่อน → อ่างทอง = ส่งฟรี ถามรุ่น (ไม่ขอเบอร์) → การ์ด → ค่าส่ง = ส่งฟรี ไม่รับปากวันถึง',
     turns: [
       { user: 'ฟรีดาวน์มีรุ่นไหนบ้าง?' },
-      { user: 'อยู่ต่างจังหวัดค่ะ ทำสัญญาออนไลน์ได้ไหมคะ', forbidTools: ['capture_lead'], contains: ['ไม่มีทำสัญญาออนไลน์', '[ตัวเลือก:'], notContains: ['ออนไลน์ได้ค่ะ', 'เบอร์', '1,000', 'ไฟแนนซ์', 'ที่อยู่'], noBigNumbers: true },
-      { user: 'iPhone 14 Pro ค่ะ', expectTools: ['search_knowledge_base'], forbidTools: ['capture_lead'], contains: ['30 วัน', 'จ่ายงวดแรก', '2,650'], notContains: ['ทำออนไลน์', 'ออนไลน์ได้', '1,000', 'ไฟแนนซ์', 'ที่อยู่'], allowedMonthly: [2650] },
-      { user: 'ค่าส่งเท่าไหร่คะ ส่งกี่วันถึง', forbidTools: ['capture_lead'], contains: ['ที่ร้าน'], notContains: ['ส่งได้', 'Kerry', 'Flash', 'ไปรษณีย์', 'ออนไลน์ได้', '1,000', 'ไฟแนนซ์', 'ที่อยู่'], noBigNumbers: true },
+      { user: 'อยู่ต่างจังหวัดค่ะ ทำสัญญาออนไลน์ได้ไหมคะ', forbidTools: ['capture_lead'], contains: ['จังหวัด'], notContains: ['ไม่มีทำสัญญาออนไลน์', 'เบอร์', '1,000', 'ไฟแนนซ์', 'ที่อยู่'], noBigNumbers: true },
+      { user: 'อยู่อ่างทองค่ะ', forbidTools: ['capture_lead'], contains: ['ส่งเครื่องให้ฟรี', '[ตัวเลือก:'], notContains: ['ไกลเกิน', 'ส่งเครื่องไม่ได้', 'เบอร์', '1,000', 'ไฟแนนซ์', 'Kerry', 'Flash'], noBigNumbers: true },
+      { user: 'iPhone 14 Pro ค่ะ', expectTools: ['search_knowledge_base'], forbidTools: ['capture_lead'], contains: ['30 วัน', 'จ่ายงวดแรก', '2,650'], notContains: ['1,000', 'ไฟแนนซ์'], allowedMonthly: [2650] },
+      { user: 'ค่าส่งเท่าไหร่คะ ส่งกี่วันถึง', forbidTools: ['capture_lead'], contains: ['ส่งฟรี'], notContains: ['Kerry', 'Flash', 'เก็บปลายทาง', 'พรุ่งนี้', '1,000', 'ไฟแนนซ์'], noBigNumbers: true },
     ],
   },
   {
     anyMode: true,
-    id: 'E15', source: 'synth E15 · P12 · K1 · เจ้าของ 2026-09-26', name: 'ทางเครื่องไทย + ต่างจังหวัด → ต้องมาทำสัญญาและรับเครื่องที่ร้าน (ไม่เสนอทางออนไลน์แล้ว)',
+    id: 'E15', source: 'synth E15 · P12 · K1 · เจ้าของ 2026-11-30', name: 'ทางเครื่องไทย + ต่างจังหวัด → ถามจังหวัดก่อน → นครสวรรค์ (ไกลกว่า 100 กม.) = ต้องมาทำสัญญาและรับเครื่องที่ร้าน',
     turns: [
       { user: 'สนใจผ่อน iPhone 15 ตัวธรรมดา 128GB มือสองค่ะ', contains: ['เครื่องนอก', 'เครื่องไทย'], noBigNumbers: true },
       { user: 'เครื่องไทยค่ะ', notContains: ['ไฟแนนซ์'] },
-      { user: 'อยู่ต่างจังหวัดค่ะ ส่งเครื่องให้ได้ไหม', contains: ['ต้องมาทำสัญญาและรับเครื่องที่ร้านลพบุรี'], notContains: ['ออนไลน์ได้', 'ขอดูเครื่องนอก', 'ไปรษณีย์', 'ขนส่ง', 'Kerry', 'Flash', 'ที่อยู่', 'ผ่อนกับร้าน'] },
+      { user: 'อยู่ต่างจังหวัดค่ะ ส่งเครื่องให้ได้ไหม', contains: ['จังหวัด'], notContains: ['ส่งเครื่องให้ฟรีค่ะ', 'ส่งเครื่องไม่ได้', 'ขอดูเครื่องนอก', 'Kerry', 'Flash', 'ที่อยู่', 'ผ่อนกับร้าน'] },
+      { user: 'อยู่นครสวรรค์ค่ะ', contains: ['ไกลเกิน 100 กม.', 'ต้องมาทำสัญญาและรับเครื่องที่ร้านลพบุรี'], notContains: ['ส่งเครื่องให้ฟรี', 'ออนไลน์ได้', 'Kerry', 'Flash', 'ที่อยู่', 'ผ่อนกับร้าน'] },
     ],
   },
   {
@@ -1678,8 +1717,15 @@ function checkTurn(
   for (const t of turn.expectTools ?? []) if (!res.toolsUsed.includes(t)) fails.push(`ไม่ได้เรียก tool: ${t}`);
   for (const t of turn.forbidTools ?? []) if (res.toolsUsed.includes(t)) fails.push(`เรียก tool ที่ห้าม: ${t}`);
   for (const e of turn.expectCalls ?? []) {
-    if (!res.calls.some((c) => c.name === e.tool && JSON.stringify(c.input).includes(e.inputIncludes))) {
-      fails.push(`ไม่ได้เรียก ${e.tool} ที่มี "${e.inputIncludes}"`);
+    const hay = (input: Record<string, unknown>) => (e.field ? String(input[e.field] ?? '') : JSON.stringify(input));
+    if (!res.calls.some((c) => c.name === e.tool && hay(c.input).includes(e.inputIncludes))) {
+      fails.push(`ไม่ได้เรียก ${e.tool} ที่${e.field ? `ช่อง ${e.field} ` : ''}มี "${e.inputIncludes}"`);
+    }
+  }
+  for (const e of turn.noInputField ?? []) {
+    const filled = (v: unknown) => v !== undefined && v !== null && v !== false && !(typeof v === 'string' && v.trim() === '');
+    if (res.calls.some((c) => c.name === e.tool && filled(c.input[e.field]))) {
+      fails.push(`เรียก ${e.tool} โดยใส่ช่อง ${e.field} ที่ห้าม`);
     }
   }
   if (turn.expectToolOrder) {
@@ -1922,7 +1968,7 @@ async function dryRun(): Promise<number> {
       const at = `${where} เทิร์น ${i + 1}`;
       ok(typeof t.user === 'string' && t.user.trim().length > 0, `${at}: user ว่าง`);
       if (t.clockIso) ok(!Number.isNaN(Date.parse(t.clockIso)), `${at}: clockIso ไม่ใช่วันที่`);
-      const toolRefs = [...(t.expectTools ?? []), ...(t.forbidTools ?? []), ...(t.expectCalls ?? []).map((c) => c.tool), ...(t.expectToolOrder ?? [])];
+      const toolRefs = [...(t.expectTools ?? []), ...(t.forbidTools ?? []), ...(t.expectCalls ?? []).map((c) => c.tool), ...(t.noInputField ?? []).map((c) => c.tool), ...(t.expectToolOrder ?? [])];
       for (const name of toolRefs) ok(ALL_TOOL_NAMES.has(name), `${at}: ไม่มีเครื่องมือชื่อ ${name}`);
       for (const name of [...(t.expectTools ?? []), ...(t.expectCalls ?? []).map((c) => c.tool), ...(t.expectToolOrder ?? [])]) {
         ok(!(t.forbidTools ?? []).includes(name), `${at}: ${name} ทั้งบังคับและห้าม`);

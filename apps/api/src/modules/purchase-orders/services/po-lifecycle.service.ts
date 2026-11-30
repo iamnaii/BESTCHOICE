@@ -64,7 +64,7 @@ export class PoLifecycleService {
     private supplierPayments: SupplierPaymentService,
   ) {}
 
-  async create(dto: CreatePODto, userId: string, userRole?: string) {
+  async create(dto: CreatePODto, userId: string, userRole?: string, shopWorkspace=false) {
     assertExpectedNotBeforeOrder(dto.expectedDate, dto.orderDate);
     assertNoInlinePayment(dto);
     // Owner decision 2026-09-06: the OWNER does not approve their own PO — it is ordered at
@@ -96,6 +96,34 @@ export class PoLifecycleService {
 
     // Use transaction to prevent PO number race condition
     return this.prisma.$transaction(async (tx) => {
+      const managed = currentDomainAccess();
+      let company = managed?.scope.company;
+      if (!managed && dto.accessBranchId) {
+        const branch = await tx.branch.findFirst({
+          where: {
+            id: dto.accessBranchId,
+            isActive: true,
+            deletedAt: null,
+            company: { companyCode: 'SHOP', deletedAt: null, isActive: true },
+          },
+        });
+        const caller = await tx.user.findFirst({
+          where: { id: userId, isActive: true, deletedAt: null },
+          select: { role: true, branchId: true },
+        });
+        if (
+          !branch ||
+          !caller ||
+          (caller.role !== 'OWNER' &&
+            (caller.role !== 'BRANCH_MANAGER' || caller.branchId !== branch.id))
+        )
+          throw new BadRequestException('สาขาของใบสั่งซื้อไม่ถูกต้อง');
+        company = 'SHOP';
+      } else if(!managed && shopWorkspace) {
+        const shop=await tx.companyInfo.findFirst({where:{companyCode:'SHOP',isActive:true,deletedAt:null},select:{id:true}});
+        if(!shop) throw new BadRequestException('ไม่พบส่วนงาน SHOP ที่เปิดใช้งาน');
+        company='SHOP';
+      }
       // Generate PO number inside transaction: PO-YYYY-MM-NNN format (monthly sequence)
       const poNumber = await generatePONumber(tx);
 
@@ -103,7 +131,7 @@ export class PoLifecycleService {
         data: {
           ...(ownerCreated ? { approvedById: userId, orderedAt: new Date() } : {}),
           poNumber,
-          ...(currentDomainAccess() ? { accessCompanyCode: currentDomainAccess()!.scope.company, accessBranchId: dto.accessBranchId ?? null } : {}),
+          ...(company ? { accessCompanyCode: company, accessBranchId: dto.accessBranchId ?? null } : {}),
           supplierId: dto.supplierId,
           orderDate: orderDateObj,
           expectedDate: dto.expectedDate ? new Date(dto.expectedDate) : null,

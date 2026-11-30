@@ -80,6 +80,13 @@ describe('PurchaseOrdersService.create() — VAT/net/discount math (characteriza
     service = module.get<PurchaseOrdersService>(PurchaseOrdersService);
   }
 
+  it('records SHOP provenance for an ordinary owner order without inventing a destination', async () => {
+    await makeService({ deletedAt: null, hasVat: false, paymentMethods: [] });
+    prisma.companyInfo={findFirst:jest.fn().mockResolvedValue({id:'shop'})};
+    await service.create({supplierId:'sup',orderDate:'2026-11-30',items:[{quantity:2,unitPrice:100}]},'owner','OWNER',true);
+    expect(lastCreateArg.data).toMatchObject({accessCompanyCode:'SHOP',accessBranchId:null,status:'ORDERED'});
+  });
+
   it('throws NotFoundException when supplier is missing', async () => {
     await makeService(null);
     await expect(

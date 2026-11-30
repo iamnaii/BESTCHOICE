@@ -69,6 +69,7 @@ export class ProductsStockService {
   // === Stock Overview ===
 
   getStock(filters: {
+    authorizedBranch?:string;
     inventoryScope?: StockInventoryScope;
     search?: string;
     branchId?: string;

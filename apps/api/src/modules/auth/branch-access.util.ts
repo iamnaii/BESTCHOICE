@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 /**
  * Central definition of "cross-branch" roles — roles that are allowed
  * to see and operate on data from ANY branch.
@@ -69,4 +70,11 @@ export function getBranchScope(
     return { all: true };
   }
   return { branchId: user?.branchId ?? null };
+}
+
+/** Legacy HTTP lists have no permission tuples. Bind them to the authenticated branch. */
+export function inventoryReadBranch(requested: string | undefined, user?: { role: string; branchId?: string | null }, managed = false) {
+  if (managed || hasCrossBranchAccess(user)) return requested;
+  if (!user?.branchId || (requested && requested !== user.branchId)) throw new ForbiddenException('ไม่มีสิทธิ์ดูข้อมูลของสาขานี้');
+  return user.branchId;
 }

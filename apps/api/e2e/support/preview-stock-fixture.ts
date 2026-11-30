@@ -4,7 +4,7 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 import { isDisposablePreviewDatabase } from './preview-database';
 
 /** Disposable preview only. Stable unit IDs preserve edits across preview restarts. */
-export async function seedPreviewStock(db: PrismaService) {
+export async function seedPreviewStock(db: PrismaService, userId: string) {
   if (!isDisposablePreviewDatabase()) {
     throw new Error('Stock fixtures require the disposable PostgreSQL harness');
   }
@@ -90,6 +90,78 @@ export async function seedPreviewStock(db: PrismaService) {
       },
     });
   }
+  const warehouse = await db.branch.findFirst({ where: { isMainWarehouse: true, isActive: true, deletedAt: null } })
+    ?? await db.branch.update({ where: { id: branch.id }, data: { isMainWarehouse: true } });
+  await seedPreviewReorderPoints(db, warehouse.id, secondBranch.id, userId);
+}
+
+async function seedPreviewReorderPoints(
+  db: PrismaService,
+  firstBranchId: string,
+  secondBranchId: string,
+  userId: string,
+) {
+  const device = { brand: 'Apple', model: 'iPhone 16', category: 'PHONE_NEW' as const, storage: '128GB' };
+  const accessory = { brand: 'TEST', model: 'iPhone 16', category: 'ACCESSORY' as const };
+  const points = [
+    { ...device, branchId: firstBranchId, minQuantity: 3, reorderQuantity: 5 },
+    { ...device, branchId: secondBranchId, minQuantity: 2, reorderQuantity: 4 },
+    { ...accessory, branchId: secondBranchId, minQuantity: 3, reorderQuantity: 6 },
+  ];
+
+  const supplierId = '56000000-0000-4000-8000-000000000010';
+  await db.$transaction(async (tx) => {
+    const supplierName = '[ทดสอบระบบ] ผู้จัดจำหน่ายคลัง';
+    const contact = await tx.contact.upsert({
+      where: { contactCode: 'TEST-STOCK-SUPPLIER' }, update: {},
+      create: { contactCode: 'TEST-STOCK-SUPPLIER', name: supplierName, roles: ['SUPPLIER'] },
+    });
+    await tx.supplier.upsert({
+      where: { id: supplierId }, update: {},
+      create: { id: supplierId, contactId: contact.id, name: supplierName, phone: '0000000000' },
+    });
+    const deviceId = '56000000-0000-4000-8000-000000000020';
+    await tx.product.upsert({
+      where: { id: deviceId }, update: {},
+      create: { id: deviceId, name: '[ทดสอบระบบ] เครื่องพร้อมจัดซื้อ iPhone 16', ...device,
+        status: 'IN_STOCK', branchId: firstBranchId, costPrice: 10000, color: 'Black' },
+    });
+    const transitDeviceId = '56000000-0000-4000-8000-000000000022';
+    await tx.product.upsert({
+      where: { id: transitDeviceId }, update: {},
+      create: { id: transitDeviceId, name: '[ทดสอบระบบ] เครื่องระหว่างโอน', brand: 'Apple', model: 'iPhone 13',
+        category: 'PHONE_USED', storage: '128GB', status: 'IN_STOCK', branchId: firstBranchId, costPrice: 8000 },
+    });
+    const transferId = '56000000-0000-4000-8000-000000000021';
+    await tx.stockTransfer.upsert({
+      where: { id: transferId }, update: {},
+      create: { id: transferId, productId: transitDeviceId, fromBranchId: firstBranchId, toBranchId: secondBranchId,
+        status: 'IN_TRANSIT', batchNumber: 'TEST-STOCK-TRANSFER', transferredBy: userId,
+        dispatchedById: userId, dispatchedAt: new Date() },
+    });
+    for (const [index, point] of points.entries()) {
+      const id = `56000000-0000-4000-8000-00000000000${index}`;
+      await tx.reorderPoint.upsert({ where: { id }, update: {}, create: { id, ...point } });
+    }
+    // Both origin branches order the same catalog SKU. Physical PO receipt is at the main warehouse.
+    for (const [branchId, poNumber, quantity, receivedQty, status] of [
+      [firstBranchId, 'TEST-STOCK-PO-A', 4, 1, 'PARTIALLY_RECEIVED'],
+      [secondBranchId, 'TEST-STOCK-PO-B', 2, 1, 'PARTIALLY_RECEIVED'],
+      [null, 'TEST-STOCK-PO-C', 2, 0, 'APPROVED'],
+    ] as const) {
+      await tx.purchaseOrder.upsert({
+        where: { poNumber },
+        update: {},
+        create: {
+          poNumber, supplierId, createdById: userId, orderDate: new Date(),
+          expectedDate: new Date(Date.now() + 6 * 86_400_000), status,
+          totalAmount: quantity * 10000, netAmount: quantity * 10000,
+          accessCompanyCode: 'SHOP', accessBranchId: branchId,
+          items: { create: { ...device, quantity, receivedQty, unitPrice: 10000 } },
+        },
+      });
+    }
+  });
 }
 
 /** Synthetic, proven Tooltify events for exercising the real analytics reader. */

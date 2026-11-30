@@ -1,4 +1,4 @@
-import { toBangkokDateString } from '@/lib/date';
+import { emptyPoForm } from '../branch-draft';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ItemForm } from '../types';
@@ -8,23 +8,13 @@ import { useItemRows } from './useItemRows';
 import { UseMutationResult } from '@tanstack/react-query';
 
 interface UsePOFormOptions {
+  accessBranchId?: string;
   createMutation: UseMutationResult<unknown, unknown, Record<string, unknown>, unknown>;
   suppliers: { id: string; name: string; contactName: string | null; hasVat: boolean; paymentMethods: { paymentMethod: string; bankName?: string; bankAccountName?: string; bankAccountNumber?: string; creditTermDays?: number; isDefault: boolean }[] }[];
 }
 
-export function usePOForm({ createMutation, suppliers }: UsePOFormOptions) {
-  const [form, setForm] = useState({
-    supplierId: '',
-    orderDate: toBangkokDateString(),
-    expectedDate: '',
-    notes: '',
-    discount: '',
-    discountAfterVat: '',
-    paymentStatus: 'UNPAID',
-    paymentMethod: '',
-    paidAmount: '',
-    paymentNotes: '',
-  });
+export function usePOForm({ createMutation, suppliers, accessBranchId }: UsePOFormOptions) {
+  const [form, setForm] = useState(emptyPoForm);
   // Rows are created by the catalog picker (addCatalogItem / addAccessoryItem), so the
   // wizard starts with none instead of a blank cascade-of-dropdowns row.
   const [items, setItems] = useState<ItemForm[]>([]);
@@ -32,7 +22,7 @@ export function usePOForm({ createMutation, suppliers }: UsePOFormOptions) {
   const [formAttachments, setFormAttachments] = useState<string[]>([]);
 
   const resetForm = () => {
-    setForm({ supplierId: '', orderDate: toBangkokDateString(), expectedDate: '', notes: '', discount: '', discountAfterVat: '', paymentStatus: 'UNPAID', paymentMethod: '', paidAmount: '', paymentNotes: '' });
+    setForm(emptyPoForm());
     setItems([]);
     setFormAttachments([]);
     setAttachmentUrl('');
@@ -70,6 +60,7 @@ export function usePOForm({ createMutation, suppliers }: UsePOFormOptions) {
       return;
     }
     createMutation.mutate({
+      ...(accessBranchId ? {accessBranchId} : {}),
       supplierId: form.supplierId,
       orderDate: form.orderDate,
       expectedDate: form.expectedDate || undefined,

@@ -7,11 +7,15 @@ export function StockSalesSourcesDialog({
   onOpenChange,
   analytics,
   unit,
+  historical = false,
+  computedAt,
 }: {
   open: boolean;
   onOpenChange: (value: boolean) => void;
   analytics: NonNullable<StockDashboard['salesAnalytics']>;
   unit: string;
+  historical?: boolean;
+  computedAt?: string;
 }) {
   const a = analytics;
   const date = (value: string) =>
@@ -24,7 +28,7 @@ export function StockSalesSourcesDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle>ที่มาของยอดขาย / จ่ายเดือนนี้</DialogTitle>
+        <DialogTitle>ที่มาของยอดขาย / จ่ายในช่วงที่เลือก</DialogTitle>
         <DialogDescription>
           {date(a.startDate)} – {date(a.asOf)} · ตามหมวดและสาขาที่เลือก
         </DialogDescription>
@@ -62,6 +66,10 @@ export function StockSalesSourcesDialog({
             ประวัติ {a.unattributedCount} รายการในช่วง 6 เดือนยังระบุสาขาไม่ได้ จึงยังไม่รวมในสถิติ
           </p>
         )}
+        {a.importedIncluded && a.coverage && <div className="text-sm">
+          {a.coverage.verifiedThrough ? <>Tooltify ยืนยันข้อมูลถึง {new Date(a.coverage.verifiedThrough).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'})}</> : a.coverage.lastSoldAt ? <>รายการขาย Tooltify ล่าสุดที่พบ {new Date(a.coverage.lastSoldAt).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'})} · รอยืนยันเวลาตัดยอด</> : 'ยังไม่มีหลักฐานเวลาตัดยอดในช่วงข้อมูลนี้'}
+        </div>}
+        <p className="text-sm text-muted-foreground">BESTCHOICE คำนวณเมื่อ {new Date(computedAt??a.asOf).toLocaleString('th-TH',{timeZone:'Asia/Bangkok'})}</p>
         <div className="flex flex-col gap-2 text-sm">
           {a.nativeIncluded && (
             <Link
@@ -85,7 +93,7 @@ export function StockSalesSourcesDialog({
         </div>
         <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
           นับตามวันขายเดิม ไม่ใช่วันที่นำเข้า และนับทุกครั้งที่ขาย แม้เป็น IMEI เดิม
-          ยอดเดือนนี้ยังไม่เต็มเดือน
+          {!historical && ' · ยอดเดือนนี้ถึงเวลาคำนวณล่าสุด'}
         </p>
       </DialogContent>
     </Dialog>

@@ -183,9 +183,12 @@ export class PurchaseOrdersController {
   create(
     @Body() dto: CreatePODto,
     @CurrentUser() user: { id: string; role: string },
+    @Query('company') company?:string,
   ) {
     // OWNER-created POs skip the self-approval ceremony (ORDERED at once); BM POs stay DRAFT
-    return this.purchaseOrdersService.create(dto, user.id, user.role);
+    return company?.toLowerCase()==='shop'
+      ? this.purchaseOrdersService.create(dto,user.id,user.role,true)
+      : this.purchaseOrdersService.create(dto,user.id,user.role);
   }
 
   @Patch(':id')

@@ -69,8 +69,8 @@ export class PurchaseOrdersService {
     return currentDomainAccess() ? { ...po, goodsReceivings: po.goodsReceivings.map(gr => ({ ...gr, taxInvoice: receivingTaxInvoiceView(gr) })) } : redactPoInputVat(po, role);
   }
 
-  create(dto: CreatePODto, userId: string, userRole?: string) {
-    return this.lifecycle.create(dto, userId, userRole);
+  create(dto: CreatePODto, userId: string, userRole?: string, shopWorkspace=false) {
+    return this.lifecycle.create(dto, userId, userRole, shopWorkspace);
   }
 
   update(id: string, dto: UpdatePODto) {

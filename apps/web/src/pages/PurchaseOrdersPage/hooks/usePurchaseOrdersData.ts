@@ -126,6 +126,7 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void }
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-summary'] });
+      queryClient.invalidateQueries({queryKey:['low-stock-dashboard']});
       // The OWNER's own PO is ordered at once (no self-approval); a branch manager's waits.
       toast.success(
         res?.data?.status === 'ORDERED'
@@ -144,6 +145,7 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void }
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-summary'] });
+      queryClient.invalidateQueries({queryKey:['low-stock-dashboard']});
       queryClient.invalidateQueries({ queryKey: ['accounts-payable'] });
       toast.success('อนุมัติและสั่งซื้อ PO สำเร็จ');
     },
@@ -155,6 +157,7 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void }
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-summary'] });
+      queryClient.invalidateQueries({queryKey:['low-stock-dashboard']});
       toast.success('สั่งซื้อ PO สำเร็จ (สถานะ: สั่งซื้อแล้ว)');
     },
     onError: (err: unknown) => toast.error(getErrorMessage(err)),
@@ -166,6 +169,7 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void }
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-summary'] });
+      queryClient.invalidateQueries({queryKey:['low-stock-dashboard']});
       toast.success('ปฏิเสธ PO สำเร็จ');
     },
     onError: (err: unknown) => toast.error(getErrorMessage(err)),
@@ -178,6 +182,7 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void }
     onSuccess: (res, vars) => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-summary'] });
+      queryClient.invalidateQueries({queryKey:['low-stock-dashboard']});
       queryClient.invalidateQueries({ queryKey: ['accounts-payable'] });
       queryClient.invalidateQueries({ queryKey: ['supplier-ledger'] });
       queryClient.invalidateQueries({ queryKey: ['po-payments', vars.id] });
@@ -199,6 +204,7 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void }
     onSuccess: (res, vars) => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-summary'] });
+      queryClient.invalidateQueries({queryKey:['low-stock-dashboard']});
       queryClient.invalidateQueries({ queryKey: ['accounts-payable'] });
       queryClient.invalidateQueries({ queryKey: ['supplier-ledger'] });
       queryClient.invalidateQueries({ queryKey: ['po-payments', vars.id] });
@@ -237,6 +243,7 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void }
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-summary'] });
+      queryClient.invalidateQueries({queryKey:['low-stock-dashboard']});
       toast.success(buildReceiveResultMessage(res.data));
       setIsReceiveModalOpen(false);
       setIsDetailModalOpen(false);
@@ -272,6 +279,7 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void }
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       queryClient.invalidateQueries({ queryKey: ['purchase-orders-summary'] });
+      queryClient.invalidateQueries({queryKey:['low-stock-dashboard']});
       queryClient.invalidateQueries({ queryKey: ['accounts-payable'] });
       toast.success(buildReceiveResultMessage(res.data));
       // the receive mode lives in the same ซื้อสินค้า wizard as a PO — close + reset it the same way
@@ -296,6 +304,7 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void }
   const invalidateAfterPayment = (poId: string) => {
     queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
     queryClient.invalidateQueries({ queryKey: ['purchase-orders-summary'] });
+      queryClient.invalidateQueries({queryKey:['low-stock-dashboard']});
     queryClient.invalidateQueries({ queryKey: ['accounts-payable'] });
     queryClient.invalidateQueries({ queryKey: ['supplier-ledger'] });
     queryClient.invalidateQueries({ queryKey: ['po-payments', poId] });

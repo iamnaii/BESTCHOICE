@@ -1,3 +1,5 @@
+import type { StockInventoryScope } from '@installment/shared';
+import { stockInventoryWhere } from '../products/stock-inventory-filter';
 import { purchaseOrderScopeWhere } from '../employee-access/access-procurement-scope';
 import { domainAccessClient, currentDomainAccess } from '../employee-access/access-execution-context';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
@@ -227,9 +229,10 @@ export class BranchReceivingService {
   /**
    * Get pending deliveries for a branch (transfers that are IN_TRANSIT to this branch)
    */
-  async getPendingDeliveries(branchId: string) {
+  async getPendingDeliveries(branchId: string, inventoryScope?: StockInventoryScope) {
     return this.prisma.stockTransfer.findMany({
       where: {
+        deletedAt: null, product: {deletedAt:null,...stockInventoryWhere(inventoryScope)},
         toBranchId: branchId,
         status: 'IN_TRANSIT',
       },

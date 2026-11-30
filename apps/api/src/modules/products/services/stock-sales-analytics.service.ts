@@ -1,3 +1,4 @@
+import { importedSalesCoverage, type ImportedSalesCoverage } from '../../imported-sales/imported-sales-coverage';
 import { tooltifyInventoryKind } from '../../imported-sales/tooltify-inventory-kind';
 import { completedSaleWhere } from '../../sales/services/completed-sale-policy';
 import { salesBranchWhere } from '../../sales/services/sales-read-policy';
@@ -148,6 +149,7 @@ export class StockSalesAnalyticsService {
       }
     }
     let unattributedCount = 0;
+    let coverage: ImportedSalesCoverage | null = null;
     if (importedIncluded) {
       if (ctx) await assertImportedSource();
       const rows = await db.importedSale.findMany({
@@ -179,6 +181,7 @@ export class StockSalesAnalyticsService {
         select: { id: true },
       });
       const validBranches = new Set(liveBranches.map((b) => b.id));
+      const visibleHistory: {id:string;soldAt:Date;source:string;importBatch:string|null}[]=[];
       for (const row of rows) {
         const origin = origins.get(row.id);
         if (!origin) {
@@ -192,6 +195,7 @@ export class StockSalesAnalyticsService {
         )
           continue;
         const kind = tooltifyInventoryKind(row.category, row.productName);
+        if(scope==='all' || scope===kind) visibleHistory.push({...row,source:'TOOLTIFY'});
         events.push({
           source: 'imported',
           date: row.soldAt,
@@ -201,6 +205,7 @@ export class StockSalesAnalyticsService {
           gift: kind === 'accessories' && row.salePrice.isZero(),
         });
       }
+      coverage=await importedSalesCoverage(db,visibleHistory,origins,start);
     }
     // The cutover writer writes ONLY ImportedSale, never Sale; distinct events are
     // identified by their source row, not their barcode (including sourceOccurrence).
@@ -224,11 +229,32 @@ export class StockSalesAnalyticsService {
       const monthKey = bkkYearMonth(date);
       return { key: monthKey, ...summarize(monthKey) };
     });
+    const dayInBangkok = (date: Date) => new Date(date.getTime() + 7 * 3600000).getUTCDate();
+    const daysWithSales = (monthKey: string) =>
+      selected
+        .filter((row) => row.monthKey === monthKey && row.kind !== 'non-stock')
+        .map((row) => dayInBangkok(row.date));
+    const thisDays = daysWithSales(key),
+      previousDays = daysWithSales(previousKey);
+    const throughDay = Math.min(
+      thisDays.reduce((last, d) => Math.max(last, d), 0),
+      previousDays.reduce((last, d) => Math.max(last, d), 0),
+    );
+    const comparison = throughDay
+      ? {
+          throughDay,
+          previousMonth: previousKey,
+          current: thisDays.filter((d) => d <= throughDay).length,
+          previous: previousDays.filter((d) => d <= throughDay).length,
+        }
+      : null;
     const sellers = new Map<string, number>();
     for (const e of selected)
       if (e.name !== null && e.kind !== 'non-stock') sellers.set(e.name, (sellers.get(e.name) ?? 0) + 1);
     return {
       asOf: asOf.toISOString(),
+      coverage,
+      comparison,
       month: key,
       startDate: startMonth.toISOString(),
       nativeIncluded,

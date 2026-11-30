@@ -1,9 +1,11 @@
+import { stockAgeBuckets } from './stock-age-buckets';
 import { StockIntakeAnalyticsService } from './stock-intake-analytics.service';
 import type { StockSalesActor } from './stock-sales-analytics.service';
 import { StockSalesAnalyticsService } from './stock-sales-analytics.service';
 import type { StockInventoryScope } from '@installment/shared';
 import { stockInventoryWhere } from '../stock-inventory-filter';
-import { domainAccessClient } from '../../employee-access/access-execution-context';
+import { inventoryTransferWhere } from '../../employee-access/access-inventory-scope';
+import { transferScopeWhere,currentPermissionScope,domainAccessClient } from '../../employee-access/access-execution-context';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -17,6 +19,7 @@ export class StockOverviewService {
   // === Stock Overview ===
 
   async getStock(filters: {
+    authorizedBranch?:string;
     inventoryScope?: StockInventoryScope;
     search?: string;
     branchId?: string;
@@ -60,7 +63,7 @@ export class StockOverviewService {
 
     // Aggregate summary by branch (from DB, not from paginated results)
     const branches = await this.prisma.branch.findMany({
-      where: { isActive: true },
+      where: { isActive: true, deletedAt:null,...(filters.authorizedBranch?{id:filters.authorizedBranch}:{}) },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     });
@@ -96,46 +99,39 @@ export class StockOverviewService {
     const baseWhere = { deletedAt: null, ...branchFilter };
     const now = new Date();
 
+    const managerRole = !actor || ['OWNER','BRANCH_MANAGER'].includes(actor.role);
+    const outgoingPermission = currentPermissionScope('products.read');
+    const receivePermission = currentPermissionScope('stock-receiving.read');
+    const mayReceive = managerRole && (receivePermission ? receivePermission.tuples.length>0 : !!actor);
+    const deliveryWhere = {deletedAt:null,product:{deletedAt:null,...stockInventoryWhere(inventoryScope)},...(branchId?{toBranchId:branchId}:{})};
     // --- Parallel batch queries ---
     const [
       allProducts,
       pendingTransfers,
+      receiving,
       intakeAnalytics,
     ] = await Promise.all([
       // All active products (for aging, breakdowns, condition grade, margin)
       this.prisma.product.findMany({
         where: baseWhere as Prisma.ProductWhereInput,
         select: {
-          id: true, status: true, category: true, brand: true, model: true,
+          id: true, name: true, status: true, category: true, brand: true, model: true,
           color: true, storage: true, costPrice: true,
           createdAt: true, stockInDate: true,
           prices: { where: { isDefault: true, deletedAt: null }, take: 1, select: { amount: true } },
         },
       }),
       // Pending transfers count
-      this.prisma.stockTransfer.count({
-        where: { status: 'PENDING', deletedAt: null, product: { deletedAt: null, ...stockInventoryWhere(inventoryScope) }, ...(branchId ? { toBranchId: branchId } : {}) },
-      }),
+      managerRole ? this.prisma.stockTransfer.count({
+        where: { ...(outgoingPermission ? {AND:[transferScopeWhere(outgoingPermission)]}:{}),status: 'PENDING', deletedAt: null, product: { deletedAt: null, ...stockInventoryWhere(inventoryScope) }, ...(branchId ? { toBranchId: branchId } : {}) },
+      }) : 0,
+      mayReceive ? this.prisma.stockTransfer.groupBy({by:['toBranchId'],where:{...deliveryWhere,status:'IN_TRANSIT',...(receivePermission?{AND:[inventoryTransferWhere(receivePermission)]}:{})},_count:{_all:true}}) : [],
       new StockIntakeAnalyticsService(this.basePrisma).read(branchId, inventoryScope, now, actor),
     ]);
 
     // --- 1. Stock Aging (only IN_STOCK products) ---
     const inStockProducts = allProducts.filter((p) => p.status === 'IN_STOCK');
-    const agingBuckets = [
-      { label: '0-30 วัน', min: 0, max: 30, count: 0, value: 0 },
-      { label: '31-60 วัน', min: 31, max: 60, count: 0, value: 0 },
-      { label: '61-90 วัน', min: 61, max: 90, count: 0, value: 0 },
-      { label: '90+ วัน', min: 91, max: Infinity, count: 0, value: 0 },
-    ];
-    for (const p of inStockProducts) {
-      const refDate = p.stockInDate ? new Date(p.stockInDate) : new Date(p.createdAt);
-      const days = calculateDaysElapsed(refDate, now);
-      const bucket = agingBuckets.find((b) => days >= b.min && days <= b.max);
-      if (bucket) {
-        bucket.count++;
-        bucket.value += Number(p.costPrice);
-      }
-    }
+    const agingBuckets = stockAgeBuckets(inStockProducts, now);
 
     // --- 2. Action Required ---
     const actionRequired = {
@@ -143,8 +139,9 @@ export class StockOverviewService {
       qcPending: allProducts.filter((p) => p.status === 'QC_PENDING').length,
       photoPending: allProducts.filter((p) => p.status === 'PHOTO_PENDING').length,
       pendingTransfers,
+      receivingByBranch:receiving.map(row=>({branchId:row.toBranchId,count:row._count._all})),
       repossessed: allProducts.filter((p) => p.status === 'REPOSSESSED').length,
-      agingOver90: agingBuckets[3].count,
+      agingOver90: agingBuckets.find(bucket => bucket.min === 91)!.count,
     };
 
     // --- 3. Value by Status ---

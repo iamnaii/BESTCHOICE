@@ -32,7 +32,7 @@ import { RejectTransferDto } from './dto/reject-transfer.dto';
 import { StockListPaginationDto } from './dto/stock-list-pagination.dto';
 import { ScanProductDto } from './dto/scan-product.dto';
 import { ProductScanService } from './services/product-scan.service';
-import { hasCrossBranchAccess } from '../auth/branch-access.util';
+import { hasCrossBranchAccess, inventoryReadBranch } from '../auth/branch-access.util';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -110,15 +110,17 @@ export class ProductsController {
   @Roles('OWNER', 'BRANCH_MANAGER', 'FINANCE_MANAGER', 'ACCOUNTANT', 'SALES')
   async getStock(
     @Query() pagination: StockListPaginationDto,
-    @CurrentUser() user: { role: string },
+    @CurrentUser() user: { role: string; branchId?: string | null },
     @Query('search') search?: string,
     @Query('branchId') branchId?: string,
     @Query('status') status?: string,
     @Query('category') category?: string,
     @Query('brand') brand?: string,
   ) {
+    branchId=inventoryReadBranch(branchId,user,!!currentDomainAccess());
     const result = await this.productsStockService.getStock({
       search, branchId, status, category, brand,
+      authorizedBranch:currentDomainAccess() || hasCrossBranchAccess(user) ? undefined : branchId,
       inventoryScope: pagination.inventoryScope,
       page: pagination.page,
       limit: pagination.limit,
@@ -138,6 +140,7 @@ export class ProductsController {
     @Query('branchId') branchId?: string,
     @Query() scope: StockScopeQueryDto = {},
   ) {
+    branchId=inventoryReadBranch(branchId,user,!!currentDomainAccess());
     const result = await this.productsStockService.getStockDashboard(branchId, scope.inventoryScope, user);
     if (canSeeCost(user.role)) return result;
     return redactStockDashboard(result);
@@ -168,7 +171,9 @@ export class ProductsController {
     @Query('days') days?: string,
     @Query('branchId') branchId?: string,
     @Query() scope: StockScopeQueryDto = {},
+    @CurrentUser() actor?: {role:string;branchId?:string|null},
   ) {
+    branchId=inventoryReadBranch(branchId,actor,!!currentDomainAccess());
     return this.productsStockService.getWarrantyExpiring(
       days ? parseInt(days) : 30,
       branchId,
@@ -186,7 +191,8 @@ export class ProductsController {
 
   @Get('transfers/pending')
   @Roles('OWNER', 'BRANCH_MANAGER')
-  getPendingTransfers(@Query('branchId') branchId?: string, @Query() scope: StockScopeQueryDto = {}) {
+  getPendingTransfers(@Query('branchId') branchId?: string, @Query() scope: StockScopeQueryDto = {}, @CurrentUser() actor?: {role:string;branchId?:string|null}) {
+    branchId=inventoryReadBranch(branchId,actor,!!currentDomainAccess());
     return this.productsStockService.getPendingTransfers(branchId, scope.inventoryScope);
   }
 

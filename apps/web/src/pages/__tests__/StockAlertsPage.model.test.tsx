@@ -72,17 +72,15 @@ describe('StockAlertsPage — รุ่น (Combobox) in the create dialog', () 
     );
   });
 
-  it('picking a model sets the category from the catalog entry and clears the storage', async () => {
+  it('picking a catalog model preserves the selected used condition and resets storage', async () => {
     const user = userEvent.setup();
     renderPage();
     const dialog = await openCreate(user);
-    // Pre-existing: getModels(brand, 'PHONE_USED') lists the catalog's PHONE_NEW entries, and the
-    // pick copies the entry's category — so the category flips to มือถือใหม่ (kept as is).
     await user.selectOptions(within(dialog).getByLabelText('ประเภท'), 'PHONE_USED');
     await user.selectOptions(within(dialog).getByLabelText('แบรนด์'), 'Apple');
     await pickComboOption(user, 'รุ่น', 'iPhone 16 Pro', { search: '16 pro' });
     await user.selectOptions(within(dialog).getByLabelText('ความจุ (ไม่บังคับ)'), '256GB');
-    expect(within(dialog).getByLabelText('ประเภท')).toHaveValue('PHONE_NEW');
+    expect(within(dialog).getByLabelText('ประเภท')).toHaveValue('PHONE_USED');
 
     await pickComboOption(user, 'รุ่น', 'iPhone 15');
     expect(within(dialog).getByLabelText('ความจุ (ไม่บังคับ)')).toHaveValue('');

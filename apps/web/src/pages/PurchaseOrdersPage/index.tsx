@@ -1,11 +1,12 @@
-import { useCallback, useRef, useState } from 'react';
+import { branchDraftKey } from './branch-draft';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { exportToExcel } from '@/utils/excel.util';
 import { Plus, Download, Camera } from '@/lib/icons';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import api, { getErrorMessage } from '@/lib/api';
 import { formatDateShort } from '@/utils/formatters';
 import { usePurchaseOrdersData, usePoPayments, useSupplierLedger, useSupplierLedgerMovements } from './hooks/usePurchaseOrdersData';
@@ -30,6 +31,12 @@ import { PurchasingSummaryStrip } from './components/PurchasingSummaryStrip';
 import type { SummaryFilterAction } from './summaryStrip';
 
 export default function PurchaseOrdersPage() {
+  const [params]=useSearchParams();
+  const {user}=useAuth();
+  return <PurchaseOrdersWorkspace key={JSON.stringify([user?.id,params.get('stockDraftBranch')])}/>;
+}
+
+function PurchaseOrdersWorkspace() {
   const resetFormRef = useRef<() => void>(() => {});
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -73,7 +80,25 @@ export default function PurchaseOrdersPage() {
     }
   };
 
+  const [params, setParams] = useSearchParams();
+  const draftBranch = params.get('zone') === 'shop' && canManagePO ? params.get('stockDraftBranch') : null;
+  const openedBranch = useRef('');
+  const openCreate = data.setIsCreateModalOpen;
+  const hasOpened = useRef(false);
+  useEffect(()=>{
+    if(data.isCreateModalOpen) hasOpened.current=true;
+    else if(hasOpened.current && draftBranch) {
+      hasOpened.current=false;
+      resetFormRef.current();
+      setParams(previous=>{const next=new URLSearchParams(previous);next.delete('stockDraftBranch');return next;},{replace:true});
+    }
+  },[data.isCreateModalOpen,draftBranch,setParams]);
+  useEffect(() => {
+    if (draftBranch && draftBranch !== openedBranch.current) { openCreate(true); openedBranch.current = draftBranch; }
+    if (!draftBranch) openedBranch.current = '';
+  }, [draftBranch, openCreate]);
   const poForm = usePOForm({
+    accessBranchId: draftBranch ?? undefined,
     createMutation: data.createMutation,
     suppliers: data.suppliers,
   });
@@ -83,6 +108,7 @@ export default function PurchaseOrdersPage() {
 
   const wizard = useCreatePoWizard({
     isOpen: data.isCreateModalOpen,
+    draftKey: draftBranch && user?.id ? branchDraftKey(user.id,draftBranch) : undefined,
     form: poForm.form,
     setForm: poForm.setForm,
     items: poForm.items,

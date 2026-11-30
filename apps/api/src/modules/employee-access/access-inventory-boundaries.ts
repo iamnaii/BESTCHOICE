@@ -105,7 +105,7 @@ export class AccessInventoryBoundaries implements OnModuleInit {
   }
   private async collection(route: Route, req: Request) {
     const q = req.query ?? {};
-    if (Object.keys(q).some(key => !['company', 'branchId', 'status', 'page', 'limit', 'category', 'isActive'].includes(key)) || Object.values(q).some(value => typeof value !== 'string')) throw new BadRequestException('ตัวกรองไม่ถูกต้อง');
+    if (Object.keys(q).some(key => !(['ReorderPointsController.findAll','ReorderPointsController.getAlerts','ReorderPointsController.getLowStockDashboard','BranchReceivingController.getPendingDeliveries'].includes(route) && key === 'inventoryScope') && !['company', 'branchId', 'status', 'page', 'limit', 'category', 'isActive'].includes(key)) || Object.values(q).some(value => typeof value !== 'string')) throw new BadRequestException('ตัวกรองไม่ถูกต้อง');
     for (const key of ['page', 'limit']) if (q[key] && (!/^\d+$/.test(q[key]) || +q[key] < 1 || key === 'limit' && +q[key] > 200)) throw new BadRequestException('หน้าหรือจำนวนรายการไม่ถูกต้อง');
     if (q.category && !['PHONE_NEW', 'PHONE_USED', 'TABLET', 'ACCESSORY'].includes(q.category)) throw new BadRequestException('ประเภทสินค้าไม่ถูกต้อง');
     if (q.status) {
@@ -118,13 +118,13 @@ export class AccessInventoryBoundaries implements OnModuleInit {
     const reorder = () => this.modules.get(ReorderPointsController, { strict: false });
     switch (route) {
       case 'BranchReceivingController.findAll': return receiving().findAll(q.branchId, q.status, q.page, q.limit);
-      case 'BranchReceivingController.getPendingDeliveries': return receiving().getPendingDeliveries(q.branchId);
+      case 'BranchReceivingController.getPendingDeliveries': return receiving().getPendingDeliveries(q.branchId, q.inventoryScope);
       case 'BranchReceivingController.approvedPurchaseOrders': return receiving().approvedPurchaseOrders(q.branchId, q.page, q.limit);
       case 'StockCountController.findAll': return count().findAll(q.branchId, q.status, q.page, q.limit);
-      case 'ReorderPointsController.findAll': return reorder().findAll(q.branchId, q.isActive, q.category, q.page, q.limit);
-      case 'ReorderPointsController.getAlerts': return reorder().getAlerts(q.status, q.branchId, q.page, q.limit);
+      case 'ReorderPointsController.findAll': return reorder().findAll(q.branchId, q.isActive, q.category, q.page, q.limit, q.inventoryScope);
+      case 'ReorderPointsController.getAlerts': return reorder().getAlerts(q.status, q.branchId, q.page, q.limit, q.inventoryScope);
       case 'ReorderPointsController.getActiveAlerts': return reorder().getActiveAlerts(q.branchId, q.page, q.limit);
-      case 'ReorderPointsController.getLowStockDashboard': return reorder().getLowStockDashboard(q.branchId, q.page, q.limit);
+      case 'ReorderPointsController.getLowStockDashboard': return reorder().getLowStockDashboard(q.branchId, q.page, q.limit, q.inventoryScope);
       case 'InventoryForecastController.getForecast': return this.modules.get(InventoryForecastController, { strict: false }).getForecast(q.branchId);
       default: throw new ForbiddenException('ไม่พบตัวอ่านข้อมูลในขอบเขต');
     }

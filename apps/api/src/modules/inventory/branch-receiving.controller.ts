@@ -1,3 +1,4 @@
+import { isStockInventoryScope } from '@installment/shared';
 import { Controller, Get, Post, Param, Body, Query, UseGuards, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { BranchReceivingService } from './branch-receiving.service';
@@ -33,11 +34,12 @@ export class BranchReceivingController {
 
   @Get('pending-deliveries')
   @Roles('OWNER', 'BRANCH_MANAGER', 'SALES')
-  getPendingDeliveries(@Query('branchId') branchId: string) {
+  getPendingDeliveries(@Query('branchId') branchId: string, @Query('inventoryScope') inventoryScope?: string) {
+    if (inventoryScope !== undefined && !isStockInventoryScope(inventoryScope)) throw new BadRequestException('หมวดสินค้าไม่ถูกต้อง');
     if (!branchId) {
       throw new BadRequestException('กรุณาระบุ branchId');
     }
-    return this.service.getPendingDeliveries(branchId);
+    return this.service.getPendingDeliveries(branchId, inventoryScope);
   }
 
   @Get('approved-purchase-orders')

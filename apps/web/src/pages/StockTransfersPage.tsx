@@ -71,12 +71,17 @@ export default function StockTransfersPage() {
     next.delete('inventoryScope'); next.delete('branchId'); return next;
   });
   const rawScope = searchParams.get('inventoryScope');
-  const pendingScope = activeTab === 'outgoing' && statusFilter === 'PENDING' && isStockInventoryScope(rawScope) ? rawScope : undefined;
+  const pendingScope = ((activeTab === 'outgoing' && statusFilter === 'PENDING') || activeTab === 'incoming') && isStockInventoryScope(rawScope) ? rawScope : undefined;
   const pendingBranch = pendingScope ? searchParams.get('branchId') ?? undefined : undefined;
   const clearOverviewFilter = () => setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete('inventoryScope'); next.delete('branchId'); return next; });
 
   // --- Branch receiving state ---
-  const [selectedBranch, setSelectedBranch] = useState('');
+  const [localBranch, setLocalBranch] = useState('');
+  const selectedBranch = activeTab==='incoming' && pendingBranch ? pendingBranch : localBranch;
+  const setSelectedBranch=(branch:string)=>{
+    setLocalBranch(branch);
+    if(activeTab==='incoming' && pendingScope) setSearchParams(prev=>{const next=new URLSearchParams(prev);if(branch) next.set('branchId',branch);else next.delete('branchId');return next;});
+  };
   const [isBatchReceiveModalOpen, setIsBatchReceiveModalOpen] = useState(false);
   const [receivingBatch, setReceivingBatch] = useState<StockTransfer[]>([]);
   const [itemStatuses, setItemStatuses] = useState<Record<string, { status: 'PASS' | 'REJECT'; imei: string; conditionNotes: string; rejectReason: string }>>({});
@@ -139,8 +144,8 @@ export default function StockTransfersPage() {
   });
 
   const { data: pendingDeliveries, isLoading: loadingPending } = useQuery({
-    queryKey: ['branch-receiving-pending', selectedBranch],
-    queryFn: () => api.get('/branch-receiving/pending-deliveries', { params: { branchId: selectedBranch } }).then((r) => r.data),
+    queryKey: ['branch-receiving-pending', selectedBranch, pendingScope],
+    queryFn: () => api.get('/branch-receiving/pending-deliveries', { params: { branchId: selectedBranch, ...(pendingScope?{inventoryScope:pendingScope}:{}) } }).then((r) => r.data),
     enabled: activeTab === 'incoming' && !!selectedBranch,
   });
 

@@ -68,7 +68,7 @@ export class ShopHomeService {
         detail: alerts.data.slice(0, 4).map((x) => `${x.brand} ${x.model}`).join(' · ') || null,
         costValue: null,
       },
-      { key: 'AGING_90', count: a.agingOver90, severity: 'urgent', detail: null, costValue: dashboard.stockAging[3]?.value ?? null },
+      { key: 'AGING_90', count: a.agingOver90, severity: 'urgent', detail: null, costValue: dashboard.stockAging.find(bucket => bucket.min === 91)?.value ?? null },
       {
         key: 'QC_PHOTO',
         count: a.qcPending + a.photoPending,
@@ -114,7 +114,10 @@ export class ShopHomeService {
       },
       topSellers30d: topSellers,
       slowMovers: dashboard.slowMovers.filter((s) => s.days >= 30).slice(0, 5),
-      stockAging: dashboard.stockAging.map((b) => ({ label: b.label, count: b.count })),
+      stockAging: [
+        {label:'0-30 วัน',count:dashboard.stockAging.filter(b=>b.min<31).reduce((n,b)=>n+b.count,0)},
+        ...dashboard.stockAging.filter(b=>b.min>=31).map(b=>({label:b.label,count:b.count})),
+      ],
     };
   }
 

@@ -1,3 +1,6 @@
+import { useSearchParams } from 'react-router';
+import { isStockInventoryScope } from '@installment/shared';
+import { MinimumCalculator } from './StockPage/components/MinimumCalculator';
 import { Plus, Pencil as InlinePencilIcon, Trash2 as InlineTrash2Icon } from '@/lib/icons';
 import { NumberInput } from '@/components/ui/NumberInput';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -55,6 +58,7 @@ interface StockAlert {
 }
 
 interface LowStockDashboard {
+  configuredCount?:number;
   totalLowStock: number;
   items: {
     reorderPointId: string;
@@ -85,8 +89,12 @@ export default function StockAlertsPage() {
   const queryClient = useQueryClient();
   const isManager = user?.role === 'OWNER' || user?.role === 'BRANCH_MANAGER';
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'reorder-points' | 'alerts'>('dashboard');
-  const [filterBranch, setFilterBranch] = useState('');
+  const [params] = useSearchParams();
+  const scope = params.get('inventoryScope');
+  const inventoryScope = isStockInventoryScope(scope) ? scope : undefined;
+  const defaultCategory = inventoryScope==='accessories' ? 'ACCESSORY' : 'PHONE_NEW';
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'reorder-points' | 'alerts'>(params.get('tab')==='reorder-points'?'reorder-points':'dashboard');
+  const [filterBranch, setFilterBranch] = useState(params.get('branchId')??'');
   const [filterStatus, setFilterStatus] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingPoint, setEditingPoint] = useState<ReorderPoint | null>(null);
@@ -94,14 +102,21 @@ export default function StockAlertsPage() {
     brand: '',
     model: '',
     storage: '',
-    category: 'PHONE_NEW',
-    branchId: '',
+    category: defaultCategory,
+    branchId: filterBranch,
     minQuantity: '1',
     reorderQuantity: '5',
   });
   const [confirmDialog, setConfirmDialog] = useState<{ open: boolean; message: string; action: () => void }>({ open: false, message: '', action: () => {} });
   // รุ่น was guarded by the browser's `required` popup only; the Combobox needs an explicit check.
   const [modelError, setModelError] = useState('');
+
+  const [accessorySearch,setAccessorySearch]=useState('');
+  const {data:accessoryProducts}=useQuery({
+    queryKey:['reorder-accessory-options',form.branchId,accessorySearch],
+    enabled:showCreateModal && form.category==='ACCESSORY' && !!form.branchId,
+    queryFn:async()=>{const result=await api.get('/products',{params:{branchId:form.branchId,inventoryScope:'accessories',search:accessorySearch,limit:50}});return (result.data.data??result.data.products??[]) as {id:string;brand:string;model:string;name:string}[];}
+  });
 
   // ---- Queries ----
 
@@ -113,22 +128,29 @@ export default function StockAlertsPage() {
     },
   });
 
-  const { data: dashboard } = useQuery<LowStockDashboard>({
-    queryKey: ['low-stock-dashboard'],
+  const { data: dashboard, isError:dashboardError,refetch:retryDashboard } = useQuery<LowStockDashboard>({
+    queryKey: ['low-stock-dashboard','alerts-page',filterBranch,inventoryScope],
     queryFn: async () => {
-      const { data } = await api.get('/reorder-points/low-stock');
+      const { data } = await api.get('/reorder-points/low-stock',{params:{branchId:filterBranch||undefined,inventoryScope}});
       // API returns { totalLowStock, data: [...] } — map to { items: [...] }
-      return { ...data, items: data.data ?? data.items ?? [] };
+      const items=[...(data.data??data.items??[])];
+      const limit=data.limit??50;
+      for(let page=2;(page-1)*limit<data.total;page++) items.push(...(await api.get('/reorder-points/low-stock',{params:{branchId:filterBranch||undefined,inventoryScope,limit,page}})).data.data);
+      return { ...data,items };
     },
   });
 
   const { data: reorderPoints, isLoading: loadingRP, isError: rpError, error: rpErrorObj, refetch: rpRefetch } = useQuery<ReorderPoint[]>({
-    queryKey: ['reorder-points', filterBranch],
+    queryKey: ['reorder-points', filterBranch, inventoryScope],
     queryFn: async () => {
       const params: Record<string, string> = {};
+      if (inventoryScope) params.inventoryScope = inventoryScope;
       if (filterBranch) params.branchId = filterBranch;
-      const { data } = await api.get('/reorder-points', { params });
-      return Array.isArray(data) ? data : data.data ?? [];
+      const {data}=await api.get('/reorder-points',{params:{...params,limit:100}});
+      if(Array.isArray(data)) return data;
+      const rows=[...data.data];
+      for(let page=2;(page-1)*100<data.total;page++) rows.push(...(await api.get('/reorder-points',{params:{...params,page,limit:100}})).data.data);
+      return rows;
     },
   });
 
@@ -136,9 +158,10 @@ export default function StockAlertsPage() {
     data: StockAlert[];
     total: number;
   }>({
-    queryKey: ['stock-alerts', filterBranch, filterStatus],
+    queryKey: ['stock-alerts', filterBranch, filterStatus, inventoryScope],
     queryFn: async () => {
       const params: Record<string, string> = { limit: '100' };
+      if (inventoryScope) params.inventoryScope = inventoryScope;
       if (filterBranch) params.branchId = filterBranch;
       if (filterStatus) params.status = filterStatus;
       const { data } = await api.get('/reorder-points/alerts', { params });
@@ -215,7 +238,7 @@ export default function StockAlertsPage() {
   });
 
   const resetForm = () => {
-    setForm({ brand: '', model: '', storage: '', category: 'PHONE_NEW', branchId: '', minQuantity: '1', reorderQuantity: '5' });
+    setForm({ brand: '', model: '', storage: '', category: defaultCategory, branchId: filterBranch, minQuantity: '1', reorderQuantity: '5' });
     setModelError('');
   };
 
@@ -462,7 +485,8 @@ export default function StockAlertsPage() {
       </div>
 
       {/* Dashboard Tab */}
-      {activeTab === 'dashboard' && (
+      {activeTab === 'dashboard' && !dashboard && (dashboardError ? <div role="alert">โหลดจุดสั่งซื้อไม่ได้ <button onClick={()=>void retryDashboard()}>ลองใหม่</button></div> : <p>กำลังโหลดจุดสั่งซื้อ…</p>)}
+      {activeTab === 'dashboard' && dashboard && (
         <div className="flex flex-col gap-5 lg:gap-7.5">
           {/* Summary Cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -479,13 +503,13 @@ export default function StockAlertsPage() {
             <div className="rounded-xl border border-border/50 bg-card p-5 shadow-sm relative overflow-hidden hover:shadow-card-hover transition-all">
               <div className="absolute left-0 top-0 bottom-0 w-1 rounded-r-full bg-primary" />
               <div className="text-2xs font-medium text-muted-foreground uppercase tracking-wider mb-2">จุดสั่งซื้อซ้ำ ทั้งหมด</div>
-              <div className="text-2xl font-bold text-primary tabular-nums">{reorderPoints?.length || 0}</div>
+              <div className="text-2xl font-bold text-primary tabular-nums">{dashboard.configuredCount??'—'}</div>
             </div>
             <div className="rounded-xl border border-border/50 bg-card p-5 shadow-sm relative overflow-hidden hover:shadow-card-hover transition-all">
               <div className="absolute left-0 top-0 bottom-0 w-1 rounded-r-full bg-success" />
               <div className="text-2xs font-medium text-muted-foreground uppercase tracking-wider mb-2">สินค้าปกติ</div>
               <div className="text-2xl font-bold text-success tabular-nums">
-                {(reorderPoints?.filter((r) => !r.isLow).length) || 0}
+                {dashboard.configuredCount==null?'—':dashboard.configuredCount-dashboard.totalLowStock}
               </div>
             </div>
           </div>
@@ -530,7 +554,7 @@ export default function StockAlertsPage() {
 
           {dashboard && dashboard.items.length === 0 && (
             <div className="rounded-xl border border-border/50 bg-card p-8 shadow-sm text-center text-muted-foreground">
-              สต็อกทุกรายการอยู่ในเกณฑ์ปกติ
+              {dashboard.configuredCount?'สต็อกทุกรายการที่ตั้งเกณฑ์สูงกว่าขั้นต่ำ':'ยังไม่ได้ตั้งขั้นต่ำในหมวดนี้'}
             </div>
           )}
         </div>
@@ -593,14 +617,14 @@ export default function StockAlertsPage() {
                     value={form.category}
                     onChange={(e) => setForm({ ...form, category: e.target.value, brand: '', model: '', storage: '' })}
                   >
-                    {Object.entries(categoryLabels).filter(([key]) => key !== 'ACCESSORY').map(([key, val]) => (
+                    {Object.entries(categoryLabels).filter(([key]) => !inventoryScope || inventoryScope==='all' || (inventoryScope==='accessories')===(key==='ACCESSORY')).map(([key, val]) => (
                       <option key={key} value={key}>{val}</option>
                     ))}
                   </NativeSelect>
                 </div>
                 <div>
                   <label htmlFor={`${uiFieldId}-2`} className="block text-sm font-medium text-foreground mb-3">แบรนด์</label>
-                  <NativeSelect id={`${uiFieldId}-2`}
+                  {form.category==='ACCESSORY'?<input id={`${uiFieldId}-2`} className="w-full rounded border p-2" placeholder="แบรนด์ตามรายการในคลัง" value={form.brand} onChange={e=>setForm({...form,brand:e.target.value})}/>:<NativeSelect id={`${uiFieldId}-2`}
                     value={form.brand}
                     onChange={(e) => setForm({ ...form, brand: e.target.value, model: '', storage: '' })}
                     required
@@ -609,21 +633,22 @@ export default function StockAlertsPage() {
                     {brands.map((b) => (
                       <option key={b} value={b}>{b}</option>
                     ))}
-                  </NativeSelect>
+                  </NativeSelect>}
                 </div>
               </div>
+              {form.category==='ACCESSORY' && <div><label className="block text-sm">ค้นหาอุปกรณ์ในสาขา<input className="block w-full rounded border p-2" value={accessorySearch} onChange={e=>setAccessorySearch(e.target.value)}/></label><NativeSelect aria-label="เลือกอุปกรณ์จากคลัง" value="" onChange={e=>{const row=accessoryProducts?.find(x=>x.id===e.target.value);if(row)setForm({...form,brand:row.brand,model:row.model,storage:''});}}><option value="">{form.branchId?'เลือกอุปกรณ์จากคลัง':'เลือกสาขาก่อน'}</option>{Array.from(new Map(accessoryProducts?.map(x=>[JSON.stringify([x.brand,x.model]),x])).values()).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</NativeSelect><p className="text-xs text-muted-foreground">เกณฑ์นี้รวมสินค้าที่มีแบรนด์และรุ่นเดียวกันในสาขา</p></div>}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor={`${uiFieldId}-3`} className="block text-sm font-medium text-foreground mb-3">รุ่น</label>
-                  <Combobox
+                  {form.category==='ACCESSORY'?<input id={`${uiFieldId}-3`} className="w-full rounded border p-2" placeholder="ชื่อรุ่นตามรายการในคลัง" required value={form.model} onChange={e=>{setModelError('');setForm({...form,model:e.target.value});}}/>:<Combobox
                     id={`${uiFieldId}-3`}
                     value={form.model}
                     onChange={(modelName) => {
                       setModelError('');
                       // A native select fired no change for the same option — keep the storage.
                       if (modelName === form.model) return;
-                      const info = form.brand ? getModelInfo(form.brand, modelName) : undefined;
-                      setForm({ ...form, model: modelName, storage: '', category: info?.category || form.category });
+
+                      setForm({ ...form, model: modelName, storage: '' });
                     }}
                     options={form.brand ? getModels(form.brand, form.category).map((m) => ({ value: m.name, label: m.name })) : []}
                     placeholder="-- เลือกรุ่น --"
@@ -631,7 +656,7 @@ export default function StockAlertsPage() {
                     invalid={!!modelError}
                     aria-describedby={modelError ? `${uiFieldId}-3-error` : undefined}
                     disabled={!form.brand}
-                  />
+                  />}
                   {modelError && (
                     <p id={`${uiFieldId}-3-error`} role="alert" className="mt-1 text-xs leading-snug text-destructive">
                       {modelError}
@@ -667,6 +692,7 @@ export default function StockAlertsPage() {
               </div>
             </>
           )}
+          <MinimumCalculator onApply={n=>setForm(previous=>({...previous,minQuantity:String(n)}))} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor={`${uiFieldId}-6`} className="block text-sm font-medium text-foreground mb-3">จำนวนขั้นต่ำ (แจ้งเตือนเมื่อเหลือเท่านี้)</label>

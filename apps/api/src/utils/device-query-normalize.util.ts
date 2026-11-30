@@ -12,6 +12,15 @@ export function normalizeStorage(storage: string | null | undefined): string {
   return (storage ?? '').toUpperCase().replace(/\s+/g, '');
 }
 
+/** '128GB' → 128, '1TB' → 1024, '' / ไม่ใช่ตัวเลข → null */
+export function storageGb(storage: string | null | undefined): number | null {
+  const m = normalizeStorage(storage).match(/^(\d+(?:\.\d+)?)(GB|TB)?$/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return m[2] === 'TB' ? n * 1024 : n;
+}
+
 export function extractStorageToken(text: string): string | null {
   const m = text.match(STORAGE_RE);
   if (!m) return null;

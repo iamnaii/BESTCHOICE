@@ -22,7 +22,7 @@
 | m9 | Task 12 | ข้อยกเว้น "ตารางผสม" ของ `shop_account_sessions` ใน database.md |
 | m10 | Task 3, 6, 8, 9, ก่อน deploy | DI spec ตรวจว่า `StaffNotifyService` ถูกฉีด · `setNoStore` ไม่ทับ header ที่แรงกว่าของ middleware กลาง + เทสใช้ `toContain('no-store')` + ดาวน์โหลดเลิกตั้ง header เอง · เทส facade ส่ง `shop` ต่อ · ขั้นทดสอบ Safari ตอนกลับจาก gateway |
 
-**ข้อความถึงลูกค้าใหม่ใน Revision 2 (ยังไม่ผ่านเจ้าของ):** `สัญญานี้ชำระผ่านหน้าร้านไม่ได้ กรุณาติดต่อสาขา` (ชำระค่างวดของสัญญาที่ไม่อยู่ในสถานะ ACTIVE/OVERDUE/DEFAULT) · ข้อความอื่นของรอบนี้เป็นข้อความเดิม
+**ข้อความถึงลูกค้าใหม่ใน Revision 2 (เจ้าของผ่าน 30 พ.ย. 2026):** `สัญญานี้ชำระผ่านหน้าร้านไม่ได้ กรุณาติดต่อสาขา` (ชำระค่างวดของสัญญาที่ไม่อยู่ในสถานะ ACTIVE/OVERDUE/DEFAULT) · ข้อความอื่นของรอบนี้เป็นข้อความเดิม
 
 **ส่วนที่ต้องรันบน Mac:** `employee-access/access-party-queries.integration.spec.ts` (ตัวเลข 9→10 · 15→16 + เทส managed `shopAccount` ใหม่) และ `employee-access/*.integration.spec.ts` ทั้งหมด
 

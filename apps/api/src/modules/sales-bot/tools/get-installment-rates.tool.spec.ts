@@ -321,10 +321,12 @@ describe('GET_INSTALLMENT_RATES_TOOL description', () => {
     expect(d).toContain('retry once with the plain English model name');
   });
 
-  it('ป้ายภายในห้ามพิมพ์ · deviceOrigin = ที่มาที่คิดจริง · ห้ามใช้กับโปรฟรีดาวน์เครื่องนอก', () => {
+  it('ป้ายภายในห้ามพิมพ์ · deviceOrigin = ที่มาที่คิดจริง · ร้านเลิกขายเครื่องนอก · ห้ามใช้เป็นราคาฟรีดาวน์', () => {
     expect(d).toContain('never print THAI/IMPORTED');
     expect(d).toContain('the origin the numbers were quoted for');
-    expect(d).toContain('Never quote these rows for the imported free-down promo');
+    expect(d).toContain('never IMPORTED');
+    expect(d).toContain('Never quote these rows as free-down prices');
+    expect(d).not.toContain('imported free-down promo');
   });
 
   it('บอกว่าเลขปัดเป็นบาทแล้ว · rate2 ว่างได้ · ของวดอื่นให้บอก allowedTerms', () => {

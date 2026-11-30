@@ -1,4 +1,4 @@
-import { parseRecommendationBudget, estimateReplyConfidence } from './bot-input.util';
+import { parseRecommendationBudget, estimateReplyConfidence, importedAutoReplyLine } from './bot-input.util';
 export { isBarePromise } from './bot-input.util';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PersonaService } from '../staff-chat/services/persona.service';
@@ -246,7 +246,7 @@ export const NO_STOCK_TOOL_RESULT = {
   unavailable: true,
   note:
     'โหมดไม่มีสต๊อก: ระบบยังไม่มีรายการเครื่อง (หน้าร้านมีเครื่องจริง) — ห้ามพูดว่าหมด/มีของ/สีอะไร · ' +
-    'ค่างวดใช้ get_installment_rates (เครื่องไทย) หรือ search_knowledge_base (โปรเครื่องนอก) · ' +
+    'ค่างวดใช้ get_installment_rates · ' +
     'สี/แบต/รูปเครื่องจริง → notify_staff',
 };
 
@@ -267,6 +267,21 @@ export function shopClockLine(now: Date): string {
   const mo = String(bkk.getUTCMonth() + 1).padStart(2, '0');
   const state = isShopOpen(now) ? 'ในเวลาทำการ' : 'นอกเวลาทำการ';
   return `[เวลาร้านตอนนี้: ${TH_DAYS[bkk.getUTCDay()]} ${dd}/${mo} ${hh}:${mm} น. · ${state} (ร้านเปิด ${SHOP_OPEN_HOUR}:00-${SHOP_CLOSE_HOUR}:00) — ข้อความระบบ ลูกค้าไม่เห็น]`;
+}
+
+/**
+ * ข้อความล่าสุดของลูกค้า + บรรทัดระบบนำหน้า (ลูกค้าไม่เห็น) — ตัวเดียวที่ generateReply และ bot-eval ใช้:
+ * เวลาร้าน (shopClockLine) · ประวัติมีข้อความเพจเดิมเรื่องโปรเครื่องนอก (importedAutoReplyLine — ร้านเลิกขาย 2026-11-30)
+ */
+export function latestTurnContent(
+  now: Date,
+  prior: readonly { role: 'user' | 'assistant'; content: string }[] | undefined,
+  text: string,
+): string {
+  const lines = [shopClockLine(now)];
+  const imported = importedAutoReplyLine(prior);
+  if (imported) lines.push(imported);
+  return `${lines.join('\n')}\n${text}`;
 }
 
 export type SalesBotAttachment = BotAttachment; // re-export ชื่อเดิมไว้ให้ผู้เรียกอ่านง่าย
@@ -436,7 +451,7 @@ export class SalesBotService {
       ),
       // บอกเวลาร้านตอนนี้ไว้ต้นข้อความล่าสุด (ไม่ใส่ใน system — prompt cache ต้องคงที่) —
       // เดิมบอทไม่รู้เวลาเลย ตอบตีสองก็ยังสัญญา "รู้ผลใน 5 นาที/รอสักครู่" (พบ 2026-09-22)
-      { role: 'user', content: `${shopClockLine(now)}\n${input.text}` },
+      { role: 'user', content: latestTurnContent(now, input.priorMessages, input.text) },
     ];
 
     const provider = explicitProvider ?? (await this.providerRegistry.getActive());

@@ -41,7 +41,10 @@ import { journeyDedupeKey } from '../customer-journey/journey-data-schemas';
 import { Decimal } from '@prisma/client/runtime/library';
 import { isJournalBalanced } from '../journal/journal-balance';
 import { validatePeriodOpen } from '../../utils/period-lock.util';
-import { assertNoPendingBankRefund } from '../refunds/pending-bank-refund';
+import {
+  assertNoPendingBankRefund,
+  type PendingBankRefundAudience,
+} from '../refunds/pending-bank-refund';
 import { isFutureBkkDay } from '../../utils/date.util';
 import { EarlyPayoffDto, ShopCollectSettlementDto } from './dto/contract.dto';
 import {
@@ -496,7 +499,7 @@ export class ContractPaymentService {
    */
   async assertNoPendingBankRefundForPayoff(
     contractId: string,
-    audience: 'staff' | 'customer' = 'staff',
+    audience: PendingBankRefundAudience = 'staff',
   ): Promise<void> {
     await assertNoPendingBankRefund(this.prisma, contractId, 'EARLY_PAYOFF', audience);
   }

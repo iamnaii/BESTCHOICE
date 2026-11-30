@@ -41,6 +41,12 @@ const ACTION_LABEL: Record<PendingBankRefundAction, string> = {
 export const PENDING_BANK_REFUND_CUSTOMER_MESSAGE =
   'ยังปิดยอดผ่าน LINE ไม่ได้ในขณะนี้ — สัญญานี้มีรายการคืนเงินที่รอธนาคารดำเนินการ กรุณาติดต่อสาขาหรือเจ้าหน้าที่';
 
+/** CRM ก้อน 3 — ข้อความถึงลูกค้าหน้าร้าน (ไม่อ้างหน้าจอ LINE) */
+export const PENDING_BANK_REFUND_SHOP_MESSAGE =
+  'ยังปิดยอดทางหน้าร้านไม่ได้ในขณะนี้ — สัญญานี้มีรายการคืนเงินที่รอธนาคารดำเนินการ กรุณาติดต่อสาขาหรือเจ้าหน้าที่';
+
+export type PendingBankRefundAudience = 'staff' | 'customer' | 'shop-customer';
+
 export async function findPendingBankRefunds(
   client: Pick<Prisma.TransactionClient, 'refund'>,
   contractId: string,
@@ -73,18 +79,20 @@ export function pendingBankRefundMessage(
   );
 }
 
-/** ด่าน: มีคำขอที่รอผลธนาคาร → 400 (พนักงาน = ข้อความเต็ม · ลูกค้า = ข้อความลูกค้า) */
+/** ด่าน: มีคำขอที่รอผลธนาคาร → 400 (พนักงาน = ข้อความเต็ม · ลูกค้า LINE / หน้าร้าน = ข้อความลูกค้าของช่องทางนั้น) */
 export async function assertNoPendingBankRefund(
   client: Pick<Prisma.TransactionClient, 'refund'>,
   contractId: string,
   action: PendingBankRefundAction,
-  audience: 'staff' | 'customer' = 'staff',
+  audience: PendingBankRefundAudience = 'staff',
 ): Promise<void> {
   const pending = await findPendingBankRefunds(client, contractId);
   if (pending.length === 0) return;
   throw new BadRequestException(
     audience === 'customer'
       ? PENDING_BANK_REFUND_CUSTOMER_MESSAGE
-      : pendingBankRefundMessage(pending, action),
+      : audience === 'shop-customer'
+        ? PENDING_BANK_REFUND_SHOP_MESSAGE
+        : pendingBankRefundMessage(pending, action),
   );
 }

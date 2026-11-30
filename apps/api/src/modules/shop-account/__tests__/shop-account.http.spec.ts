@@ -12,6 +12,10 @@ import { ShopAccountOtpController } from '../shop-account-otp.controller';
 import { ShopAccountController } from '../shop-account.controller';
 import { SHOP_OTP_BUDGET_EXHAUSTED_MESSAGE } from '../../chatbot-finance/services/shop-otp-policy';
 import { ShopAccountSessionService } from '../shop-account-session.service';
+import { CustomerPortalService } from '../../line-oa/services/customer-portal.service';
+import { LiffWarrantyService } from '../../line-oa/liff-warranty.service';
+import { LiffAfterSalesService } from '../../line-oa/liff-after-sales.service';
+import { ContractPaymentService } from '../../contracts/contract-payment.service';
 
 /**
  * CRM ก้อน 3 — `/api/shop/account/*` ผ่าน HTTP จริง (`configureApp` ตัวเดียวกับ prod + `CsrfGuard` กลาง):
@@ -36,6 +40,19 @@ describe('/api/shop/account (HTTP)', () => {
     logoutAll: jest.fn(),
   };
   const verification = { requestShopOtp: jest.fn() };
+  const portal = {
+    getContracts: jest.fn(),
+    getPaymentHistory: jest.fn(),
+    getProfile: jest.fn(),
+    getReceipts: jest.fn(),
+    findContractForCustomer: jest.fn(),
+  };
+  const warranty = { getWarrantiesForCustomer: jest.fn() };
+  const afterSales = { getCasesForCustomer: jest.fn() };
+  const contractPayment = {
+    assertNoPendingBankRefundForPayoff: jest.fn(),
+    getEarlyPayoffQuote: jest.fn(),
+  };
   const xhr = { 'X-Requested-With': 'XMLHttpRequest' };
   const sessionCookie = (res: request.Response) =>
     ([] as string[])
@@ -48,6 +65,10 @@ describe('/api/shop/account (HTTP)', () => {
       providers: [
         { provide: ShopAccountSessionService, useValue: sessions },
         { provide: VerificationService, useValue: verification },
+        { provide: CustomerPortalService, useValue: portal },
+        { provide: LiffWarrantyService, useValue: warranty },
+        { provide: LiffAfterSalesService, useValue: afterSales },
+        { provide: ContractPaymentService, useValue: contractPayment },
         { provide: APP_GUARD, useClass: CsrfGuard },
       ],
     })
@@ -224,5 +245,51 @@ describe('/api/shop/account (HTTP)', () => {
     expect(String(res.body.message)).toContain(SHOP_OTP_BUDGET_EXHAUSTED_MESSAGE);
     expect(sessionCookie(res)).toMatch(/^__session=pending-token;/);
     expect(res.headers['cache-control']).toContain('no-store');
+  });
+
+  it('GET อ่านทุกเส้นใช้รหัสลูกค้าจาก session · ไม่มี session = 401 ไม่ถึงแกน', async () => {
+    portal.getContracts.mockResolvedValue({
+      customer: { name: 'นาย ก' },
+      contracts: [],
+      purchases: [],
+      warrantyTerms: [],
+    });
+    portal.getPaymentHistory.mockResolvedValue({ customer: { name: 'นาย ก' }, payments: [] });
+    portal.getProfile.mockResolvedValue({
+      name: 'นาย ก',
+      phone: '081',
+      lineDisplayName: '-',
+      contractCount: 0,
+      totalPoints: 0,
+    });
+    portal.getReceipts.mockResolvedValue([]);
+    warranty.getWarrantiesForCustomer.mockResolvedValue({
+      linked: true,
+      customerName: 'นาย ก',
+      devices: [],
+    });
+    afterSales.getCasesForCustomer.mockResolvedValue({ linked: true, cases: [] });
+
+    for (const path of [
+      'contracts',
+      'history',
+      'profile',
+      'receipts',
+      'warranties',
+      'after-sales-cases',
+    ]) {
+      await request(app.getHttpServer()).get(`/api/shop/account/${path}`).expect(401);
+      const ok = await request(app.getHttpServer())
+        .get(`/api/shop/account/${path}`)
+        .set('Cookie', '__session=active-token')
+        .expect(200);
+      expect(ok.headers['cache-control']).toContain('no-store');
+    }
+    expect(portal.getContracts).toHaveBeenCalledWith('c-1');
+    expect(portal.getPaymentHistory).toHaveBeenCalledWith('c-1');
+    expect(portal.getProfile).toHaveBeenCalledWith('c-1');
+    expect(portal.getReceipts).toHaveBeenCalledWith('c-1');
+    expect(warranty.getWarrantiesForCustomer).toHaveBeenCalledWith({ id: 'c-1', name: 'นาย ก' });
+    expect(afterSales.getCasesForCustomer).toHaveBeenCalledWith('c-1');
   });
 });

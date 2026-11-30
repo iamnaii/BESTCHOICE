@@ -7,6 +7,7 @@ interface Props {
     id: string;
     orderNumber: string;
     status: string;
+    shippingMethod?: string | null;
     totalAmount: number | string;
     product: { name: string; gallery: string[] };
   };
@@ -23,7 +24,7 @@ export default function OrderCard({ order }: Props) {
           <div className="font-semibold">{order.orderNumber}</div>
           <div className="text-sm text-muted-foreground">{order.product.name}</div>
         </div>
-        <OrderStatusBadge status={order.status} />
+        <OrderStatusBadge status={order.status} shippingMethod={order.shippingMethod} />
       </div>
       <div className="num mt-2 text-right font-bold text-primary">
         ฿{formatNumber(Number(order.totalAmount))}

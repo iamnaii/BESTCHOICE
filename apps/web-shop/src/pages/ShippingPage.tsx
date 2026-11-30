@@ -1,4 +1,4 @@
-import { Store, MapPin, Clock, type AppIcon } from '@/lib/icons';
+import { Store, Truck, MapPin, Clock, type AppIcon } from '@/lib/icons';
 import {
   CategoryHero,
   Container,
@@ -9,7 +9,7 @@ import {
   CardBody,
 } from '@/components';
 import ShopLayout from '@/components/layout/ShopLayout';
-import { copy, shopInfo } from '@/lib/copy';
+import { copy } from '@/lib/copy';
 import { media } from '@/lib/media-placeholders';
 import { usePageMeta } from '@/hooks/usePageMeta';
 
@@ -31,13 +31,18 @@ const METHODS: ShippingMethod[] = [
     eta: copy.shipping.branchPickupEta,
     description: copy.shipping.branchPickupDescription,
   },
+  {
+    key: 'DELIVERY',
+    Icon: Truck,
+    name: copy.shipping.deliveryName,
+    fee: copy.shipping.deliveryFee,
+    eta: copy.shipping.deliveryEta,
+    description: copy.shipping.deliveryDescription,
+  },
 ];
 
 export default function ShippingPage() {
-  usePageMeta(
-    copy.shipping.pageTitle,
-    `รับเครื่องที่หน้าร้าน ${shopInfo.shortName} ลพบุรีเท่านั้น ทั้งซื้อเงินสดและผ่อน ไม่มีบริการจัดส่ง — ที่อยู่และเวลาเปิดร้าน`,
-  );
+  usePageMeta(copy.shipping.pageTitle, copy.shipping.metaDescription);
 
   return (
     <ShopLayout>
@@ -61,7 +66,7 @@ export default function ShippingPage() {
 
           <section>
             <SectionHeader title={copy.shipping.methodsTitle} />
-            <div className="grid grid-cols-1 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {METHODS.map((m) => (
                 <Card key={m.key} variant="outlined">
                   <CardBody>

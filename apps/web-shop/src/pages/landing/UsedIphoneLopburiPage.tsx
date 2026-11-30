@@ -12,7 +12,7 @@ import {
 } from '@/components';
 import ShopLayout from '@/components/layout/ShopLayout';
 import { StorePhotos } from '@/components/shop/StorePhotos';
-import { shopInfo, lineOaMessageUrl } from '@/lib/copy';
+import { shopInfo, lineOaMessageUrl, DELIVERY_CARRIERS_TEXT } from '@/lib/copy';
 import { usePageMeta } from '@/hooks/usePageMeta';
 
 /**
@@ -63,7 +63,7 @@ const FAQS = [
   {
     question: 'อยู่ต่างจังหวัด ซื้อได้ไหม',
     answer:
-      'ได้ เลือกเครื่องจากหน้าเว็บแล้วทักไลน์สอบถามได้จากทุกจังหวัด ทีมงานเช็คเครื่องให้ก่อน — รับเครื่องที่ร้านลพบุรีเท่านั้น ทั้งซื้อเงินสดและผ่อน ร้านไม่มีบริการจัดส่ง',
+      `ได้ เลือกเครื่องจากหน้าเว็บแล้วทักไลน์สอบถามได้จากทุกจังหวัด ทีมงานเช็คเครื่องให้ก่อน — อยู่ไม่เกิน ${shopInfo.deliveryRadiusKm} กม. จากร้าน ส่งให้ฟรีด้วย ${DELIVERY_CARRIERS_TEXT} ทั้งซื้อเงินสดและผ่อน ไกลกว่านั้นมารับที่ร้านลพบุรี`,
   },
 ];
 

@@ -1,3 +1,5 @@
+import { isPickupOrder, PICKUP_STATUS_TEXT } from '@/lib/order-fulfilment';
+
 const LABELS: Record<string, { text: string; color: string }> = {
   DRAFT: { text: 'รอดำเนินการ', color: 'bg-muted text-muted-foreground' },
   PENDING_PAYMENT: { text: 'รอชำระเงิน', color: 'bg-amber-100 text-amber-800' },
@@ -11,9 +13,14 @@ const LABELS: Record<string, { text: string; color: string }> = {
   REFUNDED: { text: 'คืนเงินแล้ว', color: 'bg-red-100 text-red-800' },
 };
 
-export default function OrderStatusBadge({ status }: { status: string }) {
+export default function OrderStatusBadge({
+  status,
+  shippingMethod,
+}: {
+  status: string;
+  shippingMethod?: string | null;
+}) {
   const l = LABELS[status] ?? LABELS.DRAFT;
-  return (
-    <span className={`inline-block rounded-full px-3 py-1 text-xs ${l.color}`}>{l.text}</span>
-  );
+  const text = (isPickupOrder(shippingMethod) && PICKUP_STATUS_TEXT[status]) || l.text;
+  return <span className={`inline-block rounded-full px-3 py-1 text-xs ${l.color}`}>{text}</span>;
 }

@@ -13,7 +13,15 @@ beforeEach(() => vi.clearAllMocks());
 const order = {
   orderNumber: 'TEST-ORDER', status: 'PAID', createdAt: '2026-10-16T10:00:00Z',
   product: { name: 'โทรศัพท์ทดสอบ', gallery: [] }, productPrice: '1000',
-  shippingMethod: 'EMS', shippingFee: '50', totalAmount: '1050',
+  shippingMethod: 'THAILAND_POST', shippingFee: '50', totalAmount: '1050',
+  shippingAddress: {
+    recipientName: 'ลูกค้าทดสอบ', phone: '0800000000', line1: '1/1', subDistrict: 'ทะเลชุบศร',
+    district: 'เมืองลพบุรี', province: 'ลพบุรี', postalCode: '15000',
+  },
+};
+
+const pickupOrder = {
+  ...order, status: 'SHIPPED', shippingMethod: 'BRANCH_PICKUP', shippingFee: '0', totalAmount: '1000',
 };
 
 function openOrder() {
@@ -53,4 +61,30 @@ it('keeps the loaded order visible when a background refresh fails', async () =>
   expect(await screen.findByText('อัปเดตสถานะไม่สำเร็จ กำลังแสดงข้อมูลล่าสุดที่โหลดได้')).toBeInTheDocument();
   expect(screen.getByText('โทรศัพท์ทดสอบ')).toBeInTheDocument();
   expect(screen.queryByText('โหลดคำสั่งซื้อไม่สำเร็จ')).not.toBeInTheDocument();
+});
+
+// ร่างข้อความจัดส่ง 30 พ.ย. หมวด 4 — แยกรับที่ร้านกับจัดส่ง ไม่แสดงรหัสระบบ
+it('shows a delivery order with the carrier name, fee and delivery address', async () => {
+  get.mockResolvedValue({ data: { ...order, status: 'SHIPPED' } });
+  openOrder();
+  expect(await screen.findByText('ค่าจัดส่ง (EMS)')).toBeInTheDocument();
+  expect(screen.getByText('฿50')).toBeInTheDocument();
+  expect(screen.getByText('ที่อยู่จัดส่ง')).toBeInTheDocument();
+  expect(screen.getAllByText('จัดส่งแล้ว').length).toBeGreaterThan(0);
+  expect(screen.queryByText(/THAILAND_POST/)).not.toBeInTheDocument();
+});
+
+it('shows a pickup order as collected at the shop, free, with the shop address', async () => {
+  get.mockResolvedValue({ data: pickupOrder });
+  openOrder();
+  expect(await screen.findByText('รับที่ร้านลพบุรี')).toBeInTheDocument();
+  expect(screen.getByText('ฟรี')).toBeInTheDocument();
+  expect(screen.getByText('รับเครื่องที่ร้าน')).toBeInTheDocument();
+  expect(screen.getByText(/456\/21 ถนนนารายณ์มหาราช/)).toBeInTheDocument();
+  // ป้ายสถานะ + ขั้นตอนปัจจุบันของแถบขั้นตอน
+  expect(screen.getAllByText('พร้อมรับที่ร้าน')).toHaveLength(2);
+  expect(screen.getByText('เตรียมเครื่อง')).toBeInTheDocument();
+  expect(screen.queryByText('ที่อยู่จัดส่ง')).not.toBeInTheDocument();
+  expect(screen.queryByText(/จัดส่ง/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/BRANCH_PICKUP/)).not.toBeInTheDocument();
 });

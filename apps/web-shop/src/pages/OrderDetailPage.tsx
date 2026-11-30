@@ -14,9 +14,10 @@ import {
   Button,
   type StepperStep,
 } from '@/components';
-import { copy } from '@/lib/copy';
+import { copy, shopInfo } from '@/lib/copy';
 import { media } from '@/lib/media-placeholders';
 import { formatNumber } from '@/lib/format';
+import { carrierName, isPickupOrder } from '@/lib/order-fulfilment';
 
 // Horizontal Stepper steps derived from status enum:
 // PENDING_PAYMENT -> PAID -> PACKING -> SHIPPED -> DELIVERED -> COMPLETED
@@ -29,12 +30,22 @@ const STATUS_ORDER = [
   'COMPLETED',
 ] as const;
 
-const STATUS_STEPS: StepperStep[] = [
+const DELIVERY_STEPS: StepperStep[] = [
   { label: 'รอชำระ' },
   { label: 'ชำระแล้ว' },
   { label: 'แพ็คสินค้า' },
   { label: 'จัดส่ง' },
   { label: 'ส่งถึง' },
+  { label: 'เสร็จสิ้น' },
+];
+
+// คำสั่งซื้อแบบรับที่ร้าน — สถานะชุดเดียวกัน (PACKING → SHIPPED → DELIVERED) แต่หมายถึงเตรียม/พร้อมรับ/รับแล้ว
+const PICKUP_STEPS: StepperStep[] = [
+  { label: 'รอชำระ' },
+  { label: 'ชำระแล้ว' },
+  { label: 'เตรียมเครื่อง' },
+  { label: 'พร้อมรับที่ร้าน' },
+  { label: 'รับเครื่องแล้ว' },
   { label: 'เสร็จสิ้น' },
 ];
 
@@ -78,6 +89,14 @@ export default function OrderDetailPage() {
 
   const addr = data.shippingAddress;
   const productImg = data.product?.gallery?.[0] ?? media('product.placeholder');
+  const pickup = isPickupOrder(data.shippingMethod);
+  const carrier = carrierName(data.shippingMethod);
+  const shippingFee = Number(data.shippingFee);
+  const feeLabel = pickup
+    ? copy.orderDetail.pickupFeeLabel
+    : carrier
+      ? `${copy.orderDetail.shippingFeeLabel} (${carrier})`
+      : copy.orderDetail.shippingFeeLabel;
 
   return (
     <ShopLayout>
@@ -104,13 +123,16 @@ export default function OrderDetailPage() {
                   สร้างเมื่อ {new Date(data.createdAt).toLocaleString('th-TH')}
                 </div>
               </div>
-              <OrderStatusBadge status={data.status} />
+              <OrderStatusBadge status={data.status} shippingMethod={data.shippingMethod} />
             </div>
 
             {/* Status stepper (horizontal) */}
             <Card variant="outlined">
               <CardBody>
-                <Stepper steps={STATUS_STEPS} current={statusIndex(data.status)} />
+                <Stepper
+                  steps={pickup ? PICKUP_STEPS : DELIVERY_STEPS}
+                  current={statusIndex(data.status)}
+                />
               </CardBody>
             </Card>
 
@@ -132,10 +154,12 @@ export default function OrderDetailPage() {
                       <span className="num">฿{formatNumber(Number(data.productPrice))}</span>
                     </div>
                     <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">
-                        ค่าจัดส่ง ({data.shippingMethod})
+                      <span className="text-muted-foreground">{feeLabel}</span>
+                      <span>
+                        {shippingFee > 0
+                          ? `฿${formatNumber(shippingFee)}`
+                          : copy.orderDetail.freeLabel}
                       </span>
-                      <span>฿{formatNumber(Number(data.shippingFee))}</span>
                     </div>
                     {Number(data.promoDiscount) > 0 && (
                       <div className="flex justify-between text-sm text-primary">
@@ -158,8 +182,21 @@ export default function OrderDetailPage() {
               </CardBody>
             </Card>
 
+            {/* Pickup: where to collect the device */}
+            {pickup && (
+              <Card variant="outlined">
+                <CardBody>
+                  <div className="font-semibold mb-2">{copy.orderDetail.pickupTitle}</div>
+                  <div className="text-sm space-y-1 leading-snug text-muted-foreground">
+                    <div>{shopInfo.address}</div>
+                    <div>{shopInfo.hours}</div>
+                  </div>
+                </CardBody>
+              </Card>
+            )}
+
             {/* Shipping address card */}
-            {addr && (
+            {!pickup && addr && (
               <Card variant="outlined">
                 <CardBody>
                   <div className="font-semibold mb-2">{copy.orderDetail.shippingAddressTitle}</div>

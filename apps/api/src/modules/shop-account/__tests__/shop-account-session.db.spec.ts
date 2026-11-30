@@ -327,6 +327,53 @@ it('รหัสเดียวเปิดได้ session เดียว —
   ).toBe(0);
 });
 
+it('compare-and-set ของ verify: สองคำขอผ่าน verifyShopOtp ทั้งคู่ก่อนเข้าทรานแซกชัน = ชนะ 1 แพ้ 1 (กลับมาขอ OTP ใหม่) · ACTIVE 1 แถว', async () => {
+  const phone = `09${digits()}`;
+  const c = await customer(phone);
+  await prisma.chatbotOtpRequest.deleteMany({
+    where: {
+      lineUserId: { startsWith: SHOP_OTP_QUOTA_KEY_PREFIX },
+      customerId: { in: customerIds },
+    },
+  });
+  const pending = await sessions.ensurePendingSession(null, META);
+  await verification.requestShopOtp({ pendingSessionId: pending.id, phone });
+  await verification._settleSmsDispatchesForTests();
+  const code = lastOtp();
+
+  // บังคับให้ทั้งสองคำขอคืนจาก verifyShopOtp จริง (ได้ otpRowId ทั้งคู่) ก่อนที่ใครจะเข้าทรานแซกชัน
+  const original = verification.verifyShopOtp.bind(verification);
+  let returned = 0;
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => (release = resolve));
+  const spy = jest.spyOn(verification, 'verifyShopOtp').mockImplementation(async (input) => {
+    const out = await original(input);
+    if (++returned === 2) release();
+    await barrier;
+    return out;
+  });
+  let results: PromiseSettledResult<unknown>[];
+  try {
+    results = await Promise.allSettled([
+      sessions.verify(pending.token, code, false, META),
+      sessions.verify(pending.token, code, false, META),
+    ]);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(returned).toBe(2);
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+  expect(rejected).toHaveLength(1);
+  expect(rejected[0].reason).toEqual(new BadRequestException('กรุณาขอ OTP ใหม่'));
+  expect(
+    await prisma.shopAccountSession.count({ where: { customerId: c.id, status: 'ACTIVE' } }),
+  ).toBe(1);
+  expect(
+    await prisma.chatbotOtpRequest.count({ where: { lineUserId: `shop:${pending.id}` } }),
+  ).toBe(0);
+});
+
 it('ensurePendingSession: cookie PENDING ที่ยังใช้ได้ = id/token เดิม + ต่ออายุเป็น now + 10 นาที', async () => {
   const first = await sessions.ensurePendingSession(null, META);
   const now = new Date(Date.now() + 3 * 60_000);

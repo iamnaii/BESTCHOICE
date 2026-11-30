@@ -53,9 +53,10 @@ const budgetUsed = async () =>
   (await prisma.chatbotOtpRequest.findUnique({ where: { lineUserId: SHOP_OTP_SMS_BUDGET_KEY } }))
     ?.attempts ?? 0;
 
-async function customer(phone: string, createdAt?: Date) {
+async function customer(phone: string, createdAt?: Date, id?: string) {
   const c = await prisma.customer.create({
     data: {
+      ...(id ? { id } : {}),
       name: `ทดสอบ ${tag} ${customerIds.length}`,
       phone,
       ...(createdAt ? { createdAt } : {}),
@@ -287,10 +288,11 @@ it('6ค. ลูกค้าคนเดียว 5 คำขอพร้อม�
   ).toBe(3);
 });
 
-it('7. เบอร์ซ้ำ = ลูกค้าที่สร้างก่อน ทั้งหน้าร้านและ LINE', async () => {
+it('7. เบอร์ซ้ำ = ลูกค้าที่สร้างก่อน ทั้งหน้าร้านและ LINE (แทรกคนใหม่ก่อน — ลำดับแทรกต้องไม่ใช่ตัวตัดสิน)', async () => {
   const phone = `09${digits()}`;
-  const older = await customer(phone, new Date('2026-01-01T00:00:00.000Z'));
+  // แทรกคนที่ใหม่กว่าก่อน — ถ้าไม่มี orderBy ฐานข้อมูลคืนตามลำดับแทรก = ได้คนใหม่ (ผิด)
   await customer(phone, new Date('2026-06-01T00:00:00.000Z'));
+  const older = await customer(phone, new Date('2026-01-01T00:00:00.000Z'));
   const p = pending();
   await verification.requestShopOtp({ pendingSessionId: p, phone });
   await settle();
@@ -301,6 +303,50 @@ it('7. เบอร์ซ้ำ = ลูกค้าที่สร้างก�
   await verification.requestOtp({ lineUserId: line, phone });
   const row = await prisma.chatbotOtpRequest.findUnique({ where: { lineUserId: line } });
   expect(row?.customerId).toBe(older.id);
+});
+
+it('7ข. เบอร์ซ้ำ createdAt เท่ากัน = id ที่น้อยกว่าชนะ (แทรก id ใหญ่ก่อน)', async () => {
+  const phone = `09${digits()}`;
+  const same = new Date('2026-03-01T00:00:00.000Z');
+  const big = `ffffffff-${tag.slice(-4).padStart(4, '0')}-4000-8000-000000000002`;
+  const small = `00000000-${tag.slice(-4).padStart(4, '0')}-4000-8000-000000000001`;
+  await customer(phone, same, big);
+  await customer(phone, same, small);
+  const p = pending();
+  await verification.requestShopOtp({ pendingSessionId: p, phone });
+  await settle();
+  const res = await verification.verifyShopOtp({ pendingSessionId: p, otp: lastOtp() });
+  expect(res.customerId).toBe(small);
+
+  const line = `U${tag}-dup2`;
+  await verification.requestOtp({ lineUserId: line, phone });
+  const row = await prisma.chatbotOtpRequest.findUnique({ where: { lineUserId: line } });
+  expect(row?.customerId).toBe(small);
+});
+
+it('3ข. ตัวนับหน้าร้านกับ LINE แยกกัน — ขอช่องหนึ่งไม่แตะคีย์ของอีกช่อง', async () => {
+  const phone = `09${digits()}`;
+  const c = await customer(phone);
+  const attemptsOf = async (key: string) =>
+    (await prisma.chatbotOtpRequest.findUnique({ where: { lineUserId: key } }))?.attempts ?? null;
+  const lineUser = `U${tag}-sep`;
+  const lineKeys = [
+    `otp-quota:customer:${c.id}`,
+    `otp-quota:customer:${c.id}:line:${lineUser}`,
+    `otp-quota:line:${lineUser}`,
+  ];
+  const shopKey = `${SHOP_OTP_QUOTA_KEY_PREFIX}${c.id}`;
+
+  await verification.requestShopOtp({ pendingSessionId: pending(), phone });
+  await settle();
+  expect(await attemptsOf(shopKey)).toBe(1);
+  for (const k of lineKeys) expect(await attemptsOf(k)).toBeNull();
+
+  await verification.requestOtp({ lineUserId: lineUser, phone });
+  await settle();
+  expect(await attemptsOf(shopKey)).toBe(1); // ไม่ขยับ
+  expect(await attemptsOf(lineKeys[0])).toBe(1);
+  expect(await attemptsOf(lineKeys[1])).toBe(1);
 });
 
 it('8. ยืนยันผ่านไม่ผูก LINE และไม่ลบแถว OTP', async () => {

@@ -339,6 +339,18 @@ describe('/api/shop/account (HTTP)', () => {
       .expect(400);
   });
 
+  it('GET early-payoff-quote: สัญญาของคนอื่น = 404 · ตรวจเจ้าของก่อน — ไม่เรียกตรวจคืนเงินค้างธนาคารและไม่คำนวณยอดปิด', async () => {
+    portal.findContractForCustomer.mockResolvedValue(null);
+    const res = await request(app.getHttpServer())
+      .get('/api/shop/account/early-payoff-quote?contractId=other-contract')
+      .set('Cookie', '__session=active-token')
+      .expect(404);
+    expect(res.body.message).toBe('ไม่พบสัญญา');
+    expect(portal.findContractForCustomer).toHaveBeenCalledWith('other-contract', 'c-1');
+    expect(contractPayment.assertNoPendingBankRefundForPayoff).not.toHaveBeenCalled();
+    expect(contractPayment.getEarlyPayoffQuote).not.toHaveBeenCalled();
+  });
+
   it('ดาวน์โหลดด้วย cookie: ตรวจเจ้าของด้วยรหัสลูกค้าใน session · ไม่ใช่เจ้าของ = 404 · ไม่มี session = 401 · no-store', async () => {
     portal.resolveDownloadDocumentId.mockImplementation(
       async (customerId: string, _kind: string, id: string) => {

@@ -892,13 +892,6 @@ export class VerificationService {
     this.logger.error(`[Verify] SMS send failed: ${err instanceof Error ? err.message : err}`);
     Sentry.captureException(err, { tags: { kind: 'otp-sms', flow: issued.flow } });
     try {
-      // CRM ก้อน 3 — งบ SMS ของหน้าร้าน: ส่งไม่ออก = ไม่มีค่าใช้จ่าย คืนเสมอ (ไม่ขึ้นกับว่ารหัสถูกเดาหรือยัง)
-      for (const key of issued.refundAlwaysKeys) {
-        await this.prisma.chatbotOtpRequest.updateMany({
-          where: { lineUserId: key, attempts: { gt: 0 } },
-          data: { attempts: { decrement: 1 } },
-        });
-      }
       const discard = { hash: this.decoyHash(), lastRequestAt: new Date(0) };
       const unguessed = await this.prisma.chatbotOtpRequest.updateMany({
         where: { lineUserId: subjectKey, hash: issued.hash, attempts: issued.attemptsAtIssue },
@@ -910,13 +903,13 @@ export class VerificationService {
           where: { lineUserId: subjectKey, hash: issued.hash },
           data: discard,
         });
-        return;
-      }
-      for (const key of issued.quotaKeys) {
-        await this.prisma.chatbotOtpRequest.updateMany({
-          where: { lineUserId: key, attempts: { gt: 0 } },
-          data: { attempts: { decrement: 1 } },
-        });
+      } else {
+        for (const key of issued.quotaKeys) {
+          await this.prisma.chatbotOtpRequest.updateMany({
+            where: { lineUserId: key, attempts: { gt: 0 } },
+            data: { attempts: { decrement: 1 } },
+          });
+        }
       }
     } catch (cleanupErr) {
       this.logger.error(
@@ -924,6 +917,23 @@ export class VerificationService {
       );
       Sentry.captureException(cleanupErr, {
         tags: { kind: 'otp-sms-cleanup', flow: issued.flow },
+      });
+    }
+    // CRM ก้อน 3 — งบ SMS ของหน้าร้าน: ส่งไม่ออก = ไม่มีค่าใช้จ่าย คืนเสมอ (ไม่ขึ้นกับว่ารหัสถูกเดาหรือยัง)
+    // ทำท้ายสุดและมี try/catch ของตัวเอง — ถ้าคืนงบล้ม ต้องไม่ขวางการทิ้งรหัส/ปลด cooldown/คืนโควตา (LINE: refundAlwaysKeys = [] ไม่มีผล)
+    try {
+      for (const key of issued.refundAlwaysKeys) {
+        await this.prisma.chatbotOtpRequest.updateMany({
+          where: { lineUserId: key, attempts: { gt: 0 } },
+          data: { attempts: { decrement: 1 } },
+        });
+      }
+    } catch (refundErr) {
+      this.logger.error(
+        `[Verify] SMS budget refund failed: ${refundErr instanceof Error ? refundErr.message : refundErr}`,
+      );
+      Sentry.captureException(refundErr, {
+        tags: { kind: 'otp-sms-budget-refund', flow: issued.flow },
       });
     }
   }

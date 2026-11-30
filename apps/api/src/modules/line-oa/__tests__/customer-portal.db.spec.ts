@@ -75,9 +75,12 @@ it('ลูกค้า ก ไม่เห็นใบเสร็จ เอก�
   await expect(
     portal.resolveDownloadDocumentId(a.id, 'contract-document', cb.id),
   ).rejects.toBeInstanceOf(NotFoundException);
-  await expect(portal.resolveDownloadDocumentId(a.id, 'receipt', rb)).rejects.toBeInstanceOf(
-    NotFoundException,
+  // ใบของ ข มีไฟล์ + EDocument ครบ — ถ้าไม่มีตัวกรองเจ้าของ ก จะได้ id เอกสารจริง (ไม่ใช่ NotFound ของข้อความอื่น)
+  const rbDoc = await fx.eDocument(cb.id, 'RECEIPT', `rb-${tag}.pdf`);
+  await expect(portal.resolveDownloadDocumentId(a.id, 'receipt', rb)).rejects.toThrow(
+    'ไม่พบใบเสร็จ',
   );
+  await expect(portal.resolveDownloadDocumentId(b.id, 'receipt', rb)).resolves.toBe(rbDoc);
   await expect(portal.assertOwnSaleReceipt(a.id, sb)).rejects.toBeInstanceOf(NotFoundException);
   await expect(portal.resolveDownloadDocumentId(b.id, 'contract-document', cb.id)).resolves.toBe(
     doc,

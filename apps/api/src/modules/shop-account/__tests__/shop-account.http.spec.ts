@@ -1,0 +1,206 @@
+jest.mock('@sentry/nestjs', () => ({ captureException: jest.fn(), captureMessage: jest.fn() }));
+
+import { INestApplication } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { configureApp } from '../../../app.setup';
+import { CsrfGuard } from '../../../guards/csrf.guard';
+import { ShopBotDefenseGuard } from '../../shop-bot-defense/shop-bot-defense.guard';
+import { VerificationService } from '../../chatbot-finance/services/verification.service';
+import { ShopAccountOtpController } from '../shop-account-otp.controller';
+import { ShopAccountController } from '../shop-account.controller';
+import { ShopAccountSessionService } from '../shop-account-session.service';
+
+/**
+ * CRM ก้อน 3 — `/api/shop/account/*` ผ่าน HTTP จริง (`configureApp` ตัวเดียวกับ prod + `CsrfGuard` กลาง):
+ * cookie `__session` ตามสเปก (HttpOnly · Secure · SameSite=Strict · Path · ไม่มี Domain · Max-Age ตามการจำเครื่อง) ·
+ * POST ต้องมี X-Requested-With · ทุกคำตอบ `Cache-Control: no-store` · ไม่มี session = 401 "ยืนยันตัวตนอีกครั้ง"
+ */
+const PRINCIPAL = {
+  sessionId: 's-1',
+  customerId: 'c-1',
+  customerName: 'นาย ก',
+  expiresAt: new Date('2026-12-30T00:00:00.000Z'),
+  remember: true,
+};
+
+describe('/api/shop/account (HTTP)', () => {
+  let app: INestApplication;
+  const sessions = {
+    ensurePendingSession: jest.fn(),
+    verify: jest.fn(),
+    resolveActive: jest.fn(),
+    logout: jest.fn(),
+    logoutAll: jest.fn(),
+  };
+  const verification = { requestShopOtp: jest.fn() };
+  const xhr = { 'X-Requested-With': 'XMLHttpRequest' };
+  const sessionCookie = (res: request.Response) =>
+    ([] as string[])
+      .concat(res.headers['set-cookie'] ?? [])
+      .find((c) => c.startsWith('__session='));
+
+  beforeAll(async () => {
+    const mod = await Test.createTestingModule({
+      controllers: [ShopAccountOtpController, ShopAccountController],
+      providers: [
+        { provide: ShopAccountSessionService, useValue: sessions },
+        { provide: VerificationService, useValue: verification },
+        { provide: APP_GUARD, useClass: CsrfGuard },
+      ],
+    })
+      .overrideGuard(ShopBotDefenseGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+    app = mod.createNestApplication();
+    configureApp(app, { swagger: false });
+    await app.init();
+  });
+  afterAll(async () => app?.close());
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    sessions.ensurePendingSession.mockResolvedValue({ id: 'p-1', token: 'pending-token' });
+    sessions.verify.mockResolvedValue({ token: 'active-token', principal: PRINCIPAL });
+    sessions.resolveActive.mockImplementation(async (t: string | null) =>
+      t === 'active-token' ? PRINCIPAL : null,
+    );
+    sessions.logout.mockResolvedValue(undefined);
+    sessions.logoutAll.mockResolvedValue(2);
+    verification.requestShopOtp.mockResolvedValue({
+      maskedPhone: '081-***-5678',
+      expiresInSeconds: 300,
+    });
+  });
+
+  it('POST otp/request ไม่มี X-Requested-With = 403 ไม่ถึง service', async () => {
+    await request(app.getHttpServer())
+      .post('/api/shop/account/otp/request')
+      .send({ phone: '0812345678' })
+      .expect(403);
+    expect(verification.requestShopOtp).not.toHaveBeenCalled();
+  });
+
+  it('POST otp/request: cookie PENDING 10 นาที ตามสเปก · no-store · ส่งแถว PENDING ให้ VerificationService', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/shop/account/otp/request')
+      .set(xhr)
+      .send({ phone: '0812345678' })
+      .expect(201);
+    expect(res.body.data).toEqual({ maskedPhone: '081-***-5678', expiresInSeconds: 300 });
+    expect(res.headers['cache-control']).toContain('no-store');
+    const cookie = sessionCookie(res)!;
+    expect(cookie).toMatch(/^__session=pending-token;/);
+    expect(cookie).toContain('Max-Age=600');
+    expect(cookie).toContain('Path=/api/shop/account');
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('Secure');
+    expect(cookie).toContain('SameSite=Strict');
+    expect(cookie).not.toMatch(/Domain=/i);
+    expect(sessions.ensurePendingSession.mock.calls[0][0]).toBeNull();
+    expect(verification.requestShopOtp).toHaveBeenCalledWith({
+      pendingSessionId: 'p-1',
+      phone: '0812345678',
+    });
+  });
+
+  it('POST otp/request ส่ง cookie เดิมให้ใช้แถว PENDING เดิม · ไม่มีเบอร์ = 400', async () => {
+    await request(app.getHttpServer())
+      .post('/api/shop/account/otp/request')
+      .set(xhr)
+      .set('Cookie', '__session=old-pending')
+      .send({ phone: '0812345678' })
+      .expect(201);
+    expect(sessions.ensurePendingSession.mock.calls[0][0]).toBe('old-pending');
+    await request(app.getHttpServer())
+      .post('/api/shop/account/otp/request')
+      .set(xhr)
+      .send({})
+      .expect(400);
+    expect(verification.requestShopOtp).toHaveBeenCalledTimes(1);
+  });
+
+  it('POST otp/verify จำเครื่อง (ค่าเริ่มต้น) = Max-Age 30 วัน · ไม่จำ = cookie ของเบราว์เซอร์', async () => {
+    const remembered = await request(app.getHttpServer())
+      .post('/api/shop/account/otp/verify')
+      .set(xhr)
+      .set('Cookie', '__session=pending-token')
+      .send({ otp: '123456' })
+      .expect(201);
+    expect(remembered.body.data).toEqual({
+      verified: true,
+      customerName: 'นาย ก',
+      expiresAt: '2026-12-30T00:00:00.000Z',
+      remember: true,
+    });
+    expect(sessionCookie(remembered)).toContain('Max-Age=2592000');
+    expect(sessions.verify.mock.calls[0].slice(0, 3)).toEqual(['pending-token', '123456', true]);
+
+    const session = await request(app.getHttpServer())
+      .post('/api/shop/account/otp/verify')
+      .set(xhr)
+      .set('Cookie', '__session=pending-token')
+      .send({ otp: '123456', remember: false })
+      .expect(201);
+    const cookie = sessionCookie(session)!;
+    expect(cookie).toMatch(/^__session=active-token;/);
+    expect(cookie).not.toContain('Max-Age');
+    expect(cookie).not.toContain('Expires');
+    expect(sessions.verify.mock.calls[1][2]).toBe(false);
+  });
+
+  it('remember เป็นสตริง "false" = 400 (ไม่แปลงเป็น true เงียบ ๆ)', async () => {
+    await request(app.getHttpServer())
+      .post('/api/shop/account/otp/verify')
+      .set(xhr)
+      .send({ otp: '123456', remember: 'false' })
+      .expect(400);
+    expect(sessions.verify).not.toHaveBeenCalled();
+  });
+
+  it('GET session ไม่มี session = 401 ยืนยันตัวตนอีกครั้ง + no-store · มี session = 200', async () => {
+    const denied = await request(app.getHttpServer()).get('/api/shop/account/session').expect(401);
+    expect(String(denied.body.message)).toContain('ยืนยันตัวตนอีกครั้ง');
+    expect(denied.headers['cache-control']).toContain('no-store');
+    await request(app.getHttpServer())
+      .get('/api/shop/account/session')
+      .set('Cookie', '__session=pending-token')
+      .expect(401);
+
+    const ok = await request(app.getHttpServer())
+      .get('/api/shop/account/session')
+      .set('Cookie', '__session=active-token')
+      .expect(200);
+    expect(ok.body.data).toEqual({
+      verified: true,
+      customerName: 'นาย ก',
+      expiresAt: '2026-12-30T00:00:00.000Z',
+      remember: true,
+    });
+    expect(ok.headers['cache-control']).toContain('no-store');
+  });
+
+  it('POST logout / logout-all ลบ cookie · ต้องมี X-Requested-With', async () => {
+    await request(app.getHttpServer())
+      .post('/api/shop/account/logout')
+      .set('Cookie', '__session=active-token')
+      .expect(403);
+    const out = await request(app.getHttpServer())
+      .post('/api/shop/account/logout')
+      .set(xhr)
+      .set('Cookie', '__session=active-token')
+      .expect(201);
+    expect(out.body.data).toEqual({ success: true });
+    expect(sessionCookie(out)).toMatch(/^__session=;/);
+    expect(sessionCookie(out)).toContain('Expires=Thu, 01 Jan 1970');
+    expect(sessions.logout).toHaveBeenCalledWith(PRINCIPAL);
+
+    const all = await request(app.getHttpServer())
+      .post('/api/shop/account/logout-all')
+      .set(xhr)
+      .set('Cookie', '__session=active-token')
+      .expect(201);
+    expect(all.body.data).toEqual({ success: true, revokedCount: 2 });
+  });
+});

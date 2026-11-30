@@ -69,8 +69,8 @@ const SORTS: Array<{ v: string; label: string }> = [
 export default function CatalogPage() {
   // หัวข้อในผลค้นหามีคำที่คนค้น (เจ้าของเลือก 27 พ.ย. 2569) · ชื่อเมนู/breadcrumb ยังเป็น "สินค้าทั้งหมด"
   usePageMeta(
-    'iPhone มือ 1 และมือสอง ผ่อนบัตรประชาชนใบเดียว',
-    'iPhone มือ 1 และมือสอง ตรวจ 30 จุด ผ่อนบัตรประชาชนใบเดียว ร้านมือถือลพบุรี',
+    'iPhone มือ 1 และมือ 2 ผ่อนบัตรประชาชนใบเดียว',
+    'iPhone มือ 1 และมือ 2 ตรวจ 30 จุด ผ่อนบัตรประชาชนใบเดียว ร้านมือถือลพบุรี',
   );
 
   const [searchParams, setSearchParams] = useSearchParams();

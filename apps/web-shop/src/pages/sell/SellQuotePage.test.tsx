@@ -241,7 +241,9 @@ describe('guided sell assessment', () => {
   it('renders a focused sell form and only asks questions for the selected device', async () => {
     mount();
     await screen.findByRole('heading', { name: 'คุณใช้ iPhone รุ่นไหน?' });
-    expect(screen.getByRole('banner')).toHaveTextContent('เบสท์ช้อยส์');
+    // ชื่อร้านเต็มแบ่งสองบรรทัดข้างโลโก้ (ร่างข้อความหน้าร้าน 28 พ.ย. หมวด 2 · อนุมัติ 30 พ.ย.)
+    expect(screen.getByRole('banner')).toHaveTextContent('Bestchoice');
+    expect(screen.getByRole('banner')).toHaveTextContent('ผ่อนไอโฟนลพบุรี');
     expect(mocks.get).toHaveBeenCalledTimes(1);
     await device();
     expect(mocks.get).toHaveBeenCalledWith('/api/shop/buyback/questions', {

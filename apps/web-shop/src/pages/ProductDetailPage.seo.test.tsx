@@ -105,15 +105,15 @@ afterEach(() => {
 });
 
 // ถ้อยคำเจ้าของอนุมัติ 27 พ.ย. 2569 — แบบการ์ดแชร์ LINE · title เติมสภาพ + แบต
-it('หน้าสินค้ามือสอง: title / description / og:image ของเครื่องที่เลือก', async () => {
+it('หน้าสินค้ามือ 2: title / description / og:image ของเครื่องที่เลือก', async () => {
   mockProduct(detail);
   const { container } = open('/products/u1');
   await screen.findByRole('heading', { level: 1 });
 
   const description =
-    'Apple iPhone 15 128GB ดำ · มือสอง · แบต 84% · ประกันร้าน 60 วัน · ฿18,000 — ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี';
+    'Apple iPhone 15 128GB ดำ · มือ 2 · แบต 84% · ประกันร้าน 60 วัน · ฿18,000 — ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี';
   await waitFor(() =>
-    expect(document.title).toBe('Apple iPhone 15 128GB ดำ มือสอง แบต 84% | BESTCHOICE ลพบุรี'),
+    expect(document.title).toBe('Apple iPhone 15 128GB ดำ มือ 2 แบต 84% | Bestchoice ลพบุรี'),
   );
   expect(meta('meta[name="description"]')).toBe(description);
   expect(meta('meta[property="og:description"]')).toBe(description);
@@ -128,10 +128,10 @@ it('หมดสต็อก: ไม่มีราคา → "สอบถา�
   await screen.findByRole('heading', { level: 1 });
 
   await waitFor(() =>
-    expect(document.title).toBe('Apple iPhone 15 128GB ดำ มือสอง | BESTCHOICE ลพบุรี'),
+    expect(document.title).toBe('Apple iPhone 15 128GB ดำ มือ 2 | Bestchoice ลพบุรี'),
   );
   expect(meta('meta[name="description"]')).toBe(
-    'Apple iPhone 15 128GB ดำ · มือสอง · สอบถามราคา — ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี',
+    'Apple iPhone 15 128GB ดำ · มือ 2 · สอบถามราคา — ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี',
   );
   expect(meta('meta[property="og:image"]')).toBe(`${BASE}/media/og-default.jpg`);
   expect(meta('meta[property="og:image:width"]')).toBe('1200');
@@ -191,7 +191,7 @@ it('สินค้าไม่มีอยู่ (API ตอบ 404) → noinde
   await screen.findByRole('heading', { level: 1, name: 'สินค้านี้ไม่พร้อมขายบนเว็บ' });
 
   await waitFor(() => expect(robots()?.content).toBe('noindex'));
-  expect(document.title).toBe('สินค้านี้ไม่พร้อมขายบนเว็บ | BESTCHOICE ลพบุรี');
+  expect(document.title).toBe('สินค้านี้ไม่พร้อมขายบนเว็บ | Bestchoice ลพบุรี');
   expect(jsonLd(container)).toEqual([]);
   expect(meta('meta[property="og:image"]')).toBe(`${BASE}/media/og-default.jpg`);
   expect(meta('meta[property="og:image:width"]')).toBe('1200');

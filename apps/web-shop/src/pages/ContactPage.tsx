@@ -7,7 +7,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 export default function ContactPage() {
   usePageMeta(
     copy.contact.pageTitle,
-    'ติดต่อ BESTCHOICE ร้านมือถือลพบุรี ทักไลน์หรือโทรสอบถามซื้อ-ผ่อน iPhone มือ 1 และมือสอง',
+    `ติดต่อ ${shopInfo.shortName} ร้านมือถือลพบุรี ทักไลน์หรือโทรสอบถามซื้อ-ผ่อน iPhone มือ 1 และมือ 2`,
   );
 
   // ไม่มีฟอร์มฝากข้อความ (เจ้าของ 2026-11-27) — ฟอร์มเดิมไม่เคยส่งไปไหน ลูกค้ากดแล้วข้อความหาย ·

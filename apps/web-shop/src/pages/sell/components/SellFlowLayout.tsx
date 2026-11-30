@@ -1,7 +1,11 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ArrowLeft } from '@/lib/icons';
+import { shopInfo } from '@/lib/copy';
 import SellContactLinks from './SellContactLinks';
 import './sell-flow.css';
+
+// ชื่อร้านเต็ม "Bestchoice ผ่อนไอโฟนลพบุรี" แบ่งสองบรรทัดข้างโลโก้ (ร่างข้อความ 28 พ.ย. หมวด 2 · อนุมัติ 30 พ.ย.)
+const NAME_REST = shopInfo.name.slice(shopInfo.shortName.length).trim();
 
 export default function SellFlowLayout({
   title,
@@ -41,11 +45,11 @@ export default function SellFlowLayout({
               className="size-12 shrink-0"
             />
             <div className="min-w-0">
-              <p className="text-[22px] font-bold tracking-wide text-ink min-[700px]:text-[24px]">
-                BESTCHOICE
+              <p className="text-[22px] font-bold tracking-wide text-ink leading-snug min-[700px]:text-[24px]">
+                {shopInfo.shortName}
               </p>
-              <p className="text-[13px] font-medium text-secondary-foreground">
-                เบสท์ช้อยส์ · ลพบุรี
+              <p className="text-[13px] font-medium text-secondary-foreground leading-snug">
+                {NAME_REST}
               </p>
             </div>
             <span className="ml-auto hidden rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-secondary-foreground min-[700px]:inline-block">

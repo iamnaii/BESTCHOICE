@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Menu, Search, User, X } from '@/lib/icons';
 import { cn } from '@/lib/utils';
+import { shopInfo } from '@/lib/copy';
 
 const NAV_LINKS = [
   { to: '/', label: 'หน้าหลัก' },
@@ -77,7 +78,11 @@ export default function ShopHeader() {
           {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
 
-        <Link to="/" className="flex items-center gap-2 shrink-0" aria-label="BESTCHOICE หน้าหลัก">
+        <Link
+          to="/"
+          className="flex items-center gap-2 shrink-0"
+          aria-label={`${shopInfo.shortName} หน้าหลัก`}
+        >
           <span className="size-8 rounded-xl bg-muted grid place-items-center overflow-hidden">
             <img src="/logo-icon.svg" alt="" className="size-6" aria-hidden />
           </span>

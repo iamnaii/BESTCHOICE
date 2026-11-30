@@ -16,7 +16,7 @@ import { shopInfo, lineOaMessageUrl } from '@/lib/copy';
 import { usePageMeta } from '@/hooks/usePageMeta';
 
 /**
- * Landing เจาะคำค้น "iPhone มือสอง ลพบุรี" — จุดขายคือความมั่นใจในเครื่องมือสอง
+ * Landing เจาะคำค้น "iPhone มือสอง ลพบุรี" (ที่อยู่หน้าคงเดิม · ข้อความในหน้าใช้ "มือ 2" ตามเจ้าของ 30 พ.ย. 2569) — จุดขายคือความมั่นใจในเครื่องมือสอง
  * (ตรวจสภาพ / แบต / รูปเครื่องจริง / ประกันร้าน) + ผ่อนได้เหมือนมือ 1 — ไม่พูดถึงเกรด (เจ้าของ 2026-11-27 C6)
  */
 
@@ -24,7 +24,7 @@ const QUALITY_POINTS = [
   {
     icon: <BadgeCheck className="size-6 text-brand-green" aria-hidden="true" />,
     title: 'ตรวจสภาพก่อนขายทุกเครื่อง',
-    description: 'เครื่องมือสองทุกเครื่องผ่านการตรวจสภาพ 30 จุด พร้อมรูปถ่ายเครื่องจริงบนหน้าสินค้า',
+    description: 'เครื่องมือ 2 ทุกเครื่องผ่านการตรวจสภาพ 30 จุด ไม่ติด iCloud พร้อมรูปถ่ายเครื่องจริงบนหน้าสินค้า',
   },
   {
     icon: <BatteryCharging className="size-6 text-brand-green" aria-hidden="true" />,
@@ -34,7 +34,7 @@ const QUALITY_POINTS = [
   {
     icon: <ShieldCheck className="size-6 text-brand-green" aria-hidden="true" />,
     title: 'มีประกันร้าน',
-    description: 'เครื่องมือสองมีประกันร้าน 60 วัน และเปลี่ยนเครื่องได้ถ้ามีตำหนิภายใน 7 วัน',
+    description: 'เครื่องมือ 2 มีประกันร้าน 60 วัน และเปลี่ยนเครื่องได้ถ้ามีตำหนิภายใน 7 วัน',
   },
   {
     icon: <Repeat className="size-6 text-brand-green" aria-hidden="true" />,
@@ -45,15 +45,15 @@ const QUALITY_POINTS = [
 
 const FAQS = [
   {
-    question: 'ซื้อ iPhone มือสองที่ลพบุรีที่ไหนดี',
-    answer: `BESTCHOICE เป็นร้านขาย iPhone มือสองในอำเภอเมืองลพบุรี มีหน้าร้านจริงบนถนนนารายณ์มหาราช เครื่องทุกเครื่องตรวจสภาพ บอก % แบตจริง และมีรูปเครื่องจริง ลูกค้ารีวิวบน Google กว่า ${shopInfo.googleReviewCount.replace("+", "")} รายการ คะแนน ${shopInfo.googleRating} เปิดทุกวัน 10:00-19:00 น.`,
+    question: 'ซื้อ iPhone มือ 2 ที่ลพบุรีที่ไหนดี',
+    answer: `${shopInfo.shortName} เป็นร้านขาย iPhone มือ 2 ในอำเภอเมืองลพบุรี มีหน้าร้านจริงบนถนนนารายณ์มหาราช เครื่องทุกเครื่องตรวจสภาพ บอก % แบตจริง และมีรูปเครื่องจริง ลูกค้ารีวิวบน Google กว่า ${shopInfo.googleReviewCount.replace("+", "")} รายการ คะแนน ${shopInfo.googleRating} เปิดทุกวัน 10:00-19:00 น.`,
   },
   {
-    question: 'iPhone มือสองผ่อนได้ไหม',
+    question: 'iPhone มือ 2 ผ่อนได้ไหม',
     answer: 'ผ่อนได้ด้วยบัตรประชาชนใบเดียว เงื่อนไขเดียวกับเครื่องใหม่ทุกอย่าง ผ่อนได้สูงสุด 15 งวด',
   },
   {
-    question: 'เครื่องมือสองมีประกันไหม',
+    question: 'เครื่องมือ 2 มีประกันไหม',
     answer: 'มีประกันร้าน 60 วันทุกเครื่อง และเปลี่ยนเครื่องได้ถ้ามีตำหนิภายใน 7 วันหลังรับเครื่อง',
   },
   {
@@ -61,8 +61,9 @@ const FAQS = [
     answer: 'หน้าสินค้าแต่ละเครื่องมีรูปถ่ายเครื่องจริงและบอก % สุขภาพแบต หรือมาดูเครื่องจริงที่ร้านก่อนตัดสินใจก็ได้ ทุกเครื่องผ่านการตรวจการทำงานครบทุกจุด',
   },
   {
-    question: 'อยู่ต่างจังหวัด สั่งซื้อได้ไหม',
-    answer: 'เลือกเครื่องจากหน้าเว็บแล้วทักไลน์สั่งได้จากทุกจังหวัด ทีมงานเช็คเครื่องให้ก่อน — ซื้อเงินสดจัดส่งถึงบ้านทั่วประเทศ ส่วนผ่อนต้องมารับเครื่องที่ร้านลพบุรีเพื่อเซ็นสัญญา',
+    question: 'อยู่ต่างจังหวัด ซื้อได้ไหม',
+    answer:
+      'ได้ เลือกเครื่องจากหน้าเว็บแล้วทักไลน์สอบถามได้จากทุกจังหวัด ทีมงานเช็คเครื่องให้ก่อน — รับเครื่องที่ร้านลพบุรีเท่านั้น ทั้งซื้อเงินสดและผ่อน ร้านไม่มีบริการจัดส่ง',
   },
 ];
 
@@ -78,23 +79,23 @@ const FAQ_JSON_LD = JSON.stringify({
 
 export default function UsedIphoneLopburiPage() {
   usePageMeta(
-    'iPhone มือสอง ลพบุรี ผ่อนได้ มีประกันร้าน',
-    'ร้านขาย iPhone มือสองในลพบุรี ตรวจสภาพทุกเครื่อง บอก % แบตจริง มีรูปเครื่องจริง มีประกันร้าน ผ่อนได้ด้วยบัตรประชาชนใบเดียว รับเทิร์นเครื่องเก่า',
+    'iPhone มือ 2 ลพบุรี ผ่อนได้ มีประกันร้าน',
+    'ร้านขาย iPhone มือ 2 ในลพบุรี ตรวจสภาพทุกเครื่อง บอก % แบตจริง มีรูปเครื่องจริง มีประกันร้าน ผ่อนได้ด้วยบัตรประชาชนใบเดียว รับเทิร์นเครื่องเก่า',
   );
 
   return (
     <ShopLayout>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: FAQ_JSON_LD }} />
       <CategoryHero
-        title="iPhone มือสอง ลพบุรี"
-        description="เครื่องมือสองคุณภาพ ตรวจสภาพครบทุกเครื่อง บอกสุขภาพแบตตรงไปตรงมา มีรูปเครื่องจริง มีประกันร้าน — ซื้อสดหรือผ่อนด้วยบัตรประชาชนใบเดียวก็ได้"
-        breadcrumbs={[{ label: 'หน้าแรก', to: '/' }, { label: 'iPhone มือสอง ลพบุรี' }]}
+        title="iPhone มือ 2 ลพบุรี"
+        description="เครื่องมือ 2 คุณภาพ ตรวจสภาพครบทุกเครื่อง บอกสุขภาพแบตตรงไปตรงมา มีรูปเครื่องจริง มีประกันร้าน — ซื้อสดหรือผ่อนด้วยบัตรประชาชนใบเดียวก็ได้"
+        breadcrumbs={[{ label: 'หน้าแรก', to: '/' }, { label: 'iPhone มือ 2 ลพบุรี' }]}
       />
       <StorePhotos />
       <Container>
         <Stack gap={6} className="py-8">
           <section>
-            <SectionHeader title="มือสองที่นี่ ต่างจากซื้อตามกลุ่มยังไง" />
+            <SectionHeader title="มือ 2 ที่นี่ ต่างจากซื้อตามกลุ่มยังไง" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {QUALITY_POINTS.map((q) => (
                 <Card key={q.title} variant="outlined">
@@ -116,20 +117,20 @@ export default function UsedIphoneLopburiPage() {
             </p>
           </section>
 
-          <LandingFaq title="คำถามที่พบบ่อยเรื่องเครื่องมือสอง" items={FAQS} />
+          <LandingFaq title="คำถามที่พบบ่อยเรื่องเครื่องมือ 2" items={FAQS} />
 
           <section className="rounded-2xl bg-mint-tint p-6 md:p-8">
             <Stack gap={3} className="items-start leading-snug">
-              <h2 className="text-xl font-bold leading-snug">เลือกเครื่องมือสองที่ถูกใจ</h2>
+              <h2 className="text-xl font-bold leading-snug">เลือกเครื่องมือ 2 ที่ถูกใจ</h2>
               <p className="text-sm text-muted-foreground leading-snug">
                 ดูรูปเครื่องจริง สุขภาพแบต และค่างวดผ่อนของแต่ละเครื่อง หรือทักไลน์สอบถามก่อนได้
               </p>
               <div className="flex flex-wrap gap-3">
                 <Button asChild variant="primary" size="lg">
-                  <Link to="/products?condition=USED">ดู iPhone มือสองทั้งหมด</Link>
+                  <Link to="/products?condition=USED">ดู iPhone มือ 2 ทั้งหมด</Link>
                 </Button>
                 <Button asChild variant="line" size="lg">
-                  <a href={lineOaMessageUrl('สนใจ iPhone มือสองครับ/ค่ะ')} target="_blank" rel="noopener noreferrer">
+                  <a href={lineOaMessageUrl('สนใจ iPhone มือ 2 ครับ/ค่ะ')} target="_blank" rel="noopener noreferrer">
                     ทักไลน์ {shopInfo.lineHandle}
                   </a>
                 </Button>

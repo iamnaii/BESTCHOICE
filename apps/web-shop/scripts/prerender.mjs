@@ -156,11 +156,9 @@ async function captureRoute(context, { path: route, apiDependent, kind = 'page' 
     if (finalPath !== encodeURI(route)) {
       throw new Error(`${route}: ถูกพาไปหน้าอื่น (${decodeURI(finalPath)})`);
     }
-    // ไม่สนตัวพิมพ์: ร่างข้อความหน้าร้านข้อ A/B (ยังรอเจ้าของ) เปลี่ยนชื่อร้านเป็น "Bestchoice" ได้
-    // โดยไม่ต้องแก้ด่านนี้พร้อมกัน — ทั้งสองแบบผ่าน
+    // ไม่สนตัวพิมพ์: ชื่อร้านเปลี่ยนจาก "BESTCHOICE" เป็น "Bestchoice" (ร่างข้อความข้อ A/B · อนุมัติ 30 พ.ย.)
     if (!/bestchoice/i.test(title)) throw new Error(`${route}: title เพี้ยน ("${title}")`);
-    // หน้าสินค้า: title ต้องเป็นชื่อรุ่นแล้ว (usePageMeta ต่อท้าย " | BESTCHOICE ลพบุรี" — ข้อ B อาจเป็น
-    // " | Bestchoice ลพบุรี" หรือ " | Bestchoice ผ่อนไอโฟนลพบุรี") —
+    // หน้าสินค้า: title ต้องเป็นชื่อรุ่นแล้ว (usePageMeta ต่อท้าย " | Bestchoice ลพบุรี" — ข้อ B) —
     // ยังเป็นชื่อหน้าแรก = ข้อมูลยังไม่มา/ไม่พบเครื่อง ห้ามเก็บ
     if (product && !/ \| bestchoice (ผ่อนไอโฟน)?ลพบุรี$/i.test(title)) {
       throw new Error(`${route}: ยังไม่ได้ชื่อรุ่น ("${title}")`);

@@ -36,7 +36,7 @@ export function sanitizeReturnTo(raw: string | null): string {
 }
 
 export default function LoginPage() {
-  // หัวแท็บ "เข้าสู่ระบบ | BESTCHOICE ลพบุรี" (ส่วน B8) — เดิมค้างเป็นชื่อหน้าแรก
+  // หัวแท็บ "เข้าสู่ระบบ | Bestchoice ลพบุรี" (ส่วน B8) — เดิมค้างเป็นชื่อหน้าแรก
   usePageMeta(copy.login.pageTitle, copy.login.intro);
   const { customer, hydrating } = useAuth();
   const [searchParams] = useSearchParams();

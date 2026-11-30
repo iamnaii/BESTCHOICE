@@ -16,7 +16,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 export default function ReturnsPage() {
   usePageMeta(
     'การเปลี่ยนเครื่องและการรับประกัน',
-    'เงื่อนไขการเปลี่ยนเครื่องที่มีตำหนิภายใน 7 วัน และการรับประกัน iPhone ที่ซื้อกับ BESTCHOICE ลพบุรี',
+    `เงื่อนไขการเปลี่ยนเครื่องที่มีตำหนิภายใน 7 วัน และการรับประกัน iPhone ที่ซื้อกับ ${shopInfo.shortName} ลพบุรี`,
   );
 
   return (

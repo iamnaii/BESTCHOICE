@@ -5,16 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="ร้านขายไอโฟนมือสองคุณภาพ ผ่อนได้บัตรประชาชนใบเดียว ลพบุรี — BESTCHOICE Phone Shop"
+      content="ร้านขายไอโฟนมือ 1 และมือ 2 คุณภาพ ผ่อนได้บัตรประชาชนใบเดียว ลพบุรี — Bestchoice ผ่อนไอโฟนลพบุรี"
     />
     <meta
       name="keywords"
-      content="ร้านมือถือลพบุรี, ผ่อน iPhone, iPhone มือสอง, ผ่อนไม่ใช้บัตรเครดิต"
+      content="ร้านมือถือลพบุรี, ผ่อน iPhone, iPhone มือ 2, ผ่อนไม่ใช้บัตรเครดิต"
     />
-    <meta property="og:site_name" content="BESTCHOICE Phone Shop" />
+    <meta property="og:site_name" content="Bestchoice ผ่อนไอโฟนลพบุรี" />
     <meta property="og:locale" content="th_TH" />
-    <meta property="og:title" content="BESTCHOICE — ร้านขายไอโฟนผ่อนได้ลพบุรี" />
-    <meta property="og:description" content="iPhone มือสองคุณภาพ ผ่อนได้บัตรประชาชนใบเดียว" />
+    <meta property="og:title" content="Bestchoice ผ่อนไอโฟนลพบุรี — iPhone มือ 1 และมือ 2" />
+    <meta property="og:description" content="iPhone มือ 1 และมือ 2 คุณภาพ ผ่อนได้บัตรประชาชนใบเดียว" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://www.bestchoicephone.com" />
     <meta property="og:image" content="https://www.bestchoicephone.com/media/og-default.jpg" />
@@ -60,18 +60,20 @@
       type="font/woff2"
       crossorigin
     />
-    <title>BESTCHOICE — ร้านขายไอโฟนผ่อนได้ลพบุรี</title>
+    <title>Bestchoice ผ่อนไอโฟนลพบุรี — iPhone มือ 1 และมือ 2</title>
 
     <!-- ข้อมูลร้านต้องตรงกับ shopInfo ใน src/lib/copy.ts — src/test/store-json-ld.test.ts ตรวจให้
-         geo (พิกัด) ยังไม่ใส่: รอพิกัดหมุดร้านจากเจ้าของ (ผลตรวจ SEO 27 พ.ย. 2569 ข้อ 11) -->
+         title / meta description / og ต้องตรงกับ BASE_TITLE / BASE_DESCRIPTION ใน src/hooks/usePageMeta.ts
+         geo = พิกัดหมุดร้านจากลิงก์ Google Maps ของเจ้าของ (ผลตรวจ SEO ข้อ 11) · taxID = เลขทะเบียนนิติบุคคล -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "MobilePhoneStore",
         "@id": "https://www.bestchoicephone.com/#store",
-        "name": "BESTCHOICE Phone Shop",
+        "name": "Bestchoice ผ่อนไอโฟนลพบุรี",
         "legalName": "บริษัท เบสท์ช้อยส์โฟน จำกัด",
-        "description": "ร้านขายไอโฟนมือ 1 และมือสองคุณภาพ ผ่อนได้บัตรประชาชนใบเดียว",
+        "taxID": "0165568000050",
+        "description": "ร้านขายไอโฟนมือ 1 และมือ 2 คุณภาพ ผ่อนได้บัตรประชาชนใบเดียว",
         "telephone": "+66955678887",
         "url": "https://www.bestchoicephone.com",
         "image": "https://www.bestchoicephone.com/media/og-default.jpg",
@@ -83,6 +85,11 @@
           "addressRegion": "ลพบุรี",
           "postalCode": "15000",
           "addressCountry": "TH"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 14.7990606,
+          "longitude": 100.6321645
         },
         "hasMap": "https://www.google.com/maps/search/?api=1&query=BESTCHOICE+phone+shop+%E0%B8%A5%E0%B8%9E%E0%B8%9A%E0%B8%B8%E0%B8%A3%E0%B8%B5&query_place_id=ChIJvw20uboBHjERsefpWFx4SPs",
         "openingHours": "Mo-Su 10:00-19:00",

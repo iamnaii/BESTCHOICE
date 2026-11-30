@@ -16,7 +16,7 @@ export function StorePhotos() {
         {store && (
           <img
             src={store}
-            alt="หน้าร้าน BESTCHOICE ลพบุรี ถนนนารายณ์มหาราช"
+            alt={`หน้าร้าน ${shopInfo.shortName} ลพบุรี ${shopInfo.street}`}
             className="aspect-video w-full rounded-2xl object-cover"
             loading="eager"
             decoding="async"
@@ -28,7 +28,7 @@ export function StorePhotos() {
               <li key={src}>
                 <img
                   src={src}
-                  alt={`ลูกค้ารับเครื่องที่ร้าน BESTCHOICE รูปที่ ${i + 1}`}
+                  alt={`ลูกค้ารับเครื่องที่ร้าน ${shopInfo.shortName} รูปที่ ${i + 1}`}
                   className="aspect-square w-full rounded-xl object-cover"
                   loading="lazy"
                   decoding="async"

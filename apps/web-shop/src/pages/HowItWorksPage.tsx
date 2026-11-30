@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import {
+  Smartphone,
   MessageCircle,
   CreditCard,
   PartyPopper,
@@ -20,7 +21,7 @@ import {
 } from '@/components';
 import ShopLayout from '@/components/layout/ShopLayout';
 import { FaqAccordion } from '@/components/shop/FaqAccordion';
-import { copy } from '@/lib/copy';
+import { copy, INSTALLMENT_STEPS } from '@/lib/copy';
 import { usePageMeta } from '@/hooks/usePageMeta';
 
 interface Step {
@@ -35,26 +36,14 @@ interface FaqItem {
   answer: string;
 }
 
-const STEPS: Step[] = [
-  {
-    number: 1,
-    title: copy.howItWorks.step1Title,
-    description: copy.howItWorks.step1Description,
-    Icon: MessageCircle,
-  },
-  {
-    number: 2,
-    title: copy.howItWorks.step2Title,
-    description: copy.howItWorks.step2Description,
-    Icon: CreditCard,
-  },
-  {
-    number: 3,
-    title: copy.howItWorks.step3Title,
-    description: copy.howItWorks.step3Description,
-    Icon: PartyPopper,
-  },
-];
+// ขั้นตอนชุดเดียวกับหน้าผ่อนไอโฟนลพบุรี (INSTALLMENT_STEPS ใน copy.ts) — ไอคอนเรียงตามลำดับขั้น
+const STEP_ICONS: AppIcon[] = [Smartphone, MessageCircle, CreditCard, PartyPopper];
+const STEPS: Step[] = INSTALLMENT_STEPS.map((step, i) => ({
+  number: i + 1,
+  title: step.title,
+  description: step.description,
+  Icon: STEP_ICONS[i],
+}));
 
 /** สิ่งที่ลูกค้าเห็นบนการ์ดและหน้าเครื่องจริง — ไม่ระบุเกณฑ์อนุมัติ/จำนวนงวดสูงสุด (รอเจ้าของร้าน) */
 const RATE_POINTS = [
@@ -85,7 +74,7 @@ const FAQ_JSON_LD = JSON.stringify({
 export default function HowItWorksPage() {
   usePageMeta(
     copy.howItWorks.pageTitle,
-    'วิธีผ่อน iPhone มือ 1 และมือสองบัตรประชาชนใบเดียว 3 ขั้นตอนง่ายๆ ไม่เช็กบูโร ไม่ต้องใช้บัตรเครดิต ร้านมือถือลพบุรี',
+    'วิธีผ่อน iPhone มือ 1 และมือ 2 บัตรประชาชนใบเดียว 4 ขั้นตอนง่ายๆ ไม่เช็กบูโร ไม่ต้องใช้บัตรเครดิต ร้านมือถือลพบุรี',
   );
 
   return (
@@ -102,7 +91,7 @@ export default function HowItWorksPage() {
             <SectionHeader title={copy.howItWorks.stepsTitle} />
             <StaggerChildren
               role="list"
-              className="grid grid-cols-1 md:grid-cols-3 gap-4"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
               stagger={120}
             >
               {STEPS.map((step) => (

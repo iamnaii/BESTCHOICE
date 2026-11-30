@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { shopInfo } from '@/lib/copy';
+import { BASE_DESCRIPTION, BASE_TITLE } from '@/hooks/usePageMeta';
 
 /**
  * JSON-LD ของร้านใน index.html เป็นข้อความตายตัว (อยู่ใน HTML ทุกหน้า ทั้งหน้า prerender และ spa-shell)
@@ -29,7 +30,25 @@ describe('JSON-LD ร้านใน index.html ตรงกับ shopInfo (cop
     );
   });
 
-  // ผลตรวจ SEO 27 พ.ย. 2569 ข้อ 11 — ส่วนที่ไม่ต้องใช้พิกัด (geo รอเจ้าของส่งพิกัด)
+  // ผลตรวจ SEO 27 พ.ย. 2569 ข้อ 11
+  // ร่างข้อความหน้าร้าน 28 พ.ย. หมวด 2 + 7 + 8 (เจ้าของอนุมัติ 30 พ.ย.)
+  it('ชื่อร้าน ผู้ดำเนินการ เลขทะเบียน และพิกัด', () => {
+    expect(store.name).toBe(shopInfo.name);
+    expect(store.legalName).toBe(shopInfo.legalName);
+    expect(store.taxID).toBe(shopInfo.registrationNumber);
+    expect(store.geo).toEqual({ '@type': 'GeoCoordinates', ...shopInfo.geo });
+    expect(store.sameAs).toEqual(expect.arrayContaining([shopInfo.tiktokUrl]));
+  });
+
+  it('หัวแท็บ คำอธิบาย และชื่อเว็บตอนแชร์ใน index.html ตรงกับค่าตั้งต้นของ usePageMeta', () => {
+    const attr = (selector: string) =>
+      new RegExp(`<meta ${selector} content="([^"]*)"`).exec(indexHtml)?.[1];
+    expect(/<title>([^<]*)<\/title>/.exec(indexHtml)?.[1]).toBe(BASE_TITLE);
+    expect(attr('property="og:title"')).toBe(BASE_TITLE);
+    expect(attr('property="og:site_name"')).toBe(shopInfo.name);
+    expect(/name="description"\s+content="([^"]*)"/.exec(indexHtml)?.[1]).toBe(BASE_DESCRIPTION);
+  });
+
   it('มี @id ถาวรของร้าน', () => {
     expect(store['@id']).toBe('https://www.bestchoicephone.com/#store');
   });

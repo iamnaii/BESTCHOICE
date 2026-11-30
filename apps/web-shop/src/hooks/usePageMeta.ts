@@ -1,8 +1,12 @@
 import { useEffect } from 'react';
+import { shopInfo } from '@/lib/copy';
 
-const BASE_TITLE = 'BESTCHOICE — ร้านขายไอโฟนผ่อนได้ลพบุรี';
-const BASE_DESCRIPTION =
-  'ร้านขายไอโฟนมือสองคุณภาพ ผ่อนได้บัตรประชาชนใบเดียว ลพบุรี — BESTCHOICE Phone Shop';
+// ต้องตรงกับ <title> / meta description ใน index.html (ร่างข้อความ 28 พ.ย. หมวด 1–2 · อนุมัติ 30 พ.ย.)
+// ใช้ "มือ 2" ทุกที่ รวมข้อความที่ Google อ่าน (เจ้าของ 30 พ.ย. 2569 — แทนข้อ C เดิมที่คง "มือสอง")
+export const BASE_TITLE = `${shopInfo.name} — iPhone มือ 1 และมือ 2`;
+export const BASE_DESCRIPTION = `ร้านขายไอโฟนมือ 1 และมือ 2 คุณภาพ ผ่อนได้บัตรประชาชนใบเดียว ลพบุรี — ${shopInfo.name}`;
+/** ท้ายหัวแท็บหน้าอื่นนอกจากหน้าแรก (ข้อ B — แบบสั้น ให้ Google ไม่ตัดชื่อหน้า) */
+const TITLE_SUFFIX = `${shopInfo.shortName} ลพบุรี`;
 const CANONICAL_BASE = 'https://www.bestchoicephone.com';
 /** ตรงกับ og:image ใน index.html */
 const DEFAULT_OG_IMAGE = `${CANONICAL_BASE}/media/og-default.jpg`;
@@ -56,7 +60,7 @@ export function usePageMeta(
       }
     }
 
-    const fullTitle = title ? `${title} | BESTCHOICE ลพบุรี` : BASE_TITLE;
+    const fullTitle = title ? `${title} | ${TITLE_SUFFIX}` : BASE_TITLE;
     document.title = fullTitle;
     const desc = description ?? BASE_DESCRIPTION;
     const meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');

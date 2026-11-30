@@ -4,33 +4,23 @@ import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
 /**
- * เจ้าของสั่ง 28 พ.ย. 2569 "เปลี่ยนเป็นมือ 2 ทั้งร้าน": ข้อความที่ลูกค้าเห็นบนหน้าร้านใช้คำว่า "มือ 2"
- * คำว่า "มือสอง" เหลือได้เฉพาะส่วนที่ Google อ่าน (ชื่อหน้า · คำอธิบายหน้า · ที่อยู่ของหน้า) และหน้าเจาะคำค้น
- * "iPhone มือสอง ลพบุรี" ซึ่งทั้งหน้าตั้งใจให้ตรงกับคำที่คนค้น — เพิ่มข้อยกเว้นใหม่ต้องเป็นส่วนของ Google เท่านั้น
+ * เจ้าของสั่ง 28 พ.ย. 2569 "เปลี่ยนเป็นมือ 2 ทั้งร้าน" แล้ว 30 พ.ย. 2569 "ให้ใช้ มือ 2 ทั้งหมด":
+ * ข้อความทุกจุดของหน้าร้าน รวมส่วนที่ Google อ่าน (ชื่อหน้า · คำอธิบายหน้า · ข้อมูลร้าน · llms.txt) ใช้ "มือ 2"
+ * "มือสอง" เหลือได้ที่เดียวคือที่อยู่หน้า /iphone-มือสอง-ลพบุรี (Google เก็บหน้านี้ไว้แล้ว และลิงก์ถูกส่งในแชทแล้ว
+ * — เปลี่ยนที่อยู่ต้องให้เจ้าของตัดสินพร้อมทางพาลิงก์เก่าไปหน้าใหม่)
  */
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const APP = resolve(SRC, '..');
 
-/** ทั้งไฟล์เป็นของ Google / หน้าเจาะคำค้น */
-const ALLOWED_FILES = new Set([
-  'hooks/usePageMeta.ts', // คำอธิบายหน้าตั้งต้น
-  'lib/product-meta.ts', // ชื่อหน้าและคำอธิบายของหน้าสินค้า
-  'lib/model-page-meta.ts', // ชื่อหน้าและคำอธิบายของหน้ารุ่น
-  'pages/landing/UsedIphoneLopburiPage.tsx', // หน้าเจาะคำค้น "iPhone มือสอง ลพบุรี"
-]);
-
-/** ข้อความที่ยกเว้นทีละจุด: ที่อยู่/ชื่อของหน้าเจาะคำค้น และคำอธิบายหน้าที่ส่งให้ usePageMeta */
-const ALLOWED_SNIPPETS = [
-  '/iphone-มือสอง-ลพบุรี',
-  'iPhone มือสอง ลพบุรี',
-  'รู้จัก BESTCHOICE ร้านมือถือลพบุรี ขาย iPhone มือ 1 และมือสองของแท้',
-  "'iPhone มือ 1 และมือสอง ผ่อนบัตรประชาชนใบเดียว'",
-  "'iPhone มือ 1 และมือสอง ตรวจ 30 จุด ผ่อนบัตรประชาชนใบเดียว ร้านมือถือลพบุรี'",
-  'ทักไลน์หรือโทรสอบถามซื้อ-ผ่อน iPhone มือ 1 และมือสอง',
-  "'iPhone มือ 1 และมือสองคุณภาพ ผ่อนได้บัตรประชาชนใบเดียว ไม่เช็กบูโร",
-  "'วิธีผ่อน iPhone มือ 1 และมือสองบัตรประชาชนใบเดียว 3 ขั้นตอนง่ายๆ",
-  "'โปรโมชันและส่วนลด iPhone มือ 1 และมือสองผ่อนได้บัตรประชาชนใบเดียว ร้านมือถือลพบุรี'",
-  "ใช้บัตรประชาชนใบเดียว ผ่อน iPhone มือ 1 และมือสองได้สูงสุด 15 งวด ดาวน์เริ่ม 0 บาท'",
+/** ไฟล์ข้อความนอก src ที่ลูกค้า / Google / AI อ่าน */
+const PUBLIC_TEXT_FILES = [
+  'index.html',
+  'public/llms.txt',
+  'public/site.webmanifest',
+  'public/stock/index.html',
 ];
+
+const URL_PATH = 'iphone-มือสอง-ลพบุรี';
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -48,19 +38,26 @@ function withoutComments(code: string): string {
     .replace(/(^|\s)\/\/.*$/gm, '$1');
 }
 
-it('ข้อความที่ลูกค้าเห็นใช้ "มือ 2" — "มือสอง" เหลือเฉพาะส่วนของ Google', () => {
+function leftoversIn(name: string, text: string): string[] {
+  return text
+    .split('\n')
+    .flatMap((line, i) =>
+      line.split(URL_PATH).join('').includes('มือสอง')
+        ? [`${name}:${i + 1} ${line.trim().slice(0, 90)}`]
+        : [],
+    );
+}
+
+it('ข้อความทุกจุดของหน้าร้านใช้ "มือ 2" — "มือสอง" เหลือเฉพาะที่อยู่หน้า /iphone-มือสอง-ลพบุรี', () => {
   const leftovers: string[] = [];
   for (const file of sourceFiles(SRC)) {
-    // เทียบด้วย / ทุกระบบ — บน Windows relative() คืนค่าเป็น backslash ซึ่งไม่ตรงกับ ALLOWED_FILES
+    // เทียบด้วย / ทุกระบบ — บน Windows relative() คืนค่าเป็น backslash
     const name = relative(SRC, file).split(sep).join('/');
-    if (ALLOWED_FILES.has(name)) continue;
-    withoutComments(readFileSync(file, 'utf8'))
-      .split('\n')
-      .forEach((line, i) => {
-        if (!line.includes('มือสอง')) return;
-        if (ALLOWED_SNIPPETS.some((snippet) => line.includes(snippet))) return;
-        leftovers.push(`${name}:${i + 1} ${line.trim().slice(0, 90)}`);
-      });
+    leftovers.push(...leftoversIn(name, withoutComments(readFileSync(file, 'utf8'))));
+  }
+  for (const name of PUBLIC_TEXT_FILES) {
+    const html = readFileSync(join(APP, name), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    leftovers.push(...leftoversIn(name, html));
   }
   expect(leftovers).toEqual([]);
 });

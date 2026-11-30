@@ -14,8 +14,8 @@ const base = {
 
 describe('buildModelPageTitle — ใช้สภาพที่รุ่นเคยมี ไม่ขึ้นกับสต๊อกวันนี้', () => {
   it.each([
-    [{ everNew: true, everUsed: true }, 'iPhone 15 มือ 1 และมือสอง ผ่อนได้'],
-    [{ everNew: false, everUsed: true }, 'iPhone 15 มือสอง ผ่อนได้'],
+    [{ everNew: true, everUsed: true }, 'iPhone 15 มือ 1 และมือ 2 ผ่อนได้'],
+    [{ everNew: false, everUsed: true }, 'iPhone 15 มือ 2 ผ่อนได้'],
     [{ everNew: true, everUsed: false }, 'iPhone 15 มือ 1 ผ่อนได้'],
   ])('%o → %s', (flags, title) => {
     expect(buildModelPageTitle({ ...base, ...flags })).toBe(title);
@@ -23,7 +23,7 @@ describe('buildModelPageTitle — ใช้สภาพที่รุ่นเ�
 
   it('ขายหมดวันนี้ title เท่าเดิม', () => {
     expect(buildModelPageTitle({ ...base, count: 0, newFrom: null, usedFrom: null })).toBe(
-      'iPhone 15 มือ 1 และมือสอง ผ่อนได้',
+      'iPhone 15 มือ 1 และมือ 2 ผ่อนได้',
     );
   });
 });
@@ -31,19 +31,19 @@ describe('buildModelPageTitle — ใช้สภาพที่รุ่นเ�
 describe('buildModelPageDescription', () => {
   it('ข้อความที่อนุมัติ', () => {
     expect(buildModelPageDescription(base)).toBe(
-      'iPhone 15 พร้อมขาย 6 เครื่อง มือ 1 เริ่ม 25,900 บาท มือสองเริ่ม 18,900 บาท ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี',
+      'iPhone 15 พร้อมขาย 6 เครื่อง มือ 1 เริ่ม 25,900 บาท มือ 2 เริ่ม 18,900 บาท ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี',
     );
   });
 
   it('วันนี้ไม่มีมือ 1 = ตัดช่วงมือ 1', () => {
     expect(buildModelPageDescription({ ...base, count: 5, newFrom: null })).toBe(
-      'iPhone 15 พร้อมขาย 5 เครื่อง มือสองเริ่ม 18,900 บาท ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี',
+      'iPhone 15 พร้อมขาย 5 เครื่อง มือ 2 เริ่ม 18,900 บาท ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี',
     );
   });
 
   it('ขายหมด', () => {
     expect(buildModelPageDescription({ ...base, count: 0, newFrom: null, usedFrom: null })).toBe(
-      'iPhone 15 ผ่อนได้บัตรประชาชนใบเดียว ร้าน BESTCHOICE ลพบุรี',
+      'iPhone 15 ผ่อนได้บัตรประชาชนใบเดียว ร้าน Bestchoice ลพบุรี',
     );
   });
 });

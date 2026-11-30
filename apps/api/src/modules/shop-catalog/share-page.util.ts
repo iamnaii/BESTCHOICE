@@ -10,8 +10,10 @@
  * - ชื่อ/รายละเอียดสินค้าเป็นข้อความที่แอดมินพิมพ์เอง = untrusted stored input
  */
 
-const SITE_NAME = 'BESTCHOICE';
-const TITLE_SUFFIX = 'BESTCHOICE ลพบุรี';
+// ชื่อร้านเดียวกับหน้าร้าน (shopInfo.name / shortName ใน apps/web-shop/src/lib/copy.ts —
+// ร่างข้อความหน้าร้าน 28 พ.ย. หมวด 2 · เจ้าของอนุมัติ 30 พ.ย.)
+const SITE_NAME = 'Bestchoice ผ่อนไอโฟนลพบุรี';
+const TITLE_SUFFIX = 'Bestchoice ลพบุรี';
 
 const HTML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -43,8 +45,8 @@ export function buildShareDescription(input: {
     input.condition === 'NEW'
       ? 'เครื่องใหม่ มือ 1'
       : input.conditionGrade
-        ? `มือสอง เกรด ${input.conditionGrade}`
-        : 'มือสอง',
+        ? `มือ 2 เกรด ${input.conditionGrade}`
+        : 'มือ 2',
   );
   if (input.batteryHealth != null) parts.push(`แบต ${input.batteryHealth}%`);
   if (input.shopWarrantyDays != null) parts.push(`ประกันร้าน ${input.shopWarrantyDays} วัน`);

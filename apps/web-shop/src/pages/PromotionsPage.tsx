@@ -95,7 +95,7 @@ function FreeDownPhones() {
 export default function PromotionsPage() {
   usePageMeta(
     'โปรโมชัน',
-    'โปรโมชันและส่วนลด iPhone มือ 1 และมือสองผ่อนได้บัตรประชาชนใบเดียว ร้านมือถือลพบุรี',
+    'โปรโมชันและส่วนลด iPhone มือ 1 และมือ 2 ผ่อนได้บัตรประชาชนใบเดียว ร้านมือถือลพบุรี',
   );
 
   const { data, isLoading, isError, refetch } = usePromotions();

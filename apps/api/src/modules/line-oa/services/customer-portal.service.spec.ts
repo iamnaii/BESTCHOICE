@@ -1,6 +1,10 @@
 import { Prisma } from '@prisma/client';
-import { NotFoundException } from '@nestjs/common';
-import { CustomerPortalService } from './customer-portal.service';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  CustomerPortalService,
+  PAYMENT_LINK_DAILY_LIMIT_MESSAGE,
+  toCustomerPayoffQuote,
+} from './customer-portal.service';
 import type { PrismaService } from '../../../prisma/prisma.service';
 
 describe('CustomerPortalService (unit)', () => {
@@ -78,5 +82,81 @@ describe('CustomerPortalService (unit)', () => {
       id: 'sale-x',
       customerId: 'cust1',
     });
+  });
+
+  describe('assertPaymentLinkQuota (ย้ายมาจาก LiffApiController — ใช้ทั้ง LINE และหน้าร้าน)', () => {
+    beforeEach(() => {
+      prisma.paymentLink = { count: jest.fn() };
+    });
+
+    it('4 แถวใน 24 ชม. = ผ่าน · นับทุกแถวของสัญญา (รวมแถวติดตาม intent)', async () => {
+      prisma.paymentLink.count.mockResolvedValue(4);
+      await expect(portal.assertPaymentLinkQuota('con1')).resolves.toBeUndefined();
+      const where = prisma.paymentLink.count.mock.calls[0][0].where;
+      expect(where.contractId).toBe('con1');
+      expect(Date.now() - where.createdAt.gte.getTime()).toBeGreaterThanOrEqual(
+        24 * 60 * 60 * 1000 - 1000,
+      );
+    });
+
+    it('5 แถว = 400 ข้อความเดิมของ LINE', async () => {
+      prisma.paymentLink.count.mockResolvedValue(5);
+      await expect(portal.assertPaymentLinkQuota('con1')).rejects.toThrow(
+        new BadRequestException(PAYMENT_LINK_DAILY_LIMIT_MESSAGE),
+      );
+      expect(PAYMENT_LINK_DAILY_LIMIT_MESSAGE).toBe(
+        'สร้างลิงก์ชำระเงินได้สูงสุด 5 ครั้งต่อ 24 ชั่วโมง',
+      );
+    });
+  });
+
+  it('toCustomerPayoffQuote: คีย์และลำดับเดิมของ LIFF · ไม่มีศัพท์ต้นทุน/กำไร', () => {
+    const view = toCustomerPayoffQuote(
+      {
+        remainingMonths: 12,
+        dueMonths: 0,
+        discountPct: 50,
+        remainingCost: 10697.64,
+        grossProfit: 5554.66,
+        discountAmount: 2777.33,
+        advancePayment: 300,
+        advanceBalanceApplied: 500,
+        unpaidLateFees: 0,
+        totalPayoff: 14612.63,
+      },
+      'BC-001',
+      'สมชาย',
+    );
+    expect(Object.keys(view)).toEqual([
+      'remainingMonths',
+      'dueMonths',
+      'discountPct',
+      'remainingPrincipal',
+      'remainingInterest',
+      'discount',
+      'partiallyPaidCredit',
+      'unpaidLateFees',
+      'totalPayoff',
+      'contractNumber',
+      'customerName',
+    ]);
+    expect(view).toMatchObject({ partiallyPaidCredit: 800, remainingInterest: 5554.66 });
+    const negative = toCustomerPayoffQuote(
+      {
+        remainingMonths: 1,
+        dueMonths: 0,
+        discountPct: 50,
+        remainingCost: 1,
+        grossProfit: -3,
+        discountAmount: 0,
+        advancePayment: 0,
+        advanceBalanceApplied: 0,
+        unpaidLateFees: 0,
+        totalPayoff: 1,
+      },
+      'X',
+      'Y',
+    );
+    expect(negative.remainingInterest).toBe(0);
   });
 });

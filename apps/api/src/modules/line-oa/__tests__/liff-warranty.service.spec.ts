@@ -32,6 +32,15 @@ describe('LiffWarrantyService.getMyWarranties', () => {
     service = mod.get(LiffWarrantyService);
   });
 
+  it('CRM ก้อน 3: getWarrantiesForCustomer ใช้รหัสลูกค้าที่ส่งมาตรง — ไม่ค้นแถว LINE และไม่อ่านลูกค้าซ้ำ', async () => {
+    const res = await service.getWarrantiesForCustomer({ id: 'c-shop', name: 'นาย ค' });
+    expect(res).toEqual({ linked: true, customerName: 'นาย ค', devices: [] });
+    expect(prisma.customerLineLink.findFirst).not.toHaveBeenCalled();
+    expect(prisma.customer.findFirst).not.toHaveBeenCalled();
+    expect(prisma.sale.findMany.mock.calls[0][0].where.customerId).toBe('c-shop');
+    expect(prisma.contract.findMany.mock.calls[0][0].where.customerId).toBe('c-shop');
+  });
+
   it('ยังไม่ผูกบัญชี → linked:false ไม่ throw (หน้าจอจะบอกวิธีผูกเอง)', async () => {
     prisma.customer.findFirst.mockResolvedValue(null);
     const res = await service.getMyWarranties('U-unlinked');

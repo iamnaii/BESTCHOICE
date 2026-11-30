@@ -129,14 +129,9 @@ export class LiffApiService {
     await this.portal.assertOwnSaleReceipt(customer.id, saleId);
   }
 
-  async countRecentPaymentLinks(contractId: string): Promise<number> {
-    const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    return this.prisma.paymentLink.count({
-      where: {
-        contractId,
-        createdAt: { gte: twentyFourHoursAgo },
-      },
-    });
+  /** เพดาน 5 ลิงก์/สัญญา/24 ชม. — กติกาเดียวอยู่ที่แกน (หน้าร้านใช้ตัวเดียวกัน) */
+  assertPaymentLinkQuota(contractId: string): Promise<void> {
+    return this.portal.assertPaymentLinkQuota(contractId);
   }
 
   // ─── PDPA Consent ───────────────────────────────────

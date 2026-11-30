@@ -47,7 +47,17 @@ export class LiffWarrantyService {
 
     // ยังไม่ยืนยันตัวตน — หน้าจอบอกวิธี (พิมพ์ "ลงทะเบียน" ในแชท → ลิงก์ยืนยันด้วย OTP) ไม่ใช่ error
     if (!customer) return { linked: false, customerName: null, devices: [] };
+    return this.getWarrantiesForCustomer(customer);
+  }
 
+  /**
+   * CRM ก้อน 3 — หน้าร้าน: ลูกค้าจาก session ที่ยืนยันด้วยรหัส SMS แล้ว (ไม่ผ่าน `findShopLiffCustomerId` และไม่ใช้ทางสำรอง `line_id_shop`) ·
+   * ผู้เรียกรับรองว่าลูกค้ายังไม่ถูกลบ (guard ของ session ตรวจทุกคำขอ)
+   */
+  async getWarrantiesForCustomer(customer: {
+    id: string;
+    name: string;
+  }): Promise<LiffWarrantyResponse> {
     const [sales, contracts] = await Promise.all([
       this.prisma.sale.findMany({
         where: { customerId: customer.id, ...PURCHASE_SALE_WHERE },

@@ -273,7 +273,11 @@ export class LiffAfterSalesService {
 
     // ยังไม่ยืนยันตัวตน — หน้าจอจะบอกวิธี ไม่ใช่ error (เหมือน LiffWarrantyService)
     if (!customerId) return { linked: false, cases: [] };
+    return this.getCasesForCustomer(customerId);
+  }
 
+  /** CRM ก้อน 3 — หน้าร้าน: รหัสลูกค้าจาก session (ไม่ผ่าน `findShopLiffCustomerId`) */
+  async getCasesForCustomer(customerId: string): Promise<LiffAfterSalesResponse> {
     const closedSince = new Date(Date.now() - FOURTEEN_DAYS_MS);
     const rows = await this.prisma.afterSalesCase.findMany({
       where: {

@@ -30,7 +30,7 @@ describe('LiffApiController', () => {
       unlinkLineAccount: jest.fn(),
       findCustomerByLineId: jest.fn(),
       findContractForCustomer: jest.fn(),
-      countRecentPaymentLinks: jest.fn(),
+      assertPaymentLinkQuota: jest.fn().mockResolvedValue(undefined),
       getConsentStatus: jest.fn(),
       updateConsent: jest.fn(),
     };
@@ -156,13 +156,13 @@ describe('LiffApiController', () => {
     it('creates payment link for valid contract', async () => {
       liffService.findCustomerByLineId.mockResolvedValue({ id: 'cust1', name: 'สมชาย' });
       liffService.findContractForCustomer.mockResolvedValue({ id: 'con1', contractNumber: 'BC-001' });
-      liffService.countRecentPaymentLinks.mockResolvedValue(0);
       paymentLinkService.createPaymentLink.mockResolvedValue({ url: 'https://pay/tok', token: 'tok' });
 
       const result = await controller.liffCreatePaymentLink(
         mockReq('U_line'),
         { contractId: 'con1' },
       );
+      expect(liffService.assertPaymentLinkQuota).toHaveBeenCalledWith('con1');
       expect(result).toEqual({ url: 'https://pay/tok', token: 'tok' });
     });
 
@@ -184,11 +184,14 @@ describe('LiffApiController', () => {
     it('throws BadRequestException when rate limited (5/24h)', async () => {
       liffService.findCustomerByLineId.mockResolvedValue({ id: 'cust1' });
       liffService.findContractForCustomer.mockResolvedValue({ id: 'con1' });
-      liffService.countRecentPaymentLinks.mockResolvedValue(5);
+      liffService.assertPaymentLinkQuota.mockRejectedValue(
+        new BadRequestException('สร้างลิงก์ชำระเงินได้สูงสุด 5 ครั้งต่อ 24 ชั่วโมง'),
+      );
 
       await expect(
         controller.liffCreatePaymentLink(mockReq('U_line'), { contractId: 'con1' }),
       ).rejects.toThrow(BadRequestException);
+      expect(paymentLinkService.createPaymentLink).not.toHaveBeenCalled();
     });
   });
 

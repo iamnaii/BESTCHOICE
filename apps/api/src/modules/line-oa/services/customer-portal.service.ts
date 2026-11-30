@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import type { LiffContractResponse } from '@installment/shared';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { LiffContractResponse, LiffEarlyPayoffQuote } from '@installment/shared';
 import { splitWarrantyTerms } from '@installment/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SHOP_WARRANTY_CONTRACT_STATUSES } from '../../customers/services/customer-warranty-ending';
@@ -13,7 +13,8 @@ import {
 } from './device-warranty-view';
 import { JOURNEY_APPROVAL_SELECT, buildContractJourney } from './contract-journey';
 import type { LiffEDocumentKind } from './liff-download-ticket.service';
-import { toNum, calcOutstanding } from '../../../utils/decimal.util';
+import { toNum, calcOutstanding, dAdd, dRound } from '../../../utils/decimal.util';
+import type { ContractPaymentService } from '../../contracts/contract-payment.service';
 
 export interface LiffHistoryPayment {
   contractNumber: string;
@@ -46,6 +47,49 @@ export type CustomerReceiptRow = {
   contractNumber: string;
   hasFile: boolean;
 };
+
+/** เพดานลิงก์ชำระต่อสัญญาต่อ 24 ชม. — นับทุกแถว `payment_links` ของสัญญา (ลิงก์ + แถวติดตาม intent) · เดิมอยู่ใน LiffApiController */
+export const PAYMENT_LINK_DAILY_LIMIT = 5;
+export const PAYMENT_LINK_DAILY_LIMIT_MESSAGE = 'สร้างลิงก์ชำระเงินได้สูงสุด 5 ครั้งต่อ 24 ชั่วโมง';
+
+export type CustomerPayoffQuoteSource = Pick<
+  Awaited<ReturnType<ContractPaymentService['getEarlyPayoffQuote']>>,
+  | 'remainingMonths'
+  | 'dueMonths'
+  | 'discountPct'
+  | 'remainingCost'
+  | 'grossProfit'
+  | 'discountAmount'
+  | 'advancePayment'
+  | 'advanceBalanceApplied'
+  | 'unpaidLateFees'
+  | 'totalPayoff'
+>;
+
+/**
+ * ยอดปิดของสูตรกลาง → คำของลูกค้า (`LiffEarlyPayoffQuote` ใน shared/liff-types.ts) — ไม่มีศัพท์ต้นทุน/กำไรภายใน · ย้ายมาจาก
+ * `LiffApiController.getLiffEarlyPayoffQuote` (หน้าร้านใช้ตัวเดียวกัน) · PR5ข: เงินรับล่วงหน้าถังรวมที่ยอดปิดหักรวมในแถว
+ * "หักยอดชำระบางส่วน" ⇒ "ยอดเต็มก่อนหักส่วนลด" บนจอยังเท่ายอดค้างเต็ม
+ */
+export function toCustomerPayoffQuote(
+  quote: CustomerPayoffQuoteSource,
+  contractNumber: string,
+  customerName: string,
+): LiffEarlyPayoffQuote {
+  return {
+    remainingMonths: quote.remainingMonths,
+    dueMonths: quote.dueMonths,
+    discountPct: quote.discountPct,
+    remainingPrincipal: quote.remainingCost,
+    remainingInterest: Math.max(0, quote.grossProfit),
+    discount: quote.discountAmount,
+    partiallyPaidCredit: dRound(dAdd(quote.advancePayment, quote.advanceBalanceApplied)).toNumber(),
+    unpaidLateFees: quote.unpaidLateFees,
+    totalPayoff: quote.totalPayoff,
+    contractNumber,
+    customerName,
+  };
+}
 
 /**
  * CRM ก้อน 3 — แกนกลางของหน้า "สัญญาของฉัน" ที่รับ**รหัสลูกค้าที่ยืนยันตัวตนแล้ว** (ไม่รู้จัก LINE):
@@ -366,5 +410,16 @@ export class CustomerPortalService {
       select: { id: true },
     });
     if (!sale) throw new NotFoundException('ไม่พบใบเสร็จ');
+  }
+
+  /** เพดาน 5 ลิงก์ชำระ/สัญญา/24 ชม. — `liff/create-payment-link` ของ LINE และ `POST /shop/account/pay` ทั้งสองแบบ */
+  async assertPaymentLinkQuota(contractId: string): Promise<void> {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const recent = await this.prisma.paymentLink.count({
+      where: { contractId, createdAt: { gte: since } },
+    });
+    if (recent >= PAYMENT_LINK_DAILY_LIMIT) {
+      throw new BadRequestException(PAYMENT_LINK_DAILY_LIMIT_MESSAGE);
+    }
   }
 }

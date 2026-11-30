@@ -43,23 +43,26 @@ function listResult(data: ProductGroup[]) {
 describe('ShopCatalogService — หน้ารุ่น', () => {
   let service: ShopCatalogService;
   let prisma: any;
-  // groupBy สองแบบ: รายชื่อรุ่น (by model+category, รวมเครื่องที่ขายแล้ว) · รุ่นที่มีของ (listAvailableModels, by model)
+  // groupBy สองแบบ: รายชื่อรุ่น (รวมเครื่องที่ขายแล้ว — ไม่มี IN_STOCK) · รุ่นที่มีของ (listAvailableModels — มี IN_STOCK)
+  // ทั้งคู่ group ตาม model + category จึงแยกด้วยเงื่อนไขสถานะ ไม่ใช่จำนวนคอลัมน์
   const registryRows = [
     { model: 'iPhone 15', category: 'PHONE_USED', _count: { id: 5 } },
     { model: 'iPhone 15', category: 'PHONE_NEW', _count: { id: 1 } },
     { model: 'iPhone 15 Plus', category: 'PHONE_USED', _count: { id: 1 } },
   ];
   const inStockRows = [
-    { model: 'iPhone 15', _count: { id: 6 } },
-    { model: 'iPhone 15 Plus', _count: { id: 1 } },
+    { model: 'iPhone 15', category: 'PHONE_USED', _count: { id: 6 } },
+    { model: 'iPhone 15 Plus', category: 'PHONE_USED', _count: { id: 1 } },
   ];
+  const isInStockQuery = (args: { where?: unknown }) =>
+    JSON.stringify(args.where ?? {}).includes('"IN_STOCK"');
 
   beforeEach(async () => {
     prisma = {
       $queryRaw: jest.fn().mockResolvedValue([]),
       product: {
-        groupBy: jest.fn(async (args: { by: string[] }) =>
-          args.by.length === 2 ? registryRows : inStockRows,
+        groupBy: jest.fn(async (args: { by: string[]; where?: unknown }) =>
+          isInStockQuery(args) ? inStockRows : registryRows,
         ),
         findFirst: jest.fn(),
         findMany: jest.fn().mockResolvedValue([]),
@@ -85,7 +88,7 @@ describe('ShopCatalogService — หน้ารุ่น', () => {
       { slug: 'iphone-15', model: 'iPhone 15', everNew: true, everUsed: true },
     ]);
     const [registryCall] = prisma.product.groupBy.mock.calls.find(
-      ([args]: [{ by: string[] }]) => args.by.length === 2,
+      ([args]: [{ by: string[]; where?: unknown }]) => !isInStockQuery(args),
     );
     expect(registryCall.by).toEqual(['model', 'category']);
     expect(registryCall.where).toEqual(

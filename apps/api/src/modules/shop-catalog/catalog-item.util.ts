@@ -66,10 +66,13 @@ export function deriveDisplayNo(imeiSerial?: string | null): string | undefined 
  * Rank is `generation * 10 + tier` so the whole catalogue sorts on one number.
  *
  * Tiers within a generation, high to low: Pro Max, Pro, Plus, base, e, mini.
+ * iPhone Air is generation 17 and takes the unused Plus slot (173): after 17 Pro,
+ * before the base 17 (owner 2026-11-30).
  * Anything unparseable (SE, oddities, bad data) ranks 0 and lands at the end
  * rather than jumping the queue.
  */
 export function modelRank(model: string): number {
+  if (/iphone\s*air\b/i.test(model ?? '')) return 17 * 10 + 3;
   const m = /iphone\s*(\d+)/i.exec(model ?? '');
   if (!m) return 0;
   const gen = Number(m[1]);

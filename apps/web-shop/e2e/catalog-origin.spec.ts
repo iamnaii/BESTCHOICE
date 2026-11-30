@@ -11,7 +11,12 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url());
     let data: unknown = {};
-    if (url.pathname === '/api/shop/models') data = [{ model: 'iPhone 15', count: 3 }];
+    if (url.pathname === '/api/shop/models') {
+      data = [
+        { model: 'iPhone 17 Pro', count: 1, newCount: 1, usedCount: 0 },
+        { model: 'iPhone 15', count: 3, newCount: 0, usedCount: 3 },
+      ];
+    }
     if (url.pathname === '/api/shop/products') {
       const origin = url.searchParams.get('deviceOrigin');
       const rows = stock.filter((p) => !origin || p.deviceOrigin === origin);
@@ -40,45 +45,43 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('desktop filters, refreshes a shared link, clears and displays device origin', async ({ page }) => {
+test('old shared link with deviceOrigin still filters · chip clears it · no Thai/imported buttons', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto('/products?mode=cash');
-  await expect(page.locator('article')).toHaveCount(3);
-  await expect(page.locator('article').filter({ hasText: 'ยังไม่ระบุไทย/นอก' })).toHaveCount(1);
-  await page.getByRole('group', { name: 'เครื่องไทย / เครื่องนอก' }).getByRole('button', { name: 'เครื่องนอก', exact: true }).click();
-  await expect(page).toHaveURL(/deviceOrigin=IMPORTED/);
+  await page.goto('/products?mode=cash&deviceOrigin=IMPORTED');
   await expect(page.locator('article')).toHaveCount(1);
   await expect(page.locator('article')).toContainText('เครื่องนอก');
-  await page.reload();
-  await expect(page.getByRole('group', { name: 'เครื่องไทย / เครื่องนอก' }).getByRole('button', { name: 'เครื่องนอก', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('article')).toHaveCount(1);
-  await page.getByRole('group', { name: 'เครื่องไทย / เครื่องนอก' }).getByRole('button', { name: 'เครื่องไทย', exact: true }).click();
-  await expect(page.locator('article')).toContainText('เครื่องไทย');
-  await page.getByRole('button', { name: 'ล้างตัวกรองเครื่องไทย', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'เครื่องไทย / เครื่องนอก' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'ล้างตัวกรองเครื่องนอก', exact: true }).click();
   await expect(page.locator('article')).toHaveCount(3);
+  await expect(page.locator('article').filter({ hasText: 'ยังไม่ระบุไทย/นอก' })).toHaveCount(1);
   await expect(page).not.toHaveURL(/deviceOrigin/);
   await page.goto('/products/11111111-1111-4111-8111-111111111111');
   await expect(page.getByText('เครื่องนอก', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'รายละเอียดเครื่อง', exact: true })).toBeVisible();
 });
 
-test('mobile filter combines with condition/model/search and resets without clearing search', async ({ page }) => {
+test('mobile filter dialog has no Thai/imported buttons · clear-all keeps search', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/products?condition=USED&model=iPhone+15&search=iPhone&mode=cash');
+  await page.goto('/products?condition=USED&model=iPhone+15&search=iPhone&mode=cash&deviceOrigin=IMPORTED');
   await page.getByRole('button', { name: 'ตัวกรอง', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('group', { name: 'เครื่องไทย / เครื่องนอก' }).getByRole('button', { name: 'เครื่องนอก', exact: true }).click();
-  await expect(page).toHaveURL(/deviceOrigin=IMPORTED/);
+  await expect(dialog.getByRole('group', { name: 'เครื่องไทย / เครื่องนอก' })).toHaveCount(0);
   await expect(page.locator('article')).toHaveCount(1);
-  const query = new URL(page.url()).searchParams;
-  expect(query.get('condition')).toBe('USED');
-  expect(query.get('model')).toBe('iPhone 15');
-  expect(query.get('search')).toBe('iPhone');
   await dialog.getByRole('button', { name: 'ล้างตัวกรองทั้งหมด' }).click();
-  await expect(dialog.getByRole('group', { name: 'เครื่องไทย / เครื่องนอก' }).getByRole('button', { name: 'ทั้งหมด', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page).not.toHaveURL(/deviceOrigin/);
   await expect(page).toHaveURL(/search=iPhone/);
   await expect(page.locator('article')).toHaveCount(3);
+});
+
+test('model list follows มือ 1 / มือ 2 and a model without stock in the new type is dropped', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/products?mode=cash&model=iPhone+17+Pro');
+  const model = page.locator('#filter-model');
+  await expect(model.locator('option')).toHaveText(['ทุกรุ่น', 'iPhone 17 Pro (1)', 'iPhone 15 (3)']);
+  await page.getByRole('button', { name: /มือ.2/ }).click();
+  await expect(page).toHaveURL(/condition=USED/);
+  await expect(page).not.toHaveURL(/model=/);
+  await expect(model.locator('option')).toHaveText(['ทุกรุ่น', 'iPhone 15 (3)']);
 });
 
 test('invalid origin in a URL does not send an unsupported filter to the API', async ({ page }) => {

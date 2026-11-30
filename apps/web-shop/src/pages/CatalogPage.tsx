@@ -29,6 +29,7 @@ import { usePageMeta } from '@/hooks/usePageMeta';
 import { cn } from '@/lib/utils';
 import { deviceOriginLabel, parseDeviceOrigin } from '@/lib/device-origin';
 import { buildCatalogParams, parseDownParam } from './catalog-params';
+import { clearModelWithoutStock } from '@/lib/model-options';
 
 interface CatalogResponse {
   data: ProductGroup[];
@@ -124,7 +125,9 @@ export default function CatalogPage() {
 
   // Single write path: keep condition+search mirrored into the URL so header
   // search, pill clicks, and deep links never fight over the state.
-  function updateFilters(next: CatalogFilters) {
+  function updateFilters(requested: CatalogFilters) {
+    // เปลี่ยนมือ 1 / มือ 2 แล้วรุ่นที่เลือกไม่มีของในประเภทใหม่ → ล้างรุ่น (ไม่งั้นได้หน้าว่าง)
+    const next = clearModelWithoutStock(requested, filters, models);
     setFilters(next);
     writeParams((sp) => {
       if (next.deviceOrigin) sp.set('deviceOrigin', next.deviceOrigin);

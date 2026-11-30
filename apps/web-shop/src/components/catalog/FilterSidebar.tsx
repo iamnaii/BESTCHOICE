@@ -5,6 +5,9 @@ import { cn } from '@/lib/utils';
 import type { DeviceOrigin } from '@/lib/device-origin';
 import { DownAmountField } from './DownAmountField';
 import { Pill } from './Pill';
+import { modelOptionsFor, type ModelOption } from '@/lib/model-options';
+
+export type { ModelOption };
 
 export interface CatalogFilters {
   deviceOrigin?: DeviceOrigin;
@@ -15,11 +18,6 @@ export interface CatalogFilters {
   minPrice?: number;
   maxPrice?: number;
   search?: string;
-}
-
-export interface ModelOption {
-  model: string;
-  count: number;
 }
 
 export interface PlanControls {
@@ -53,12 +51,9 @@ const PRICE_BANDS: Array<{ id: string; label: string; min?: number; max?: number
   { id: '30000-', label: '฿30,000 ขึ้นไป', min: 30000 },
 ];
 
-/** ตัวกรองสภาพเครื่อง (เกรด) ถูกเอาออกจาก UI — เจ้าของ 2026-11-25 · ป้ายเกรดบนการ์ดยังอยู่ */
-const ORIGINS: Array<{ v: DeviceOrigin | undefined; label: string }> = [
-  { v: undefined, label: 'ทั้งหมด' },
-  { v: 'THAI', label: 'เครื่องไทย' },
-  { v: 'IMPORTED', label: 'เครื่องนอก' },
-];
+/** ตัวกรองสภาพเครื่อง (เกรด) ถูกเอาออกจาก UI — เจ้าของ 2026-11-25 · ป้ายเกรดบนการ์ดยังอยู่
+ *  ตัวกรองเครื่องไทย/นอกถูกเอาออก — เจ้าของ 2026-11-30 (ร้านขายแต่เครื่องไทย) · ลิงก์เก่า `?deviceOrigin=`
+ *  ยังกรองได้ (CatalogPage มีป้ายกดล้าง) · ป้ายไทย/นอกบนการ์ดยังอยู่ */
 
 /** "มือ" กับเลขติดกันเสมอ (เว้นวรรคแบบไม่ตัดบรรทัด) — แถบแคบ (จอ 1024) ตัดเป็น "iPhone / มือ 1" ไม่ทิ้งเลขโดดบรรทัด */
 const NBSP = String.fromCharCode(0xa0);
@@ -117,7 +112,7 @@ export function FilterSidebar({ filters, onChange, models, plan, onClearAll, bar
   }
 
   // ทั้งแถบไม่มีแถบเลื่อนของตัวเอง — เลื่อนไปกับหน้า (เจ้าของ 2026-11-27 "ไม่สองส่วน สกอสองฝั่ง ใช้ยาก") ·
-  // ปุ่มคู่ (ประเภท / ไทย-นอก / ช่วงราคา) วางเรียงข้างกันบนจอกว้าง ให้ทั้งแถบสั้นพอติดจอได้
+  // ปุ่มคู่ (ประเภท / ช่วงราคา) วางเรียงข้างกันบนจอกว้าง ให้ทั้งแถบสั้นพอติดจอได้
   const body = (
     <div className={cn('font-head space-y-4', bare ? 'pt-1' : 'px-4 pb-4 pt-3.5')}>
       {/* "ดาวน์เท่าไหร่ ผ่อนเดือนละเท่าไหร่" is the first question in a Thai
@@ -164,32 +159,12 @@ export function FilterSidebar({ filters, onChange, models, plan, onClearAll, bar
           onChange={(e) => onChange({ ...filters, model: e.target.value || undefined })}
         >
           <option value="">ทุกรุ่น</option>
-          {models?.map((m) => (
+          {modelOptionsFor(models ?? [], filters.condition, filters.model).map((m) => (
             <option key={m.model} value={m.model}>
               {m.model} ({m.count})
             </option>
           ))}
         </NativeSelect>
-      </div>
-
-      {/* อยู่ใต้ "รุ่น" (คำสั่งเจ้าของ 2026-11-27) — เลือกรุ่นก่อน แล้วค่อยเลือกไทย/นอก */}
-      <div role="group" aria-labelledby={`${idPrefix}-origin-label`}>
-        <span id={`${idPrefix}-origin-label`} className={labelCls}>
-          เครื่องไทย / เครื่องนอก
-        </span>
-        {/* แถบข้าง (lg+) — สามปุ่มแถวเดียว กว้างเท่ากัน */}
-        <div className="flex flex-wrap gap-1.5 lg:grid lg:grid-cols-3">
-          {ORIGINS.map((o) => (
-            <Pill
-              key={o.label}
-              active={filters.deviceOrigin === o.v}
-              onClick={() => onChange({ ...filters, deviceOrigin: o.v })}
-              className="px-3.5 lg:w-full lg:px-1"
-            >
-              {o.label}
-            </Pill>
-          ))}
-        </div>
       </div>
 
       <div role="group" aria-labelledby={`${idPrefix}-price-label`}>

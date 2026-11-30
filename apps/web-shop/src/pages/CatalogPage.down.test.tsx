@@ -287,18 +287,20 @@ it('พิมพ์เงินดาวน์แล้วแตะปุ่ม�
   });
 });
 
-it('พิมพ์ 0 แล้วแตะปุ่มเครื่องไทยทันที → freeDown=1 และ deviceOrigin อยู่ใน URL', async () => {
+it('พิมพ์ 0 แล้วแตะปุ่มมือ 1 ทันที → freeDown=1 และ condition=NEW อยู่ใน URL', async () => {
   open('/products');
   await screen.findAllByRole('checkbox', { name: /ฟรีดาวน์/ });
   const toolbar = document.getElementById('toolbar-down') as HTMLInputElement;
-  const thai = screen.getAllByRole('button', { name: 'เครื่องไทย' })[0];
+  const fresh = screen
+    .getAllByRole('button', { name: 'มือ 1' })
+    .find((b) => b.parentElement?.className.includes('lg:hidden')) as HTMLElement;
   fireEvent.change(toolbar, { target: { value: '0' } });
   act(() => {
     fireEvent.blur(toolbar);
-    fireEvent.click(thai);
+    fireEvent.click(fresh);
   });
   await waitFor(() => expect(urlParams().get('freeDown')).toBe('1'));
-  expect(urlParams().get('deviceOrigin')).toBe('THAI');
+  expect(urlParams().get('condition')).toBe('NEW');
 });
 
 it('API ที่ไม่ส่ง overBudgetCount (รุ่นเก่า) → ไม่อ้างว่ากรองด้วยเงิน: สรุปทั่วไป · ลิงก์การ์ดไม่มี ?down=', async () => {

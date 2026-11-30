@@ -1,19 +1,24 @@
 import { AccessSnapshotService } from '../../employee-access/access-snapshot.service';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
-import { JwtStrategy, JwtPayload } from './jwt.strategy';
+import { UnauthorizedException } from '@nestjs/common';
+import { JwtStrategy, JwtPayload, SHOP_LOGIN_EXPIRED_MESSAGE } from './jwt.strategy';
+import { VERIFIED_FINANCE_LINK_WHERE } from '../../line-oa/services/otp-verified-customer';
 import { PrismaService } from '../../../prisma/prisma.service';
 
 describe('JwtStrategy.validate — entity fields (SP7.1)', () => {
   let strategy: JwtStrategy;
   let snapshots: { forUser: jest.Mock };
-  let prismaMock: { user: { findUnique: jest.Mock }; customer: { findFirst: jest.Mock } };
+  let prismaMock: {
+    user: { findUnique: jest.Mock };
+    customerLineLink: { findFirst: jest.Mock };
+  };
 
   beforeEach(async () => {
     snapshots = { forUser: jest.fn().mockImplementation(async userId => ({ userId, managed: false, isOwner: false, revision: 0, grants: [] })) };
     prismaMock = {
       user: { findUnique: jest.fn() },
-      customer: { findFirst: jest.fn() },
+      customerLineLink: { findFirst: jest.fn() },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -148,13 +153,54 @@ describe('JwtStrategy.validate — entity fields (SP7.1)', () => {
     // token ฝั่งลูกค้าไม่มีฟิลด์ companies เลย — ถ้าเผลอใส่เข้าไป interceptor/guard
     // จะตีความ customer เป็นพนักงาน
     it('token aud=shop ต้องไม่มี accessibleCompanies ติดออกไปเลย', async () => {
-      prismaMock.customer.findFirst.mockResolvedValue({ id: 'cust-1', name: 'ลูกค้า' });
+      prismaMock.customerLineLink.findFirst.mockResolvedValue({ customer: { id: 'cust-1', name: 'ลูกค้า' } });
 
-      const result = await strategy.validate({ sub: 'cust-1', role: 'CUSTOMER', aud: 'shop' });
+      const result = await strategy.validate({ sub: 'cust-1', role: 'CUSTOMER', aud: 'shop', lnk: 'link-1', lna: 1000 });
 
       expect(result).not.toHaveProperty('accessibleCompanies');
       expect(result).not.toHaveProperty('primaryCompany');
       expect(prismaMock.user.findUnique).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('token หน้าร้าน (aud=shop) — CRM ก้อน 3 · PR ก ข้อ 2', () => {
+    it('ตรวจแถวผูกด้วย lnk + sub + VERIFIED_FINANCE_LINK_WHERE และคืนลูกค้าจากแถว', async () => {
+      prismaMock.customerLineLink.findFirst.mockResolvedValue({ customer: { id: 'cust-1', name: 'ลูกค้า' } });
+
+      const result = await strategy.validate({ sub: 'cust-1', role: 'CUSTOMER', aud: 'shop', lnk: 'link-1', lna: 1000 });
+
+      expect(prismaMock.customerLineLink.findFirst).toHaveBeenCalledWith({
+        where: {
+          id: 'link-1',
+          customerId: 'cust-1',
+          linkedAt: new Date(1000),
+          ...VERIFIED_FINANCE_LINK_WHERE,
+        },
+        select: { customer: { select: { id: true, name: true } } },
+      });
+      expect(result).toEqual({ sub: 'cust-1', id: 'cust-1', name: 'ลูกค้า', role: 'CUSTOMER', aud: 'shop' });
+    });
+
+    it('token ไม่มี lnk (ออกก่อน PR ก) = 401 โดยไม่ค้น DB', async () => {
+      await expect(strategy.validate({ sub: 'cust-1', role: 'CUSTOMER', aud: 'shop' })).rejects.toThrow(
+        new UnauthorizedException(SHOP_LOGIN_EXPIRED_MESSAGE),
+      );
+      expect(prismaMock.customerLineLink.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('token มี lnk แต่ไม่มี lna = 401 โดยไม่ค้น DB', async () => {
+      await expect(
+        strategy.validate({ sub: 'cust-1', role: 'CUSTOMER', aud: 'shop', lnk: 'link-1' }),
+      ).rejects.toThrow(new UnauthorizedException(SHOP_LOGIN_EXPIRED_MESSAGE));
+      expect(prismaMock.customerLineLink.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('ไม่พบแถวที่ยังผูก (ยกเลิกผูก/ลบ/ลูกค้าถูกลบ/lnk ของคนอื่น) = 401', async () => {
+      prismaMock.customerLineLink.findFirst.mockResolvedValue(null);
+
+      await expect(
+        strategy.validate({ sub: 'cust-1', role: 'CUSTOMER', aud: 'shop', lnk: 'link-1', lna: 1000 }),
+      ).rejects.toThrow(new UnauthorizedException(SHOP_LOGIN_EXPIRED_MESSAGE));
     });
   });
 });

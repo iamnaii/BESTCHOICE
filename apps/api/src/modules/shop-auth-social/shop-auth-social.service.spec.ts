@@ -2,6 +2,9 @@ import { Test } from '@nestjs/testing';
 import { ShopAuthSocialService } from './shop-auth-social.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JwtService } from '@nestjs/jwt';
+import { VERIFIED_FINANCE_LINK_WHERE } from '../line-oa/services/otp-verified-customer';
+
+const LINKED_AT = new Date('2026-11-30T03:00:00.000Z');
 
 describe('ShopAuthSocialService', () => {
   let service: ShopAuthSocialService;
@@ -10,7 +13,7 @@ describe('ShopAuthSocialService', () => {
 
   beforeEach(async () => {
     prisma = {
-      customer: { findFirst: jest.fn(), update: jest.fn(), create: jest.fn() },
+      customer: { findFirst: jest.fn() },
       customerLineLink: { findFirst: jest.fn() },
     };
     jwt = { signAsync: jest.fn().mockResolvedValue('mock-jwt') };
@@ -25,21 +28,34 @@ describe('ShopAuthSocialService', () => {
   });
 
   describe('handleLineLogin', () => {
-    it('finds customer by existing CustomerLineLink', async () => {
-      prisma.customerLineLink.findFirst.mockResolvedValue({ customerId: 'c1' });
+    it('ค้นแถวผูกด้วยเกณฑ์ VERIFIED_FINANCE_LINK_WHERE และใส่ lnk ใน token', async () => {
+      prisma.customerLineLink.findFirst.mockResolvedValue({
+        id: 'link-1',
+        customerId: 'c1',
+        linkedAt: LINKED_AT,
+      });
       prisma.customer.findFirst.mockResolvedValue({ id: 'c1', name: 'Existing' });
 
-      const result = await service.handleLineLogin({
-        lineUserId: 'U-line-1',
-        displayName: 'Beam',
-      });
+      const result = await service.handleLineLogin({ lineUserId: 'U-line-1', displayName: 'Beam' });
 
+      expect(prisma.customerLineLink.findFirst).toHaveBeenCalledWith({
+        where: { lineUserId: 'U-line-1', ...VERIFIED_FINANCE_LINK_WHERE },
+        select: { id: true, customerId: true, linkedAt: true },
+      });
+      expect(jwt.signAsync).toHaveBeenCalledWith(
+        { sub: 'c1', role: 'CUSTOMER', lnk: 'link-1', lna: LINKED_AT.getTime() },
+        { expiresIn: '7d', audience: 'shop' },
+      );
       expect(result.customer!.id).toBe('c1');
       expect(result.token).toBe('mock-jwt');
     });
 
     it('returns the display-safe profile (phone/lineId/loyaltyBalance) for the session', async () => {
-      prisma.customerLineLink.findFirst.mockResolvedValue({ customerId: 'c1' });
+      prisma.customerLineLink.findFirst.mockResolvedValue({
+        id: 'link-1',
+        customerId: 'c1',
+        linkedAt: LINKED_AT,
+      });
       prisma.customer.findFirst.mockResolvedValue({
         id: 'c1',
         name: 'Existing',
@@ -47,10 +63,7 @@ describe('ShopAuthSocialService', () => {
         loyaltyBalance: 500,
       });
 
-      const result = await service.handleLineLogin({
-        lineUserId: 'U-line-1',
-        displayName: 'Beam',
-      });
+      const result = await service.handleLineLogin({ lineUserId: 'U-line-1', displayName: 'Beam' });
 
       expect(result.customer).toEqual({
         id: 'c1',
@@ -61,7 +74,7 @@ describe('ShopAuthSocialService', () => {
       });
     });
 
-    it('returns null customer if no link found (need OTP to bind phone)', async () => {
+    it('ไม่มีแถวที่ยังผูก = ไม่ออก token', async () => {
       prisma.customerLineLink.findFirst.mockResolvedValue(null);
 
       const result = await service.handleLineLogin({
@@ -69,55 +82,22 @@ describe('ShopAuthSocialService', () => {
         displayName: 'New',
       });
 
-      expect(result.customer).toBeNull();
-      expect(result.requiresPhoneBinding).toBe(true);
+      expect(result).toEqual({ customer: null, token: null, requiresPhoneBinding: true });
+      expect(jwt.signAsync).not.toHaveBeenCalled();
     });
-  });
 
-  describe('handleFacebookLogin', () => {
-    it('finds customer by facebookUserId', async () => {
-      prisma.customer.findFirst.mockResolvedValue({ id: 'c1', facebookUserId: 'fb-123' });
-
-      const result = await service.handleFacebookLogin({
-        facebookUserId: 'fb-123',
-        name: 'Pu',
-        email: 'pu@example.com',
+    it('ลูกค้าของแถวถูกลบ = ไม่ออก token', async () => {
+      prisma.customerLineLink.findFirst.mockResolvedValue({
+        id: 'link-1',
+        customerId: 'c1',
+        linkedAt: LINKED_AT,
       });
-
-      expect(result.customer!.id).toBe('c1');
-      expect(result.token).toBe('mock-jwt');
-    });
-
-    it('returns requiresPhoneBinding when no match', async () => {
       prisma.customer.findFirst.mockResolvedValue(null);
 
-      const result = await service.handleFacebookLogin({
-        facebookUserId: 'fb-new',
-        name: 'New',
-      });
+      const result = await service.handleLineLogin({ lineUserId: 'U-line-1', displayName: 'Beam' });
 
-      expect(result.customer).toBeNull();
-      expect(result.requiresPhoneBinding).toBe(true);
-    });
-  });
-
-  describe('bindPhoneToSocial', () => {
-    it('binds Facebook ID to existing customer matched by phone', async () => {
-      prisma.customer.findFirst.mockResolvedValue({ id: 'c1', name: 'Beam' });
-      prisma.customer.update.mockResolvedValue({ id: 'c1', facebookUserId: 'fb-123' });
-
-      const result = await service.bindPhoneToSocial({
-        phone: '0812345678',
-        provider: 'FACEBOOK',
-        providerUserId: 'fb-123',
-      });
-
-      expect(prisma.customer.update).toHaveBeenCalledWith({
-        where: { id: 'c1' },
-        data: { facebookUserId: 'fb-123' },
-      });
-      expect(result.customer!.id).toBe('c1');
-      expect(result.token).toBe('mock-jwt');
+      expect(result).toEqual({ customer: null, token: null, requiresPhoneBinding: true });
+      expect(jwt.signAsync).not.toHaveBeenCalled();
     });
   });
 });

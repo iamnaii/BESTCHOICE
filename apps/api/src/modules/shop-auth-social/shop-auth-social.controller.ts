@@ -1,9 +1,21 @@
-import { Body, Controller, HttpException, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  GoneException,
+  HttpException,
+  HttpStatus,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ShopAuthSocialService } from './shop-auth-social.service';
-import { LineLoginCallbackDto, FacebookLoginCallbackDto } from './dto/social-login.dto';
+import { LineLoginCallbackDto } from './dto/social-login.dto';
 import { ShopBotDefenseGuard } from '../shop-bot-defense/shop-bot-defense.guard';
 import { shopLineRedirectUri } from '../../utils/shop-base-url.util';
+
+/** หน้า `/login` ของหน้าร้านมีปุ่มเข้าสู่ระบบด้วย LINE อย่างเดียว */
+export const FACEBOOK_LOGIN_CLOSED_MESSAGE =
+  'ยังไม่เปิดให้เข้าสู่ระบบด้วย Facebook — เข้าสู่ระบบด้วย LINE ได้ที่หน้าเข้าสู่ระบบ';
 
 @Controller('shop/auth')
 @UseGuards(ShopBotDefenseGuard)
@@ -18,18 +30,20 @@ export class ShopAuthSocialController {
     return this.authService.handleLineLogin(profile);
   }
 
+  /**
+   * ปิดแล้ว (CRM ก้อน 3 · PR ก ข้อ 3 — สเปก 2026-11-30 ส่วนที่ 2): หน้าร้านไม่มีปุ่มล็อกอิน Facebook และเส้นทางเดิม
+   * ไม่ตรวจว่า access token ออกให้แอปของร้าน แล้วจับคู่ลูกค้าด้วย `customers.facebookUserId` ช่องเดียว ·
+   * เปิดใหม่ได้เมื่อออกแบบตารางผูก Facebook (วันผูก วันยกเลิก ประวัติ + ทางให้เจ้าของ/ผู้จัดการสาขายกเลิกผูก) ตามสเปกแม่
+   * · คง decorator เดิมไว้ให้รอยประจำเส้นทางใน access manifest ไม่เปลี่ยน
+   */
   @Post('facebook/callback')
   @Throttle({ short: { limit: 5, ttl: 60_000 } })
-  async facebookCallback(@Body() dto: FacebookLoginCallbackDto) {
-    const profile = await this.exchangeFacebookToken(dto.accessToken);
-    return this.authService.handleFacebookLogin(profile);
+  facebookCallback(): never {
+    throw new GoneException(FACEBOOK_LOGIN_CLOSED_MESSAGE);
   }
 
-  // SECURITY: the bind-phone route is intentionally NOT exposed.
-  // ShopAuthSocialService.bindPhoneToSocial assumes the phone was already
-  // verified by OTP, but no OTP flow exists yet — a public route here would
-  // let anyone mint a customer token from a phone number alone. Re-add the
-  // route only together with a server-verified OTP step.
+  // การผูกเบอร์กับบัญชี social ถูกลบแล้ว (CRM ก้อน 3 · PR ก ข้อ 4) — เดิมค้นลูกค้าด้วยเบอร์ดิบและไม่ตรวจ OTP ·
+  // ทางยืนยันเบอร์ของหน้าร้านคือขั้น OTP ของ PR ข (`/api/shop/account/otp/*`)
 
   private async exchangeLineCode(code: string) {
     const tokenRes = await fetch('https://api.line.me/oauth2/v2.1/token', {
@@ -65,18 +79,5 @@ export class ShopAuthSocialController {
       displayName: profile.displayName,
       pictureUrl: profile.pictureUrl,
     };
-  }
-
-  private async exchangeFacebookToken(accessToken: string) {
-    const res = await fetch(
-      `https://graph.facebook.com/me?fields=id,name,email`,
-      {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        signal: AbortSignal.timeout(10_000),
-      },
-    );
-    if (!res.ok) throw new HttpException('Facebook token verify failed', HttpStatus.UNAUTHORIZED);
-    const data = (await res.json()) as { id: string; name: string; email?: string };
-    return { facebookUserId: data.id, name: data.name, email: data.email };
   }
 }

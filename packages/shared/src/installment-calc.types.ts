@@ -87,6 +87,11 @@ export interface GfinCalcInput {
   months: number;
   /** สัดส่วนดาวน์ที่แจ้ง GFIN (0.25 = 25%) — default 0.25 */
   downPct?: Decimal;
+  /**
+   * เงินดาวน์ที่ลูกค้าวางเป็นบาท (ชนะ downPct) — ปัดขึ้นหลักร้อย แล้วดาวน์ตามสูตรที่แจ้ง GFIN = ค่านี้ + ส่วนลดดาวน์
+   * ⇒ ดาวน์จริง = ค่านี้ (ปัดแล้ว) · เว็บหน้าร้าน (สเปค 2026-11-30) · ไม่ส่ง = ผลเดิม · **ไม่ตรวจขั้นต่ำ/เพดาน — ผู้เรียกตรวจเอง**
+   */
+  customerDownAmount?: Decimal;
   /** % คอมมิชชั่นที่ร้านเลือก (15 = 15%) — default = ค่าของ rateFactor; ต้องตรงกับ rateFactor */
   shopCommissionPct?: Decimal;
   /** ค่าทำสัญญาที่ GFIN หักจากยอดโอนให้ร้าน — default 100 */

@@ -46,13 +46,15 @@ export interface ProductGroup {
   tags: string[];
   /** Down payment in baht for the requested downPct on THIS device's price. */
   downAmount: number | null;
+  /** สถานะ ②: เงินที่ลูกค้าใส่ไม่ถึงดาวน์ขั้นต่ำเรท 1 → `downAmount` / `monthlyPaymentFrom` เป็นของดาวน์ขั้นต่ำ (มีเฉพาะเมื่อ true · สเปค 2026-11-30) */
+  downAtMinimum?: boolean;
   /** Tenure the monthly figure is quoted at — a monthly with no งวด is a
    *  half-truth, so the card always prints it. */
   installmentMonths: number | null;
   conditionGrades: string[];
   /** ค่างวดต่ำสุดที่ทำสัญญาได้จริง (งวดยาวสุด + ดาวน์ต่ำสุด); null = ยังไม่ตั้งราคาผ่อน */
   monthlyPaymentFrom: number | null;
-  /** แผนเรท 2 ที่ค่าตั้งต้นของเครื่อง (ดาวน์ 0 = ฟรีดาวน์) · null = คิดไม่ได้ */
+  /** แผนเรท 2 · สถานะ ① / ③ = ค่าตั้งต้นของเครื่อง (ดาวน์ 0 = ฟรีดาวน์) · สถานะ ② = ที่เงินดาวน์ที่ลูกค้าใส่ (`atMinimum` = ยกขึ้นเป็นขั้นต่ำ) · null = คิดไม่ได้ */
   rate2: CardRate2 | null;
   condition: 'NEW' | 'USED';
 }
@@ -157,6 +159,8 @@ interface SortableCard {
   isGroup: boolean;
   /** ดาวน์ขั้นต่ำเรท 1 ของการ์ด — คิดเฉพาะเมื่อลูกค้าใส่เงินดาวน์ (ใช้ตัดรายการ ไม่ส่งออกในคำตอบ) */
   rate1MinDown: number | null;
+  /** ดาวน์ขั้นต่ำเรท 2 (ดาวน์ของแผนค่าตั้งต้น · 0 = ฟรีดาวน์) — นับฟรีดาวน์และตัดรายการ ไม่ส่งออกในคำตอบ */
+  rate2MinDown: number | null;
 }
 
 /** Upper bound on used-device rows pulled for one catalog page. */
@@ -390,7 +394,7 @@ export class ShopCatalogService {
           },
         ];
       }),
-    ]);
+    ], budget);
     const groupItems: SortableCard[] = await Promise.all(
         groups.map(async (g: any, index: number) => {
           const sample = samples.get(rawSamples[index]?.id ?? '');
@@ -400,6 +404,7 @@ export class ShopCatalogService {
           const stockCount = g._count?.id ?? 0;
           const rate1 = this.rate1For(minInstallment, configs.get(g.category) ?? null, rate1Opts);
           const quote = rate1.quote;
+          const r2 = sample ? rate2For(sample.id) : { card: null, minDown: null };
           return {
             price: minPrice,
             at: g._max?.createdAt ? new Date(g._max.createdAt).getTime() : 0,
@@ -407,6 +412,7 @@ export class ShopCatalogService {
             grade: gradeRank(null),
             isGroup: true,
             rate1MinDown: rate1.minDown,
+            rate2MinDown: r2.minDown,
             item: {
               kind: 'GROUP' as const,
               deviceOrigin: g.deviceOrigin ?? null,
@@ -422,7 +428,8 @@ export class ShopCatalogService {
               monthlyPaymentFrom: quote?.monthly ?? null,
               downAmount: quote?.downAmount ?? null,
               installmentMonths: quote?.months ?? null,
-              rate2: sample ? rate2For(sample.id) : null,
+              rate2: r2.card,
+              ...(rate1.atMinimum ? { downAtMinimum: true } : {}),
               condition: 'NEW' as const,
               tags: [],
             },
@@ -440,6 +447,7 @@ export class ShopCatalogService {
         rate1Opts,
       );
       const quote = rate1.quote;
+      const r2 = rate2For(u.id);
       return {
         price,
         at: u.createdAt ? new Date(u.createdAt).getTime() : 0,
@@ -447,6 +455,7 @@ export class ShopCatalogService {
         grade: gradeRank(u.conditionGrade),
         isGroup: false,
         rate1MinDown: rate1.minDown,
+        rate2MinDown: r2.minDown,
         item: {
           kind: 'UNIT' as const,
           deviceOrigin: u.deviceOrigin ?? null,
@@ -466,7 +475,8 @@ export class ShopCatalogService {
           monthlyPaymentFrom: quote?.monthly ?? null,
           downAmount: quote?.downAmount ?? null,
           installmentMonths: quote?.months ?? null,
-          rate2: rate2For(u.id),
+          rate2: r2.card,
+          ...(rate1.atMinimum ? { downAtMinimum: true } : {}),
           condition: 'USED' as const,
           tags: deriveUnitTags(u, now),
         },
@@ -490,13 +500,14 @@ export class ShopCatalogService {
       return (b.price ?? 0) - (a.price ?? 0);
     });
 
-    const isFreeDown = (card: SortableCard) => card.item.rate2?.down === 0;
+    // ฟรีดาวน์ = แผนเรท 2 ค่าตั้งต้นไม่ต้องวางดาวน์ — สถานะ ② `item.rate2` เป็นแผนที่เงินที่ใส่ จึงดูขั้นต่ำแทน
+    const isFreeDown = (card: SortableCard) => card.rate2MinDown === 0;
     const freeDownCount = merged.filter(isFreeDown).length;
 
     // สถานะ ②: ตัดการ์ดที่เงินไม่พอทั้งสองเรท — ทำหลังนับฟรีดาวน์ ก่อนตัวกรองฟรีดาวน์และก่อนแบ่งหน้า
     // needs = เงินดาวน์น้อยสุดที่ทำให้การ์ดขึ้น · null = คิดไม่ได้ทั้งสองเรท (ไม่แสดง และไม่นับว่า "ต้องดาวน์มากกว่า")
     const needs = (card: SortableCard): number | null => {
-      const options = [card.rate1MinDown, card.item.rate2?.down ?? null].filter(
+      const options = [card.rate1MinDown, card.rate2MinDown].filter(
         (n): n is number => n != null,
       );
       return options.length > 0 ? Math.min(...options) : null;
@@ -827,8 +838,10 @@ export class ShopCatalogService {
   }
 
   /**
-   * ตัวคิด "แผนเรท 2" ของการ์ดในคำขอนี้ · เรท 2 เป็นส่วนเสริมของการ์ด —
-   * ถ้าอ่านตั้งค่าไม่ได้ การ์ดต้องยังขึ้น (ไม่มีกล่องล่าง) หน้ารวมห้ามล้มเพราะเรื่องนี้
+   * ตัวคิด "แผนเรท 2" ของการ์ดในคำขอนี้ · `budget` = เงินดาวน์ที่ลูกค้าใส่ (สถานะ ② — สเปค 2026-11-30) · null = ค่าตั้งต้น
+   * คืน `card` (แผนที่แสดง) + `minDown` (ดาวน์ขั้นต่ำเรท 2 — นับฟรีดาวน์และตัดรายการ)
+   * `card: null` คู่กับ `minDown` ได้ — แผนที่เงินดาวน์คิดไม่ได้แต่แผนค่าตั้งต้นคิดได้ (ไม่มีกล่องเรท 2 · ยังนับขั้นต่ำ)
+   * เรท 2 เป็นส่วนเสริมของการ์ด — ถ้าอ่านตั้งค่าไม่ได้ การ์ดต้องยังขึ้น (ไม่มีกล่องล่าง) หน้ารวมห้ามล้มเพราะเรื่องนี้
    */
   private async rate2Quoter(
     products: Array<{
@@ -843,8 +856,10 @@ export class ShopCatalogService {
       installmentPrice: unknown;
       financePrice: unknown;
     }>,
-  ): Promise<(id: string) => CardRate2 | null> {
-    if (products.length === 0) return () => null;
+    budget: number | null,
+  ): Promise<(id: string) => { card: CardRate2 | null; minDown: number | null }> {
+    const none = { card: null, minDown: null };
+    if (products.length === 0) return () => none;
     try {
       const [ctx, terms] = await Promise.all([
         loadShopGfinContext(this.prisma),
@@ -853,39 +868,39 @@ export class ShopCatalogService {
           products.map((p) => ({ ...p, brand: p.brand ?? '' })),
         ),
       ]);
-      const byId = new Map<string, CardRate2 | null>();
+      const byId = new Map<string, { card: CardRate2 | null; minDown: number | null }>();
       for (const p of products) {
         // ไม่มีราคาผ่อน = หน้ารายละเอียดไม่แสดงเครื่องคิดเลย → การ์ดห้ามเสนอแผนเรท 2
         const inst = Number(p.installmentPrice);
         if (!(inst > 0)) {
-          byId.set(p.id, null);
+          byId.set(p.id, none);
           continue;
         }
         const t = terms.get(p.id);
         const templateMonths = t?.rate2TermMonths && t.rate2TermMonths > 0 ? t.rate2TermMonths : null;
-        byId.set(
-          p.id,
-          quoteCardRate2(
-            ctx,
-            p,
-            shopGfinSalePrice(p as { financePrice?: any; installmentPrice?: any }),
-            templateMonths,
-          ),
+        const quoted = quoteCardRate2(
+          ctx,
+          p,
+          shopGfinSalePrice(p as { financePrice?: any; installmentPrice?: any }),
+          templateMonths,
+          budget ?? undefined,
         );
+        byId.set(p.id, quoted ?? none);
       }
-      return (id) => byId.get(id) ?? null;
+      return (id) => byId.get(id) ?? none;
     } catch (err) {
       this.logger.warn(
         `แผนเรท 2 ของหน้ารวมคิดไม่ได้ในคำขอนี้: ${err instanceof Error ? err.message : String(err)}`,
       );
       Sentry.captureException(err, { tags: { subsystem: 'shop-catalog-rate2' } });
-      return () => null;
+      return () => none;
     }
   }
 
   /**
    * กล่องเรท 1 ของการ์ด · `budget` = เงินดาวน์เป็นบาทที่ลูกค้าใส่ (สถานะ ②)
-   * - ต่ำกว่าดาวน์ขั้นต่ำเรท 1 ของเครื่อง (ตัวเลขเดียวกับที่การ์ดโชว์ตอนไม่ใส่อะไร) → ไม่มีกล่องเรท 1
+   * - ต่ำกว่าดาวน์ขั้นต่ำเรท 1 ของเครื่อง (ตัวเลขเดียวกับที่การ์ดโชว์ตอนไม่ใส่อะไร) → คิดที่ขั้นต่ำ + `atMinimum`
+   *   (สเปค 2026-11-30 — เดิมไม่มีกล่องเรท 1)
    * - ไม่งั้นดาวน์ = เงินที่ใส่ ไม่เกินเพดาน 90%
    * `minDown` คืนเฉพาะสถานะ ② — ใช้ตัดรายการและหา nextDownFrom
    */
@@ -896,6 +911,7 @@ export class ShopCatalogService {
   ): {
     quote: { monthly: number; downAmount: number; months: number } | null;
     minDown: number | null;
+    atMinimum: boolean;
   } {
     if (opts.budget == null) {
       return {
@@ -904,17 +920,21 @@ export class ShopCatalogService {
           months: opts.months,
         }),
         minDown: null,
+        atMinimum: false,
       };
     }
     const floor = this.installmentFor(installmentPrice, config, { months: opts.months });
-    if (!floor) return { quote: null, minDown: null };
-    if (opts.budget < floor.downAmount) return { quote: null, minDown: floor.downAmount };
+    if (!floor) return { quote: null, minDown: null, atMinimum: false };
+    if (opts.budget < floor.downAmount) {
+      return { quote: floor, minDown: floor.downAmount, atMinimum: true };
+    }
     return {
       quote: this.installmentFor(installmentPrice, config, {
         months: opts.months,
         downAmount: opts.budget,
       }),
       minDown: floor.downAmount,
+      atMinimum: false,
     };
   }
 

@@ -103,8 +103,21 @@ export function calcGfinInstallment(input: GfinCalcInput): GfinCalcOutput {
   const downDiscount = round2(Decimal.max(gfinSubmitPrice.sub(installmentPrice), 0));
 
   // default เดิม 30% คงไว้เพื่อผู้เรียกเก่า — หน้าเว็บ/preview ส่งค่าจากตั้งค่า GFIN (gfin.minDownPct) เข้ามาเอง
-  const resolvedDownPct = downPct ?? new Decimal('0.30');
-  const downAmountByFormula = round2(gfinSubmitPrice.mul(resolvedDownPct));
+  // เงินดาวน์ที่ลูกค้าวางเป็นบาท (สเปค 2026-11-30): ปัดขึ้นหลักร้อยก่อน แล้วดาวน์ตามสูตรที่แจ้ง GFIN = เงินนั้น + ส่วนลดดาวน์
+  // ⇒ ดาวน์จริงด้านล่าง = เงินที่วาง · ยอดจัด = ราคาส่ง − ดาวน์ตามสูตร
+  const customerDown =
+    input.customerDownAmount !== undefined
+      ? roundUpToStep(Decimal.max(input.customerDownAmount, 0))
+      : null;
+  const pctDown = downPct ?? new Decimal('0.30');
+  const downAmountByFormula = customerDown
+    ? round2(customerDown.add(downDiscount))
+    : round2(gfinSubmitPrice.mul(pctDown));
+  const resolvedDownPct = customerDown
+    ? gfinSubmitPrice.gt(0)
+      ? downAmountByFormula.div(gfinSubmitPrice)
+      : new Decimal(0)
+    : pctDown;
   // ดาวน์ลูกค้าปัดขึ้นหลักร้อย (คำตัดสินเจ้าของ 2026-11-19 · สเปค price-master-retire 4.3)
   // ยอดจัดยังคิดจากดาวน์ตามสูตรที่แจ้ง GFIN (ไม่ปัด) — การปัดเปลี่ยนแค่เงินที่ร้านเก็บจากลูกค้า
   const downAmountActual = roundUpToStep(Decimal.max(downAmountByFormula.sub(downDiscount), 0));

@@ -27,6 +27,10 @@ interface PreviewResponse {
   allowedMonths?: number[];
   /** GFIN only — งวดตั้งต้นของเครื่อง (ตัวเดียวกับหน้า "ราคาและเรทผ่อน" / บอท / สติกเกอร์) */
   defaultMonths?: number;
+  /** ดาวน์ที่ขอต่ำกว่าขั้นต่ำของเรทนั้น — server คิดที่ขั้นต่ำ (ไม่มีใน API รุ่นเก่า) */
+  atMinimum?: boolean;
+  /** GFIN only — ดาวน์ขั้นต่ำของเรท 2 เป็นบาท (ไม่มีใน API รุ่นเก่า) */
+  minDownAmount?: number;
 }
 
 type Provider = 'BC' | 'GFIN';
@@ -38,7 +42,7 @@ interface Props {
   productId: string;
   cashPrice: number | null;
   installmentPrice: number | null;
-  /** เงินดาวน์ที่ลูกค้าพิมพ์ในหน้ารวม (`?down=`) — ค่าเริ่มต้นของเรท 1 ตอนเปิดหน้า · ไม่นับว่าลูกค้าแก้ช่อง */
+  /** เงินดาวน์ที่ลูกค้าพิมพ์ในหน้ารวม (`?down=`) — ค่าเริ่มต้นของทั้งสองเรทตอนเปิดหน้า (สเปค 2026-11-30 หัวข้อ 6) · ไม่นับว่าลูกค้าแก้ช่อง */
   initialDown?: number | null;
   /** จำนวนงวดที่การ์ดหน้ารวมแสดง (`?months=`) — ค่าเริ่มต้นของเรท 1 เท่านั้น · เรท 2 ไม่ใช้ */
   initialMonths?: number | null;
@@ -51,7 +55,11 @@ function formatTHB(n: number): string {
 /** งวดของคำขอแรกของ BESTCHOICE — ตัวเลือกจริงมาจากคำตอบ BC (allowedMonths) · GFIN ให้ server เลือกงวดตั้งต้นเอง */
 const INITIAL_MONTHS = DEFAULT_DETAIL_MONTHS;
 
-/** Only used until the first BC answer arrives with the real floor. */
+/**
+ * Starting % of the box, and the rate-1 floor until the first BC answer brings the real one —
+ * then an untyped box opened without `?down=` is raised to that floor when it is higher
+ * (a lower floor leaves the box at this starting %).
+ */
 const DEFAULT_DOWN_PCT = 15;
 const MAX_DOWN_PCT = 90;
 /** Long enough to type a second digit, short enough to feel like a correction. */
@@ -60,6 +68,11 @@ const SETTLE_MS = 900;
 /**
  * Down payment as a percentage AND as baht, kept in step.
  *
+ * Minimum = the lower of the two rates' minimums in baht (floorAmount). 0 / ฿0 is a
+ * valid entry when rate 2 has no minimum (floor 0); the server raises rate 1 with
+ * `atMinimum`. Every "below minimum" decision is made in baht; the % box only
+ * raises a % the shopper typed there (never the echo of a baht commit or a seed).
+ *
  * Both boxes hold a raw string while the shopper is mid-type. The old field
  * ran `Number(e.target.value)` on every keystroke, so clearing it produced
  * `Number('') === 0` and the whole calculator dropped to a 0% down that the
@@ -67,7 +80,10 @@ const SETTLE_MS = 900;
  */
 function DownPaymentInput({
   installmentPrice,
-  minDownPct,
+  floorPct,
+  floorAmount,
+  floorReady,
+  minimumHint,
   pct,
   amount,
   onCommitPct,
@@ -75,7 +91,13 @@ function DownPaymentInput({
   onUserEdit,
 }: {
   installmentPrice: number;
-  minDownPct: number;
+  /** ขั้นต่ำของช่อง = ขั้นต่ำที่ต่ำกว่าของสองเรท (สเปค 2026-11-30 หัวข้อ 6) — เป็น % และเป็นบาท */
+  floorPct: number;
+  floorAmount: number;
+  /** รู้ขั้นต่ำของเรท 2 แล้ว (คำตอบแรกของเรท 2 มาแล้ว) — ก่อนนั้นไม่ปรับขึ้นเอง ไม่งั้นช่องดีดขึ้นเป็นขั้นต่ำเรท 1 ก่อน */
+  floorReady: boolean;
+  /** ข้อความต่อจาก "พิมพ์เป็น % หรือเป็นบาทก็ได้ · " */
+  minimumHint: string;
   pct: number;
   amount: number;
   onCommitPct: (v: number) => void;
@@ -88,26 +110,46 @@ function DownPaymentInput({
   useEffect(() => setPctRaw(String(pct)), [pct]);
   useEffect(() => setAmtRaw(String(amount)), [amount]);
 
-  const minAmount = minDownAmountFromPct(installmentPrice, minDownPct / 100);
+  // ช่องที่ลูกค้าพิมพ์ล่าสุด — % ที่โชว์เป็นเสียงสะท้อนของช่องบาท/ค่าตั้งต้น ห้ามถูกปรับขึ้น (ตัดสินเป็นบาทเสมอ)
+  const [typedIn, setTypedIn] = useState<'pct' | 'amt' | null>(null);
+
+  const minAmount = floorAmount;
+  // % ต่ำกว่าขั้นต่ำหรือไม่ — เทียบจำนวนเต็ม % กับ floorPct (floorPct ตรงกับขั้นต่ำบาทแล้ว ดูตัวแม่)
+  const pctBelowFloor = (n: number) => Math.round(n) < floorPct;
+  const floorPctBaht = minDownAmountFromPct(installmentPrice, floorPct / 100);
   const pctTyped = Number(pctRaw);
   const amtTyped = Number(amtRaw.replace(/,/g, ''));
-  const belowMin =
-    (pctRaw.trim() !== '' && Number.isFinite(pctTyped) && pctTyped < minDownPct) ||
-    (amtRaw.trim() !== '' && Number.isFinite(amtTyped) && amtTyped < minAmount);
+  const pctBelow =
+    typedIn === 'pct' &&
+    pctRaw.trim() !== '' &&
+    Number.isFinite(pctTyped) &&
+    pctBelowFloor(Math.round(pctTyped));
+  const amtBelow =
+    typedIn !== 'pct' && amtRaw.trim() !== '' && Number.isFinite(amtTyped) && amtTyped < minAmount;
+  const belowMin = floorReady && (pctBelow || amtBelow);
+  const warnTarget = pctBelow
+    ? `${floorPct}% (฿${formatNumber(floorPctBaht)})`
+    : `${Math.round((floorAmount / installmentPrice) * 100)}% (฿${formatNumber(floorAmount)})`;
 
   const box =
     'min-h-11 border border-border rounded-md px-2 py-1 text-base md:text-sm bg-background text-foreground ' +
     'focus:outline-none focus:ring-2 focus:ring-primary num text-right';
 
   function commitPct() {
+    // % ที่ไม่ได้พิมพ์เอง (เสียงสะท้อนของช่องบาท/ค่าตั้งต้น) ไม่ commit และไม่ปรับขึ้น
+    if (typedIn !== 'pct') return setPctRaw(String(pct));
+    setTypedIn(null);
     const n = Number(pctRaw.replace(/[^\d.]/g, ''));
     if (!Number.isFinite(n) || pctRaw.trim() === '') return setPctRaw(String(pct));
-    const v = Math.min(MAX_DOWN_PCT, Math.max(minDownPct, Math.round(n)));
+    const r = Math.round(n);
+    const v = Math.min(MAX_DOWN_PCT, pctBelowFloor(r) ? floorPct : r);
     setPctRaw(String(v));
+    // พิมพ์เองแล้ว blur/Enter → commit เสมอ แม้เท่าค่าเดิม (ให้ช่องนับว่าแก้แล้ว เรท 2 ได้ดาวน์)
     onCommitPct(v);
   }
   function commitAmount() {
     const n = Number(amtRaw.replace(/[^\d.]/g, ''));
+    setTypedIn(null);
     if (!Number.isFinite(n) || amtRaw.trim() === '') return setAmtRaw(String(amount));
     // Cap just under the price — a down payment equal to the price is a cash sale.
     const v = Math.min(installmentPrice - 1, Math.max(minAmount, Math.round(n)));
@@ -123,21 +165,29 @@ function DownPaymentInput({
    * Clamping per keystroke instead would turn "25" into "15" the moment they
    * pressed 2, which is why this waits.
    */
+  // ช่อง %: อ่าน typedIn · floorReady · pctRaw · pct · floorPct (ผ่าน pctBelowFloor) · installmentPrice · onCommitPct
   useEffect(() => {
+    if (typedIn !== 'pct') return; // ปรับเฉพาะ % ที่ลูกค้าพิมพ์เอง
+    if (!floorReady) return;
     if (pctRaw.trim() === '') return;
     const n = Number(pctRaw.replace(/[^\d.]/g, ''));
     if (!Number.isFinite(n)) return;
-    const v = Math.min(MAX_DOWN_PCT, Math.max(minDownPct, Math.round(n)));
-    if (v === pct && pctRaw === String(v)) return; // already settled
+    const r = Math.round(n);
+    const v = Math.min(MAX_DOWN_PCT, pctBelowFloor(r) ? floorPct : r);
+    // already settled — ไม่ตั้ง timer แต่คง typedIn ไว้ให้ blur/Enter commit (ช่องจะถูกนับว่าแก้แล้ว)
+    if (v === pct && pctRaw === String(v)) return;
     const t = setTimeout(() => {
       setPctRaw(String(v));
       setAmtRaw(String(minDownAmountFromPct(installmentPrice, v / 100)));
+      setTypedIn(null);
       onCommitPct(v);
     }, SETTLE_MS);
     return () => clearTimeout(t);
-  }, [pctRaw, pct, minDownPct, installmentPrice, onCommitPct]);
+  }, [typedIn, pctRaw, pct, floorPct, floorReady, installmentPrice, onCommitPct]);
 
   useEffect(() => {
+    if (typedIn === 'pct') return; // ช่อง % กำลังถูกพิมพ์ — ให้ช่อง % ตัดสินเอง ไม่ให้ timer สองตัวแข่งกัน
+    if (!floorReady) return;
     if (amtRaw.trim() === '') return;
     const n = Number(amtRaw.replace(/[^\d.]/g, ''));
     if (!Number.isFinite(n)) return;
@@ -146,10 +196,11 @@ function DownPaymentInput({
     const t = setTimeout(() => {
       setAmtRaw(String(v));
       setPctRaw(String(Math.round((v / installmentPrice) * 100)));
+      setTypedIn(null);
       onCommitAmount(v);
     }, SETTLE_MS);
     return () => clearTimeout(t);
-  }, [amtRaw, amount, minAmount, installmentPrice, onCommitAmount]);
+  }, [typedIn, amtRaw, amount, minAmount, floorReady, installmentPrice, onCommitAmount]);
 
   const enterCommits = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
@@ -170,10 +221,11 @@ function DownPaymentInput({
             type="number"
             inputMode="numeric"
             value={pctRaw}
-            min={minDownPct}
+            min={floorPct}
             max={MAX_DOWN_PCT}
             onChange={(e) => {
               onUserEdit();
+              setTypedIn('pct');
               setPctRaw(e.target.value);
             }}
             onBlur={commitPct}
@@ -198,6 +250,7 @@ function DownPaymentInput({
             step={500}
             onChange={(e) => {
               onUserEdit();
+              setTypedIn('amt');
               setAmtRaw(e.target.value);
             }}
             onBlur={commitAmount}
@@ -216,8 +269,8 @@ function DownPaymentInput({
         role={belowMin ? 'status' : undefined}
       >
         {belowMin
-          ? `ต่ำกว่าขั้นต่ำ — กำลังปรับขึ้นเป็น ${minDownPct}% (฿${formatNumber(minAmount)})`
-          : `พิมพ์เป็น % หรือเป็นบาทก็ได้ · ขั้นต่ำ ${minDownPct}% (฿${formatNumber(minAmount)})`}
+          ? `ต่ำกว่าขั้นต่ำ — กำลังปรับขึ้นเป็น ${warnTarget}`
+          : `พิมพ์เป็น % หรือเป็นบาทก็ได้ · ${minimumHint}`}
       </p>
     </>
   );
@@ -354,7 +407,7 @@ function QuoteOption({
             <p className="text-sm text-muted-foreground leading-snug">
               {freeDown
                 ? `ไม่ต้องวางดาวน์ · ${result.months} งวด`
-                : `ดาวน์ ฿${formatTHB(result.downAmount ?? 0)} · ${result.months} งวด`}
+                : `${result.atMinimum ? 'ดาวน์ขั้นต่ำ' : 'ดาวน์'} ฿${formatTHB(result.downAmount ?? 0)} · ${result.months} งวด`}
             </p>
           </>
         ) : (
@@ -373,9 +426,8 @@ function InstallmentCalculator({
   initialDown,
   initialMonths,
 }: Props & { installmentPrice: number }) {
-  // เปิดจากการ์ดหน้ารวมสถานะ ② (คำตัดสิน ข1): เรท 1 เริ่มที่เงินดาวน์นั้น ไม่เกินเพดาน 90%
-  // ต่ำกว่าขั้นต่ำของเครื่อง → ช่องเงินดาวน์ปรับขึ้นเองตามกติกาเดิมของมัน
-  // ห้ามแตะ downTyped / downEdited ตรงนี้ — เรท 2 ต้องเปิดที่ค่าตั้งต้นจนกว่าลูกค้าจะพิมพ์เอง
+  // เปิดจากการ์ดหน้ารวมสถานะ ② (สเปค 2026-11-30 หัวข้อ 6 — แทนคำตัดสิน ข1): ทั้งสองเรทเริ่มที่เงินดาวน์นั้น ไม่เกินเพดาน 90%
+  // แต่ละเรทต่ำกว่าขั้นต่ำของตัวเอง → server คิดที่ขั้นต่ำ + atMinimum · ไม่นับว่าลูกค้าแก้ช่อง (downTyped / downEdited)
   const seedDown =
     initialDown != null && Number.isInteger(initialDown) && initialDown > 0
       ? Math.min(initialDown, Math.floor((installmentPrice * MAX_DOWN_PCT) / 100))
@@ -399,7 +451,7 @@ function InstallmentCalculator({
   const [downMode, setDownMode] = useState<'PCT' | 'AMOUNT'>(seedDown != null ? 'AMOUNT' : 'PCT');
   const [downAmountInput, setDownAmountInput] = useState<number | null>(seedDown);
   const [minDownPct, setMinDownPct] = useState(DEFAULT_DOWN_PCT);
-  // เรท 2 เปิดที่ค่าตั้งต้นของมัน (ตรงกับการ์ดหน้ารวม) จนกว่าลูกค้าจะแก้ช่องเงินดาวน์ในหน้านี้เอง
+  // เรท 2 ใช้เงินดาวน์ในช่องเมื่อเปิดด้วย ?down= หรือลูกค้าแก้ช่องแล้ว · ไม่งั้นค่าตั้งต้นของมัน (ตรงกับการ์ดสถานะ ①)
   // downTyped = ลูกค้าพิมพ์แล้ว · downEdited = ค่าที่พิมพ์ถูก commit แล้ว (ไม่ยิงคำขอเรท 2 ตั้งแต่ตัวอักษรแรก)
   const downTyped = useRef(false);
   const [downEdited, setDownEdited] = useState(false);
@@ -422,11 +474,21 @@ function InstallmentCalculator({
     [installmentPrice],
   );
 
+  const seeded = seedDown != null;
+  // บาทในช่อง — ตัวเดียวกับที่ช่องบาทแสดงและที่ส่งให้เรท 2 (เรท 1 คิด % เป็นบาทด้วยสูตรเดียวกัน)
+  const downBaht =
+    downMode === 'AMOUNT' && downAmountInput != null
+      ? downAmountInput
+      : minDownAmountFromPct(installmentPrice, downPct / 100);
+
   const quotes = useQueries({
     queries: (['BC', 'GFIN'] as const).map((provider) => {
       const term = provider === 'BC' ? months : gfinMonths;
-      // เรท 1 ใช้เงินดาวน์ในช่องเสมอ · เรท 2 ใช้เมื่อลูกค้าแก้ช่องแล้วเท่านั้น
-      const sendDown = provider === 'BC' || downEdited;
+      // เรท 1 ใช้เงินดาวน์ในช่องเสมอ · เรท 2 ใช้เมื่อเปิดด้วย ?down= หรือลูกค้าแก้ช่องแล้ว
+      const sendDown = provider === 'BC' || seeded || downEdited;
+      // เรท 2 ส่งเป็นบาทเสมอ (ดาวน์เรท 2 = เท่าที่พิมพ์ ปัดขึ้นหลักร้อย — สเปค 2026-11-30) · เรท 1 ส่งบาทเฉพาะตอนพิมพ์ช่องบาท (เดิม)
+      const sendBaht =
+        provider === 'GFIN' ? sendDown : downMode === 'AMOUNT' && downAmountInput != null;
       return {
         queryKey: [
           'shop-installment-options',
@@ -435,16 +497,14 @@ function InstallmentCalculator({
           provider,
           term,
           sendDown ? downPct : null,
-          sendDown ? downMode : null,
-          sendDown ? downAmountInput : null,
+          sendBaht ? downBaht : null,
         ],
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
-          // Endpoint expects a fraction; exact baht are also sent to BOTH providers once edited.
+          // Endpoint expects a fraction · downPct ยังส่งคู่บาท — API รุ่นเก่าคิดเรท 2 จาก %
           const params = new URLSearchParams({ productId, provider });
           if (sendDown) {
             params.set('downPct', String(downPct / 100));
-            if (downMode === 'AMOUNT' && downAmountInput != null)
-              params.set('customDownAmount', String(downAmountInput));
+            if (sendBaht) params.set('customDownAmount', String(downBaht));
           }
           if (term != null) params.set('months', String(term));
           const { data } = await api.get<PreviewResponse>(
@@ -464,9 +524,30 @@ function InstallmentCalculator({
   const loading = quotes.some((query) => query.isFetching || query.isPending);
   const hasError = quotes.some((query) => query.isError);
   const anyAvailable = quotes.some((query) => query.data?.available);
+  // ขั้นต่ำของเรท 2 ไม่ขึ้นกับเงินดาวน์ที่ส่ง — จำค่าล่าสุดไว้ ช่องไม่กระพริบระหว่างคำขอใหม่
+  const [gfinMin, setGfinMin] = useState<number | null>(null);
+  const [gfinSeen, setGfinSeen] = useState(false);
   useEffect(() => {
-    if (bcResult?.minDownPct != null) setMinDownPct(bcResult.minDownPct);
-  }, [bcResult?.minDownPct]);
+    if (!gfinResult) return;
+    setGfinMin(
+      gfinResult.available && gfinResult.minDownAmount != null ? gfinResult.minDownAmount : null,
+    );
+    setGfinSeen(true);
+  }, [gfinResult]);
+  const gfinErrored = quotes[1].isError;
+  useEffect(() => {
+    if (gfinErrored) setGfinSeen(true);
+  }, [gfinErrored]);
+  useEffect(() => {
+    const bcMinPct = bcResult?.minDownPct;
+    if (bcMinPct == null) return;
+    setMinDownPct(bcMinPct);
+    // ไม่ได้เปิดด้วย ?down= และลูกค้ายังไม่พิมพ์ (ช่องเป็น % ตั้งต้น 15) → ขึ้นเป็นขั้นต่ำเรท 1 ถ้าสูงกว่า
+    // เรท 1 ขอใหม่ที่ขั้นต่ำของมันเอง (ไม่มีป้าย) · เรท 2 ไม่กระทบ — ยังไม่ส่งดาวน์จนกว่าจะเปิดด้วย ?down= หรือแก้ช่อง
+    if (!seeded && !downTyped.current && downMode === 'PCT') {
+      setDownPct((p) => Math.max(p, bcMinPct));
+    }
+  }, [bcResult?.minDownPct, seeded, downMode]);
   // เลือกได้เฉพาะงวดที่ตั้งค่าดอกเบี้ยมีอัตรา · งวดที่เลือกอยู่ไม่มีแล้ว → 12 ถ้ามี ไม่งั้นงวดแรก
   useEffect(() => {
     const allowed = bcResult?.allowedMonths;
@@ -483,10 +564,27 @@ function InstallmentCalculator({
     setGfinTerms({ options: allowed, defaultMonths: gfinResult?.defaultMonths ?? null });
     setGfinMonths((current) => (current == null || allowed.includes(current) ? current : null));
   }, [gfinResult?.allowedMonths, gfinResult?.defaultMonths]);
-  const effectiveDownAmount =
-    bcResult?.downAmount ??
-    downAmountInput ??
-    minDownAmountFromPct(installmentPrice, downPct / 100);
+  // ช่องเงินดาวน์ช่องเดียวใช้ร่วมสองเรท: ขั้นต่ำของช่อง = ขั้นต่ำที่ต่ำกว่าของสองเรท (สเปค 2026-11-30 หัวข้อ 6)
+  const bcMinAmount = minDownAmountFromPct(installmentPrice, minDownPct / 100);
+  const floorAmount = gfinMin != null ? Math.min(bcMinAmount, gfinMin) : bcMinAmount;
+  // เรท 1 เป็นตัวต่ำสุด → ขั้นต่ำ % ของเรท 1 (server ตัดสินเป็น %) · เรท 2 ต่ำสุด → % จำนวนเต็มที่เล็กที่สุดที่ปัดแล้วถึงขั้นต่ำบาท
+  let floorPct = minDownPct;
+  if (floorAmount < bcMinAmount) {
+    floorPct = 0;
+    while (
+      floorPct < MAX_DOWN_PCT &&
+      minDownAmountFromPct(installmentPrice, floorPct / 100) < floorAmount
+    ) {
+      floorPct += 1;
+    }
+  }
+  // คิดเรท 2 ไม่ได้ (หรือ API รุ่นเก่า) = ข้อความเดิมของเรท 1 อย่างเดียว
+  const minimumHint =
+    gfinMin != null
+      ? `ขั้นต่ำ เรท 1 ฿${formatNumber(bcMinAmount)} · เรท 2 ${
+          gfinMin === 0 ? 'ไม่ต้องวางดาวน์' : `฿${formatNumber(gfinMin)}`
+        }`
+      : `ขั้นต่ำ ${minDownPct}% (฿${formatNumber(bcMinAmount)})`;
 
   return (
     <Card>
@@ -497,9 +595,12 @@ function InstallmentCalculator({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <DownPaymentInput
             installmentPrice={installmentPrice}
-            minDownPct={minDownPct}
+            floorPct={floorPct}
+            floorAmount={floorAmount}
+            floorReady={gfinSeen}
+            minimumHint={minimumHint}
             pct={downPct}
-            amount={effectiveDownAmount}
+            amount={downBaht}
             onCommitPct={commitPct}
             onCommitAmount={commitAmount}
             onUserEdit={markDownTyped}

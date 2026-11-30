@@ -91,6 +91,74 @@ describe('calcGfinInstallment — canonical worked example', () => {
   });
 });
 
+describe('calcGfinInstallment — customerDownAmount (ดาวน์เป็นบาท · สเปค 2026-11-30)', () => {
+  // ราคาส่ง 22,500 (21,500 + OVER 1,000) · ราคาผ่อน 19,900 → ส่วนลดดาวน์ 2,600
+  const base = {
+    product: productIphone14Pro128Used,
+    months: 12,
+    mapping: mapping14Pro128,
+    overpriceRule: overpriceIphone14Hand2,
+    rateFactor: factor12,
+  };
+
+  it('ดาวน์จริง = เงินที่วาง · ดาวน์ตามสูตร = เงินที่วาง + ส่วนลด · ยอดจัด = ราคาผ่อน − เงินที่วาง', () => {
+    const out = calcGfinInstallment({
+      ...base,
+      installmentPrice: new Decimal('19900'),
+      customerDownAmount: new Decimal('10000'),
+    });
+    expect(out.isValid).toBe(true);
+    expect(out.downAmountActual.toFixed(2)).toBe('10000.00');
+    expect(out.downAmountByFormula.toFixed(2)).toBe('12600.00');
+    expect(out.financedAmount.toFixed(2)).toBe('9900.00');
+    // ceil(9,900 × 0.179238) + 100 = 1,775 + 100
+    expect(out.monthlyPayment.toFixed(2)).toBe('1875.00');
+    expect(out.downPct.toFixed(2)).toBe('0.56');
+  });
+
+  it('ไม่ลงหลักร้อย → ปัดขึ้นก่อนคิด (4,250 → 4,300)', () => {
+    const out = calcGfinInstallment({
+      ...base,
+      installmentPrice: new Decimal('19900'),
+      customerDownAmount: new Decimal('4250'),
+    });
+    expect(out.downAmountActual.toFixed(2)).toBe('4300.00');
+    expect(out.downAmountByFormula.toFixed(2)).toBe('6900.00');
+    expect(out.financedAmount.toFixed(2)).toBe('15600.00');
+    expect(out.monthlyPayment.toFixed(2)).toBe('2897.00');
+  });
+
+  it('ราคาผ่อนเกินราคาส่ง (ไม่มีส่วนลด) → ดาวน์ตามสูตร = เงินที่วาง', () => {
+    const out = calcGfinInstallment({
+      ...base,
+      installmentPrice: new Decimal('25000'),
+      customerDownAmount: new Decimal('10000'),
+    });
+    expect(out.priceAboveSubmit).toBe(true);
+    expect(out.downDiscount.toFixed(2)).toBe('0.00');
+    expect(out.downAmountByFormula.toFixed(2)).toBe('10000.00');
+    expect(out.downAmountActual.toFixed(2)).toBe('10000.00');
+    expect(out.financedAmount.toFixed(2)).toBe('12500.00');
+    expect(out.monthlyPayment.toFixed(2)).toBe('2341.00');
+  });
+
+  it('ส่งทั้ง downPct และ customerDownAmount → ใช้เงินที่วาง', () => {
+    const out = calcGfinInstallment({
+      ...base,
+      installmentPrice: new Decimal('19900'),
+      downPct: new Decimal('0.5'),
+      customerDownAmount: new Decimal('10000'),
+    });
+    expect(out.downAmountActual.toFixed(2)).toBe('10000.00');
+  });
+
+  it('ไม่ส่ง customerDownAmount → ผลเดิม (4,200 · 2,923)', () => {
+    const out = calcGfinInstallment({ ...base, installmentPrice: new Decimal('19900') });
+    expect(out.downAmountActual.toFixed(2)).toBe('4200.00');
+    expect(out.monthlyPayment.toFixed(2)).toBe('2923.00');
+  });
+});
+
 describe('findGfinMapping', () => {
   const allMappings: GfinModelMappingRow[] = [
     mapping14Pro128,

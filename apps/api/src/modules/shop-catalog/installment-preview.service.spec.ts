@@ -1,7 +1,65 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
 import { InstallmentPreviewService } from './installment-preview.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { InstallmentPreviewDto } from './dto/installment-preview.dto';
+
+// ValidationPipe กลางเปิด enableImplicitConversion — จำลองแบบเดียวกัน (แบบเดียวกับ ListProductsDto.downAmount)
+const parseDto = (raw: Record<string, unknown>) =>
+  plainToInstance(InstallmentPreviewDto, raw, { enableImplicitConversion: true });
+
+describe('InstallmentPreviewDto.customDownAmount', () => {
+  const messages = (raw: Record<string, unknown>) =>
+    validateSync(parseDto({ productId: 'p1', provider: 'GFIN', ...raw }))
+      .filter((e) => e.property === 'customDownAmount')
+      .flatMap((e) => Object.values(e.constraints ?? {}));
+
+  it('สตริงตัวเลข → ตัวเลข · ไม่ส่ง / สตริงว่าง / ช่องว่างล้วน → undefined (ไม่ใช่ 0)', () => {
+    expect(parseDto({ customDownAmount: '5000' }).customDownAmount).toBe(5000);
+    expect(parseDto({ customDownAmount: '0' }).customDownAmount).toBe(0);
+    expect(parseDto({ customDownAmount: '  4250 ' }).customDownAmount).toBe(4250);
+    expect(parseDto({ customDownAmount: 950 }).customDownAmount).toBe(950);
+    expect(parseDto({ customDownAmount: '' }).customDownAmount).toBeUndefined();
+    expect(parseDto({ customDownAmount: ' ' }).customDownAmount).toBeUndefined();
+    expect(parseDto({}).customDownAmount).toBeUndefined();
+    expect(messages({ customDownAmount: '5000' })).toEqual([]);
+    expect(messages({ customDownAmount: '' })).toEqual([]);
+    expect(messages({ customDownAmount: ' ' })).toEqual([]);
+    // ทศนิยมยังรับ (IsNumber ไม่ใช่ IsInt — เรท 1 ใช้บาทตรงตามที่ส่ง)
+    expect(messages({ customDownAmount: '1234.5' })).toEqual([]);
+  });
+
+  it('ติดลบ / ไม่ใช่ตัวเลข / เกินเพดาน → ปฏิเสธด้วยข้อความไทย', () => {
+    expect(messages({ customDownAmount: '-1' })).toContain('เงินดาวน์ต้องไม่ติดลบ');
+    expect(messages({ customDownAmount: 'abc' })).toContain('เงินดาวน์ต้องเป็นตัวเลข');
+    expect(messages({ customDownAmount: '10000000' })).toContain('เงินดาวน์เกินจำนวนที่รับได้');
+  });
+});
+
+describe('InstallmentPreviewDto.downPct', () => {
+  const messages = (raw: Record<string, unknown>) =>
+    validateSync(parseDto({ productId: 'p1', provider: 'GFIN', ...raw }))
+      .filter((e) => e.property === 'downPct')
+      .flatMap((e) => Object.values(e.constraints ?? {}));
+
+  it("'' / ช่องว่างล้วน / ไม่ส่ง → undefined (ไม่ใช่ 0) · '0.3' → 0.3", () => {
+    expect(parseDto({ downPct: '' }).downPct).toBeUndefined();
+    expect(parseDto({ downPct: ' ' }).downPct).toBeUndefined();
+    expect(parseDto({}).downPct).toBeUndefined();
+    expect(parseDto({ downPct: '0.3' }).downPct).toBe(0.3);
+    expect(parseDto({ downPct: 0.25 }).downPct).toBe(0.25);
+    expect(messages({ downPct: '' })).toEqual([]);
+    expect(messages({ downPct: '0.3' })).toEqual([]);
+  });
+
+  it('ติดลบ / ไม่ใช่ตัวเลข / เกิน 1 → ข้อความไทย', () => {
+    expect(messages({ downPct: '-0.1' })).toContain('สัดส่วนเงินดาวน์ต้องไม่ติดลบ');
+    expect(messages({ downPct: 'abc' })).toContain('สัดส่วนเงินดาวน์ต้องเป็นตัวเลข');
+    expect(messages({ downPct: '1.5' })).toContain('สัดส่วนเงินดาวน์ต้องไม่เกิน 1');
+  });
+});
 
 describe('InstallmentPreviewService', () => {
   let service: InstallmentPreviewService;
@@ -148,6 +206,66 @@ describe('InstallmentPreviewService', () => {
     expect(ok).toMatchObject({ available: true, allowedMonths: [10, 12], monthlyPayment: 3137 });
     const bad = await service.preview({ productId: 'p1', provider: 'BC', months: 6 });
     expect(bad).toMatchObject({ available: false, reason: 'invalid', allowedMonths: [10, 12] });
+  });
+
+  describe('BC: เงินดาวน์ต่ำกว่าขั้นต่ำ → คิดที่ขั้นต่ำ + atMinimum (สเปค 2026-11-30)', () => {
+    // ราคาผ่อน 19,900 · ขั้นต่ำ 15% → 2,985 ปัดขึ้นหลักร้อย 3,000 (ตัวอย่าง canonical 2,409)
+    beforeEach(() => {
+      prisma.product.findFirst.mockResolvedValue({
+        id: 'p1',
+        installmentPrice: new Prisma.Decimal('19900'),
+        prices: [],
+        category: 'PHONE_USED',
+        brand: 'Apple',
+        model: 'iPhone 14 Pro',
+        storage: '128GB',
+        deletedAt: null,
+      });
+      prisma.interestConfig.findFirst.mockResolvedValue({
+        id: 'c1',
+        minDownPaymentPct: new Prisma.Decimal('0.15'),
+        storeCommissionPct: new Prisma.Decimal('0.10'),
+        vatPct: new Prisma.Decimal('0.07'),
+        minInstallmentMonths: 5,
+        maxInstallmentMonths: 12,
+        interestRate: new Prisma.Decimal('0.0417'),
+        rates: [{ months: 12, ratePct: new Prisma.Decimal('0.50'), deletedAt: null }],
+      });
+    });
+
+    it('บาทต่ำกว่าขั้นต่ำ → ดาวน์ขั้นต่ำ ค่างวดเท่าตอนไม่ส่ง + atMinimum', async () => {
+      const base = await service.preview({ productId: 'p1', provider: 'BC', months: 12 });
+      const low = await service.preview({
+        productId: 'p1',
+        provider: 'BC',
+        months: 12,
+        downPct: 0.05,
+        customDownAmount: 1000,
+      });
+      expect(base).not.toHaveProperty('atMinimum');
+      expect(low).toMatchObject({
+        available: true,
+        downAmount: 3000,
+        monthlyPayment: base.monthlyPayment,
+        atMinimum: true,
+      });
+    });
+
+    it('% ต่ำกว่าขั้นต่ำ (ไม่ส่งบาท) → เหมือนกัน', async () => {
+      const low = await service.preview({ productId: 'p1', provider: 'BC', months: 12, downPct: 0.05 });
+      expect(low).toMatchObject({ available: true, downAmount: 3000, atMinimum: true });
+    });
+
+    it('ไม่ต่ำกว่าขั้นต่ำ → ดาวน์ตามที่ส่ง ไม่มีธง', async () => {
+      const ok = await service.preview({
+        productId: 'p1',
+        provider: 'BC',
+        months: 12,
+        customDownAmount: 5000,
+      });
+      expect(ok).toMatchObject({ available: true, downAmount: 5000 });
+      expect(ok).not.toHaveProperty('atMinimum');
+    });
   });
 
   it('GFIN: returns canonical worked example monthly payment 2,923.00', async () => {
@@ -568,6 +686,7 @@ describe('InstallmentPreviewService', () => {
       const result = await service.preview({ productId: 'p1', provider: 'GFIN', months: 12, downPct: 0.15 });
       expect(result.downAmount).toBe(4200);
       expect(result.monthlyPayment).toBe(2923);
+      expect(result.atMinimum).toBe(true);
     });
 
     it('ส่ง % สูงกว่าขั้นต่ำ (40%) → ใช้ตามที่ส่ง: 9,000 − 2,600 = 6,400 · ยอดจัด 13,500 · 2,520', async () => {
@@ -576,6 +695,59 @@ describe('InstallmentPreviewService', () => {
       expect(result.downAmount).toBe(6400);
       expect(result.financedAmount).toBe(13500);
       expect(result.monthlyPayment).toBe(2520);
+    });
+
+    it('ไม่ส่งดาวน์ → ดาวน์ขั้นต่ำ ไม่มีธง · บอกดาวน์ขั้นต่ำเป็นบาท (minDownAmount)', async () => {
+      mockIphone14Pro(30);
+      const result = await service.preview({ productId: 'p1', provider: 'GFIN', months: 12 });
+      expect(result).toMatchObject({ downAmount: 4200, minDownAmount: 4200 });
+      expect(result).not.toHaveProperty('atMinimum');
+    });
+
+    it('ส่งเงินดาวน์เป็นบาท (customDownAmount ชนะ downPct) → ดาวน์ = เท่าที่ส่ง · ยอดจัด = ราคาขาย − ดาวน์', async () => {
+      mockIphone14Pro(30);
+      const result = await service.preview({
+        productId: 'p1',
+        provider: 'GFIN',
+        months: 12,
+        downPct: 0.5,
+        customDownAmount: 10000,
+      });
+      expect(result).toMatchObject({
+        available: true,
+        downAmount: 10000,
+        financedAmount: 9900,
+        monthlyPayment: 1875,
+        minDownAmount: 4200,
+      });
+      expect(result).not.toHaveProperty('atMinimum');
+    });
+
+    it('บาทต่ำกว่าขั้นต่ำ → ดาวน์ขั้นต่ำ + atMinimum', async () => {
+      mockIphone14Pro(30);
+      const result = await service.preview({
+        productId: 'p1',
+        provider: 'GFIN',
+        months: 12,
+        customDownAmount: 2000,
+      });
+      expect(result).toMatchObject({ downAmount: 4200, monthlyPayment: 2923, atMinimum: true });
+    });
+
+    it('?customDownAmount= ว่าง (ผ่าน ValidationPipe) = ไม่ได้ส่ง → แผนขั้นต่ำ ไม่มีธง (ไม่ใช่ 0 บาท)', async () => {
+      mockIphone14Pro(30);
+      for (const raw of ['', ' ']) {
+        const dto = parseDto({
+          productId: 'p1',
+          provider: 'GFIN',
+          months: '12',
+          customDownAmount: raw,
+        });
+        expect(dto.customDownAmount).toBeUndefined();
+        const result = await service.preview(dto);
+        expect(result).toMatchObject({ available: true, downAmount: 4200, monthlyPayment: 2923 });
+        expect(result).not.toHaveProperty('atMinimum');
+      }
     });
   });
   // final manual check B2 — งวดของ GFIN มาจากฝั่ง GFIN (เรทที่มี + เพดานงวดของกติกา OVER) ไม่ใช่งวดของตั้งค่าดอกเบี้ย

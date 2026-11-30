@@ -165,3 +165,139 @@ describe('บรรทัดค่างวดไม่มีจำนวนง�
     expect(screen.queryByText('฿4,485')).not.toBeInTheDocument();
   });
 });
+
+describe('สถานะ ② — ลูกค้าพิมพ์เงินดาวน์ (สเปค 2026-11-30)', () => {
+  it('showsRate2Tile(budgetMode): ขึ้นกล่องเรท 2 เสมอเมื่อคิดได้ แม้ดาวน์เท่าหรือมากกว่ากล่องบน', () => {
+    expect(showsRate2Tile(rate1, { down: 4485, monthly: 2500, months: 15 }, true)).toBe(true);
+    expect(showsRate2Tile(rate1, { down: 5900, monthly: 2500, months: 15 }, true)).toBe(true);
+    expect(showsRate2Tile(rate1, null, true)).toBe(false);
+  });
+
+  it('สองกล่องมีชื่อเรท แม้ดาวน์เท่ากัน', () => {
+    const { container } = render(
+      <PlanTiles
+        budgetMode
+        rate1={{ down: 10000, monthly: 1600, months: 12 }}
+        rate2={{ down: 10000, monthly: 1450, months: 15 }}
+      />,
+    );
+    expect(container.querySelectorAll('[data-plan]')).toHaveLength(2);
+    expect(screen.getByText('เรท 1')).toBeInTheDocument();
+    expect(screen.getByText('เรท 2')).toBeInTheDocument();
+    expect(screen.getAllByText('฿10,000')).toHaveLength(2);
+  });
+
+  it('ธงขั้นต่ำ → หัวกล่องเขียน "ดาวน์ขั้นต่ำ" เฉพาะกล่องนั้น (ตามธงจาก API ไม่ใช่การเทียบตัวเลข)', () => {
+    const { container } = render(
+      <PlanTiles
+        budgetMode
+        rate1={{ down: 3700, monthly: 2100, months: 12, atMinimum: true }}
+        rate2={{ down: 2000, monthly: 1700, months: 15 }}
+      />,
+    );
+    expect(container.querySelector('[data-plan="rate1"]')!.textContent).toContain('ดาวน์ขั้นต่ำ');
+    expect(container.querySelector('[data-plan="rate2"]')!.textContent).not.toContain('ขั้นต่ำ');
+  });
+
+  it('ไม่มีธง → "ดาวน์" เหมือนเดิม แม้ตัวเลขเท่าขั้นต่ำ', () => {
+    const { container } = render(<PlanTiles rate1={rate1} rate2={null} />);
+    expect(container.textContent).not.toContain('ขั้นต่ำ');
+    expect(container.textContent).toContain('ดาวน์');
+  });
+});
+
+describe('ProductCard สถานะ ②', () => {
+  const card: ProductGroup = {
+    id: 'u2',
+    kind: 'UNIT',
+    brand: 'Apple',
+    model: 'iPhone 16 Pro',
+    storage: '256GB',
+    condition: 'USED',
+    minPrice: 25900,
+    stockCount: 1,
+    monthlyPaymentFrom: 2100,
+    downAmount: 3700,
+    downAtMinimum: true,
+    installmentMonths: 12,
+    rate2: { down: 2000, monthly: 1700, months: 15 },
+    stock: { display: 'พร้อมขาย', tone: 'normal' },
+    images: [],
+    tags: [],
+  };
+  const showCard = (props: Partial<Parameters<typeof ProductCard>[0]> = {}) =>
+    render(
+      <MemoryRouter>
+        <ProductCard product={card} priceMode="installment" down={2000} {...props} />
+      </MemoryRouter>,
+    );
+
+  it('เรท 2 ถูกยกเป็นขั้นต่ำ (rate2.atMinimum) → กล่องเรท 2 ขึ้น "ดาวน์ขั้นต่ำ" + ฿2,000', () => {
+    const { container } = showCard({
+      down: 500,
+      product: {
+        ...card,
+        downAtMinimum: true,
+        rate2: { down: 2000, monthly: 1700, months: 15, atMinimum: true },
+      },
+    });
+    const tile = container.querySelector('[data-plan="rate2"]')!;
+    expect(tile.textContent).toContain('ดาวน์ขั้นต่ำ');
+    expect(tile.textContent).toContain('฿2,000');
+  });
+
+  it('เรท 1 ยกขึ้นเป็นขั้นต่ำ + เรท 2 ที่เงินที่ใส่ → สองกล่อง ป้ายขั้นต่ำที่กล่องบน', () => {
+    const { container } = showCard();
+    expect(container.querySelector('[data-plan="rate1"]')!.textContent).toContain('ดาวน์ขั้นต่ำ');
+    expect(container.querySelector('[data-plan="rate2"]')!.textContent).toContain('฿2,000');
+  });
+
+  it('ดาวน์เรท 2 มากกว่ากล่องบน → ยังสองกล่องในสถานะ ②', () => {
+    const { container } = showCard({
+      down: 10000,
+      product: {
+        ...card,
+        downAmount: 10000,
+        downAtMinimum: undefined,
+        rate2: { down: 10500, monthly: 1450, months: 15 },
+      },
+    });
+    expect(container.querySelectorAll('[data-plan]')).toHaveLength(2);
+    expect(container.querySelector('[data-plan="rate2"]')!.textContent).toContain('฿10,500');
+  });
+
+  // ป้าย "ดาวน์ขั้นต่ำ" มาจากธงของ API เท่านั้น — กรณีที่ตัวเลขกับธงไม่ตรงกัน (สเปค 2026-11-30 หัวข้อ 4)
+  it('เรท 2: เงิน 2,050 ได้ดาวน์ 2,100 (ปัดขึ้นหลักร้อย) ไม่มีธง → "ดาวน์" ไม่ใช่ "ดาวน์ขั้นต่ำ"', () => {
+    const { container } = showCard({
+      down: 2050,
+      product: { ...card, rate2: { down: 2100, monthly: 1690, months: 15 } },
+    });
+    const tile = container.querySelector('[data-plan="rate2"]')!;
+    expect(tile.textContent).toContain('฿2,100');
+    expect(tile.textContent).toContain('ดาวน์');
+    expect(tile.textContent).not.toContain('ขั้นต่ำ');
+  });
+
+  it('เรท 1: เงิน 2,000 แต่ดาวน์ 3,700 ไม่มีธง downAtMinimum → ไม่มี "ขั้นต่ำ"', () => {
+    const { container } = showCard({
+      down: 2000,
+      product: { ...card, downAmount: 3700, downAtMinimum: undefined },
+    });
+    const tile = container.querySelector('[data-plan="rate1"]')!;
+    expect(tile.textContent).toContain('฿3,700');
+    expect(tile.textContent).not.toContain('ขั้นต่ำ');
+  });
+
+  it('ไม่ได้พิมพ์เงินดาวน์ → กติกาเดิม (ดาวน์เรท 2 ไม่น้อยกว่า = กล่องเดียว)', () => {
+    const { container } = showCard({
+      down: null,
+      product: {
+        ...card,
+        downAmount: 3700,
+        downAtMinimum: undefined,
+        rate2: { down: 4200, monthly: 1900, months: 15 },
+      },
+    });
+    expect(container.querySelectorAll('[data-plan]')).toHaveLength(1);
+  });
+});

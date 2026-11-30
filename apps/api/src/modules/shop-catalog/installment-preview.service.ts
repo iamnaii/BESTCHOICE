@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import Decimal from 'decimal.js';
+import { downFromPct } from '@installment/shared';
 import type { ProductCategory } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { calcBcInstallment } from '../../utils/installment-calc.util';
@@ -37,6 +38,10 @@ export interface PreviewResult {
   allowedMonths?: number[];
   /** GFIN only — งวดตั้งต้นของเครื่อง: งวดเรท 2 ของราคากลาง ไม่มีแล้วเพดานกติกา OVER (ตัวเดียวกับใบเสนอราคาพนักงาน) */
   defaultMonths?: number;
+  /** ดาวน์ที่ส่งมาต่ำกว่าขั้นต่ำของเรทนั้น → คิดที่ขั้นต่ำ (มีเฉพาะเมื่อ true · สเปค 2026-11-30) — หน้าเว็บใช้ทำป้าย "ดาวน์ขั้นต่ำ" */
+  atMinimum?: boolean;
+  /** GFIN only — ดาวน์ขั้นต่ำของเรท 2 เป็นบาท (ช่องเงินดาวน์ของหน้ารายละเอียดใช้ขั้นต่ำที่ต่ำกว่าของสองเรท) */
+  minDownAmount?: number;
 }
 
 /**
@@ -46,6 +51,8 @@ export interface PreviewResult {
  *
  * ยังไม่ปิดทั้งหมด: ผู้เรียกที่ขอเรท 2 สองครั้งด้วยดาวน์ % ต่างกันยังคำนวณราคานั้นกลับได้จากเงินดาวน์สองค่า —
  * ปิดได้ด้วยการจำกัดดาวน์ % ของเรท 2 ซึ่งเปลี่ยนพฤติกรรมเครื่องคิด (รอเจ้าของตัดสิน)
+ * ดาวน์เรท 2 แบบบาท (สเปค 2026-11-30): ยอดจัด = ราคาขายเรท 2 − ดาวน์ ⇒ ค่างวดสองค่าที่ดาวน์ต่างกันก็คำนวณ
+ * ราคาขายเรท 2 กลับได้ในทำนองเดียวกัน (ระดับเดียวกับข้อข้างบน — ตัดสินพร้อมกัน)
  */
 export function toStorefrontPreview(result: PreviewResult): PreviewResult {
   if (result.provider !== 'GFIN') return result;
@@ -103,20 +110,29 @@ export class InstallmentPreviewService {
     const resolved = await resolveBcConfigForCategory(this.prisma, product.category);
     if (!resolved.found) return { available: false, reason: 'no_interest_config' };
 
+    const config = resolved.config!;
+    // สเปค 2026-11-30: ดาวน์ที่ส่งมาต่ำกว่าขั้นต่ำ → คิดที่ขั้นต่ำ + atMinimum (เดิมตอบ invalid) —
+    // ช่องเงินดาวน์ของหน้ารายละเอียดรับค่าต่ำกว่าขั้นต่ำเรท 1 ได้แล้ว (ขั้นต่ำของช่อง = ขั้นต่ำที่ต่ำกว่าของสองเรท)
+    const requestedAmount =
+      dto.customDownAmount !== undefined ? new Decimal(dto.customDownAmount) : undefined;
+    const requestedPct = dto.downPct !== undefined ? new Decimal(dto.downPct) : undefined;
+    const atMinimum =
+      requestedAmount !== undefined
+        ? requestedAmount.lt(downFromPct(installmentPrice, config.minDownPct))
+        : requestedPct !== undefined && requestedPct.lt(config.minDownPct);
     const result = calcBcInstallment({
       installmentPrice,
       months: dto.months,
-      downPct: dto.downPct !== undefined ? new Decimal(dto.downPct) : undefined,
-      customDownAmount:
-        dto.customDownAmount !== undefined ? new Decimal(dto.customDownAmount) : undefined,
-      config: resolved.config!,
+      downPct: atMinimum ? undefined : requestedPct,
+      customDownAmount: atMinimum ? undefined : requestedAmount,
+      config,
     });
 
     // The floor travels with every BC answer — valid or not — so the UI can
     // enforce it in the input instead of hardcoding a percentage that silently
     // goes stale the day the owner edits the rate table.
-    const minDownPct = resolved.config!.minDownPct.mul(100).toNumber();
-    const allowedMonths = [...resolved.config!.allowedMonths];
+    const minDownPct = config.minDownPct.mul(100).toNumber();
+    const allowedMonths = [...config.allowedMonths];
 
     if (!result.isValid) {
       return { available: false, reason: 'invalid', errors: result.errors, minDownPct, allowedMonths };
@@ -132,6 +148,7 @@ export class InstallmentPreviewService {
       totalWithVat: result.totalWithVat.toNumber(),
       financedAmount: result.financedAmount.toNumber(),
       months: dto.months,
+      ...(atMinimum ? { atMinimum: true } : {}),
     };
   }
 
@@ -198,13 +215,15 @@ export class InstallmentPreviewService {
       where: { months: plan.months, shopCommissionPct: commissionPct, deletedAt: null, isActive: true },
     });
 
-    // เว็บ shop ส่ง % เดียวกับเรท 1 มาได้ — เรท 2 ไม่รับดาวน์ต่ำกว่าขั้นต่ำ จึงยกขึ้นเป็นขั้นต่ำ (ใน computeShopGfinQuote)
+    // สเปค 2026-11-30: เว็บ shop ส่งเงินดาวน์เป็นบาท (customDownAmount) — ดาวน์เรท 2 = เท่าที่ส่ง ปัดขึ้นหลักร้อย ·
+    // เว็บรุ่นเก่าส่ง % ของเรท 1 — ต่ำกว่าขั้นต่ำเรท 2 ยกขึ้นเป็นขั้นต่ำ · ทั้งสองแบบตัดสินใน computeShopGfinQuote
     const quote = computeShopGfinQuote(plan, {
       product,
       salePrice: installmentPrice,
       settings,
       factor: factor ? toGfinFactorRow(factor) : null,
       downPct: dto.downPct !== undefined ? new Decimal(dto.downPct) : undefined,
+      downAmount: dto.customDownAmount,
     });
     if (!quote.ok) {
       return quote.errors
@@ -220,6 +239,8 @@ export class InstallmentPreviewService {
       financedAmount: quote.financedAmount,
       months: quote.months,
       ...termInfo,
+      minDownAmount: quote.minDownAmount,
+      ...(quote.atMinimum ? { atMinimum: true } : {}),
       // ราคาส่ง / ส่วนลดดาวน์ไม่ออกเว็บร้าน
     };
   }

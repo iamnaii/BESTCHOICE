@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { calculateDaysElapsed } from '../../../utils/date.util';
+import { storageGb } from '../../../utils/device-query-normalize.util';
 
 type AgingProduct = {
   name: string;
@@ -12,6 +13,18 @@ type AgingProduct = {
   createdAt: Date;
   costPrice: Prisma.Decimal;
 };
+
+const variantNames = new Intl.Collator('th', { numeric: true, sensitivity: 'accent' });
+
+function compareVariants(a: AgingProduct, b: AgingProduct) {
+  return (
+    variantNames.compare(a.model.trim() || a.name, b.model.trim() || b.name) ||
+    (storageGb(a.storage) ?? Number.MAX_SAFE_INTEGER) - (storageGb(b.storage) ?? Number.MAX_SAFE_INTEGER) ||
+    variantNames.compare(a.color ?? '', b.color ?? '') ||
+    a.name.localeCompare(b.name, 'th', { numeric: true }) ||
+    variantNames.compare(a.category, b.category)
+  );
+}
 
 export function stockAgeBuckets(products: AgingProduct[], now: Date) {
   const ranges = [
@@ -29,7 +42,7 @@ export function stockAgeBuckets(products: AgingProduct[], now: Date) {
     value: 0,
     groups: new Map<string, { name: string; category: string; quantity: number }>(),
   }));
-  for (const product of products) {
+  for (const product of [...products].sort(compareVariants)) {
     const days = Math.max(0, calculateDaysElapsed(product.stockInDate ?? product.createdAt, now));
     const bucket = buckets.find((range) => days <= range.max)!;
     const title = product.name || [product.brand, product.model].filter(Boolean).join(' ');
@@ -48,8 +61,6 @@ export function stockAgeBuckets(products: AgingProduct[], now: Date) {
   }
   return buckets.map(({ groups, ...bucket }) => ({
     ...bucket,
-    items: [...groups.values()].sort(
-      (a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name, 'th', { numeric: true }),
-    ),
+    items: [...groups.values()],
   }));
 }

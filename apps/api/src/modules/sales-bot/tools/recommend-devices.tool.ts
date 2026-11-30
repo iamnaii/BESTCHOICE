@@ -2,7 +2,7 @@ import { hydratePublicListingGalleries } from '../../../utils/public-listing-gal
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { normalizeStorage } from '../../../utils/device-query-normalize.util';
+import { normalizeStorage, storageGb } from '../../../utils/device-query-normalize.util';
 import { DEMO_NAME_PREFIX, SHOP_BRAND, SHOP_PHONE_CATEGORIES } from '../../../utils/product-readiness.util';
 import { readBoolFlag } from '../../../utils/config.util';
 import { compareDevices, findDeviceSpec, type DeviceSpec } from '../data/device-specs';
@@ -173,14 +173,7 @@ interface Candidate {
   closest: { label: RateLabel; rate: InstallmentRateOption; overBy: { down: number; monthly: number } };
 }
 
-/** '128GB' → 128, '1TB' → 1024, '' / ไม่ใช่ตัวเลข → null */
-export function storageGb(storage: string | null | undefined): number | null {
-  const m = normalizeStorage(storage).match(/^(\d+(?:\.\d+)?)(GB|TB)?$/);
-  if (!m) return null;
-  const n = Number(m[1]);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return m[2] === 'TB' ? n * 1024 : n;
-}
+export { storageGb };
 
 const toBudget = (v: unknown): number | null => {
   const n = Number(v);

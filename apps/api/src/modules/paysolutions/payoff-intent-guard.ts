@@ -52,3 +52,8 @@ export async function lockPayoffIntent(
 export function openPayoffIntentMessage(expiresAt: Date): string {
   return `มี QR ปิดยอดของสัญญานี้ที่สร้างไว้แล้ว ใช้ได้ถึง ${formatDateTime(expiresAt)} น. — ถ้าชำระไปแล้ว กด "กลับไปดูสัญญา" ด้านล่าง แล้วกด "ประวัติชำระเงิน" เพื่อดูผล · ถ้ายังไม่ได้ชำระ กรุณารอให้เลยเวลานั้นแล้วกดชำระใหม่`;
 }
+
+/** CRM ก้อน 3 — ข้อความเดียวกันสำหรับลูกค้าหน้าร้าน (ไม่อ้างปุ่ม "กลับไปดูสัญญา" ของหน้า LINE) */
+export function openPayoffIntentShopMessage(expiresAt: Date): string {
+  return `มี QR ปิดยอดของสัญญานี้ที่สร้างไว้แล้ว ใช้ได้ถึง ${formatDateTime(expiresAt)} น. — ถ้าชำระไปแล้ว ดูผลได้ที่ประวัติชำระเงินของสัญญา · ถ้ายังไม่ได้ชำระ กรุณารอให้เลยเวลานั้นแล้วกดชำระใหม่`;
+}

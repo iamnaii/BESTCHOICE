@@ -60,6 +60,13 @@ describe('LiffAfterSalesService', () => {
     service = new LiffAfterSalesService(prisma);
   });
 
+  it('CRM ก้อน 3: getCasesForCustomer ใช้รหัสลูกค้าที่ส่งมาตรง — ไม่ค้นแถว LINE', async () => {
+    const res = await service.getCasesForCustomer('c-shop');
+    expect(res).toEqual({ linked: true, cases: [] });
+    expect(prisma.customerLineLink.findFirst).not.toHaveBeenCalled();
+    expect(prisma.afterSalesCase.findMany.mock.calls[0][0].where.customerId).toBe('c-shop');
+  });
+
   it.each([null, 'SHOP', 'SUPPLIER_CLAIM'])(
     'does not expose retained %s estimate through customer LIFF',
     async (estimatedCostPayer) => {

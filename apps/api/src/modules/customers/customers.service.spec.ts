@@ -442,6 +442,7 @@ describe('CustomersService.remove — block if open contracts', () => {
         update: jest.fn((args) => Promise.resolve({ id: 'c1', ...args.data })),
       },
       contract: { count: jest.fn() },
+      shopAccountSession: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     };
     const mod: TestingModule = await Test.createTestingModule({
       providers: [
@@ -476,12 +477,17 @@ describe('CustomersService.remove — block if open contracts', () => {
       where: { id: 'c1' },
       data: { deletedAt: expect.any(Date) },
     });
+    expect(prisma.shopAccountSession.updateMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({ customerId: 'c1', status: 'ACTIVE', revokedAt: null }),
+      data: expect.objectContaining({ revokeReason: 'CUSTOMER_DELETED', revokedById: null }),
+    });
   });
 
   it('throws BadRequestException if customer has open contracts', async () => {
     prisma.contract.count.mockResolvedValue(2);
     await expect(service.remove('c1')).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.customer.update).not.toHaveBeenCalled();
+    expect(prisma.shopAccountSession.updateMany).not.toHaveBeenCalled();
   });
 });
 

@@ -22,11 +22,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { LIFF_ERRORS } from '@/constants/liff-errors';
 import { queryErrorMessage } from '@/lib/query-error-message';
 import { liffMutationErrorMessage } from './liff-mutation-error';
-import { earlyPayoffDiscountCopy } from './early-payoff-copy';
-
-import type {
-  LiffEarlyPayoffQuote as EarlyPayoffQuote,
-  LiffContractResponse,
+import {
+  earlyPayoffAmounts,
+  earlyPayoffDiscountCopy,
+  type LiffEarlyPayoffQuote as EarlyPayoffQuote,
+  type LiffContractResponse,
 } from '@installment/shared';
 
 const PAYOFF_ELIGIBLE_STATUSES = ['ACTIVE', 'OVERDUE', 'DEFAULT'];
@@ -283,9 +283,7 @@ export default function LiffEarlyPayoff() {
   // is VAT-inclusive while remainingPrincipal+remainingInterest are ex-VAT —
   // mixing them makes (ยอดเต็ม − ส่วนลด) ≠ ยอดชำระ by the VAT delta.
   // Derive base from the same VAT-inclusive bucket as totalPayoff instead.
-  const baseBeforeDiscount =
-    quote.totalPayoff + quote.discount - quote.unpaidLateFees + quote.partiallyPaidCredit;
-  const savings = quote.discount + quote.partiallyPaidCredit;
+  const { baseBeforeDiscount, savings, fullWithFees } = earlyPayoffAmounts(quote);
   // ข้อความส่วนลดตามยอดจริง — ฝ่ายบัญชี 18.1: ส่วนลดอาจเป็น 0 เมื่อทุกงวดถึงกำหนดแล้ว
   const copy = earlyPayoffDiscountCopy({
     discount: quote.discount,
@@ -363,7 +361,7 @@ export default function LiffEarlyPayoff() {
               <span className="text-emerald-800">
                 ประหยัด <span className="font-semibold">฿{formatNumber(savings)}</span> จากยอดเต็ม{' '}
                 <span className="line-through text-emerald-600/70 font-mono">
-                  ฿{formatNumber(baseBeforeDiscount + quote.unpaidLateFees)}
+                  ฿{formatNumber(fullWithFees)}
                 </span>
               </span>
             </div>

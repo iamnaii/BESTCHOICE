@@ -1,4 +1,4 @@
-import type { LiffPayAllocationLine, LiffPayAmountKind } from '@installment/shared';
+import type { LiffPayAllocationLine, LiffPayAmountKind } from './liff-types';
 
 /**
  * Task 42 (คำตัดสินเจ้าของ #44) — ถ้อยคำของหน้า `/pay/:token` ตามข้อมูลที่ server ส่ง (`GET /line-oa/pay/:token`) — หน้าเว็บไม่เดาจากยอด

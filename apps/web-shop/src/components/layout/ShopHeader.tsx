@@ -3,15 +3,53 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { Menu, Search, User, X } from '@/lib/icons';
 import { cn } from '@/lib/utils';
 import { shopInfo } from '@/lib/copy';
+import { showContractMenuBadge } from '@/lib/contract-menu-badge';
 
-const NAV_LINKS = [
+interface NavLink {
+  to: string;
+  label: string;
+  /** ป้ายข้อความเล็กหลังชื่อ (เมนูหลักต้องไม่มีไอคอน — navigation-icons.test) */
+  badge?: string;
+  /** ป้ายแสดงเมื่อไร (ไม่ระบุ = แสดงตลอด) */
+  badgeShown?: (now: Date) => boolean;
+  /** หน้า "สัญญาของฉัน" โหลดหน้าใหม่ทั้งหน้า — ตัวติดตามโฆษณาที่โหลดบนหน้าร้านไม่ติดไป (CRM ก้อน 3) */
+  reloadDocument?: boolean;
+}
+
+const NAV_LINKS: NavLink[] = [
   { to: '/', label: 'หน้าหลัก' },
   { to: '/products', label: 'สินค้าทั้งหมด' },
   { to: '/sell', label: 'ขาย/เทิร์น iPhone' },
   { to: '/promotions', label: 'โปรโมชัน' },
   { to: '/how-it-works', label: 'วิธีผ่อน' },
+  {
+    to: '/contract',
+    label: 'สัญญาของฉัน',
+    badge: 'ใหม่',
+    badgeShown: showContractMenuBadge,
+    reloadDocument: true,
+  },
   { to: '/contact', label: 'ติดต่อ' },
 ];
+
+/** ข้อความป้ายของเมนูนี้ ณ เวลา `now` · null = ไม่แสดง */
+function navBadge(link: NavLink, now: Date): string | null {
+  if (!link.badge) return null;
+  return !link.badgeShown || link.badgeShown(now) ? link.badge : null;
+}
+
+/** ป้ายหลังชื่อเมนู พร้อมช่องว่างจริงข้างหน้า (ชื่อที่โปรแกรมอ่านหน้าจออ่าน = "สัญญาของฉัน ใหม่") · null = ไม่แสดงอะไร */
+function NavBadge({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <>
+      {' '}
+      <span className="inline-flex items-center rounded-full bg-promo px-1.5 py-0.5 align-middle font-head text-[0.6875rem] font-bold leading-snug text-promo-foreground">
+        {text}
+      </span>
+    </>
+  );
+}
 
 /**
  * White bar with a hairline bottom border (guide §3 point 1): ink text,
@@ -20,6 +58,7 @@ const NAV_LINKS = [
  * it reads as the action without competing with the product cards below.
  */
 export default function ShopHeader() {
+  const now = new Date();
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -103,6 +142,7 @@ export default function ShopHeader() {
               <Link
                 key={l.to}
                 to={l.to}
+                reloadDocument={l.reloadDocument}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'relative py-1 leading-snug transition-colors',
@@ -113,6 +153,7 @@ export default function ShopHeader() {
                 )}
               >
                 {l.label}
+                <NavBadge text={navBadge(l, now)} />
               </Link>
             );
           })}
@@ -185,10 +226,12 @@ export default function ShopHeader() {
               <li key={l.to}>
                 <Link
                   to={l.to}
+                  reloadDocument={l.reloadDocument}
                   className="block py-3 font-head text-base leading-snug text-foreground/80 hover:text-primary border-b border-border last:border-0"
                   onClick={() => setMenuOpen(false)}
                 >
                   {l.label}
+                  <NavBadge text={navBadge(l, now)} />
                 </Link>
               </li>
             ))}

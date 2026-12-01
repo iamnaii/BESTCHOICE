@@ -16,7 +16,7 @@ import { Request } from 'express';
 import { LiffApiService } from './liff-api.service';
 import { PaymentLinkService } from './payment-links/payment-link.service';
 import { ContractPaymentService } from '../contracts/contract-payment.service';
-import { dAdd, dRound, toNum } from '../../utils/decimal.util';
+import { toCustomerPayoffQuote } from './services/customer-portal.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SkipCsrf } from '../../guards/skip-csrf.decorator';
 import { LiffTokenGuard, LiffRequest } from './guards/liff-token.guard';
@@ -166,11 +166,8 @@ export class LiffApiController {
       throw new NotFoundException('ไม่พบสัญญา');
     }
 
-    // Rate limit: max 5 active payment links per contract in 24 hours
-    const recentLinks = await this.liffApiService.countRecentPaymentLinks(dto.contractId);
-    if (recentLinks >= 5) {
-      throw new BadRequestException('สร้างลิงก์ชำระเงินได้สูงสุด 5 ครั้งต่อ 24 ชั่วโมง');
-    }
+    // Rate limit: max 5 payment links per contract in 24 hours — กติกาเดียวที่แกน (CRM ก้อน 3)
+    await this.liffApiService.assertPaymentLinkQuota(dto.contractId);
 
     const result = await this.paymentLinkService.createPaymentLink(dto.contractId);
     return { url: result.url, token: result.token };
@@ -203,27 +200,8 @@ export class LiffApiController {
     await this.contractPaymentService.assertNoPendingBankRefundForPayoff(contractId, 'customer');
 
     const quote = await this.contractPaymentService.getEarlyPayoffQuote(contractId);
-    // Map service field names → LiffEarlyPayoffQuote (shared/liff-types.ts).
-    // The admin endpoint (/contracts/:id/early-payoff-quote) keeps the raw service
-    // shape; LIFF wants the customer-facing breakdown (principal / interest /
-    // discount / credit) without exposing internal cost/profit terminology.
-    return {
-      remainingMonths: quote.remainingMonths,
-      dueMonths: quote.dueMonths,
-      discountPct: quote.discountPct,
-      remainingPrincipal: quote.remainingCost,
-      remainingInterest: Math.max(0, quote.grossProfit),
-      discount: quote.discountAmount,
-      // PR5ข: เงินรับล่วงหน้าถังรวมที่ยอดปิดหัก รวมในแถว "หักยอดชำระบางส่วน" (ข้อความเดิม) ⇒ "ยอดเต็มก่อนหักส่วนลด"
-      // บนไลน์ (= ยอดที่ต้องชำระ + ส่วนลด − ค่าปรับ + ยอดนี้) ยังเท่ายอดค้างเต็ม
-      partiallyPaidCredit: dRound(
-        dAdd(quote.advancePayment, quote.advanceBalanceApplied),
-      ).toNumber(),
-      unpaidLateFees: quote.unpaidLateFees,
-      totalPayoff: quote.totalPayoff,
-      contractNumber: contract.contractNumber,
-      customerName: customer.name,
-    };
+    // Map service field names → LiffEarlyPayoffQuote — ตัวแปลงเดียวที่แกน (หน้าร้านใช้ตัวเดียวกัน)
+    return toCustomerPayoffQuote(quote, contract.contractNumber, customer.name);
   }
 
   @Post('liff/early-payoff')
@@ -299,48 +277,10 @@ export class LiffApiController {
   async getLiffReceipts(@Req() req: Request) {
     const lineId = (req as unknown as LiffRequest).liffUserId;
 
-    const customer = await this.liffApiService.findCustomerByLineId(lineId);
-    if (!customer) throw new NotFoundException('ไม่พบข้อมูลลูกค้า');
-
-    const receipts = await this.prisma.receipt.findMany({
-      where: {
-        contract: { customerId: customer.id, deletedAt: null },
-        isVoided: false,
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-      select: {
-        id: true,
-        receiptNumber: true,
-        receiptType: true,
-        amount: true,
-        paidDate: true,
-        paymentMethod: true,
-        installmentNo: true,
-        fileUrl: true,
-        contractId: true,
-      },
-    });
-
-    // Resolve contract numbers
-    const contractIds = [...new Set(receipts.map((r) => r.contractId))];
-    const contracts = await this.prisma.contract.findMany({
-      where: { id: { in: contractIds } },
-      select: { id: true, contractNumber: true },
-    });
-    const contractMap = new Map(contracts.map((c) => [c.id, c.contractNumber]));
-
-    return receipts.map((r) => ({
-      id: r.id,
-      receiptNumber: r.receiptNumber,
-      receiptType: r.receiptType,
-      amount: toNum(r.amount),
-      paidDate: r.paidDate.toISOString(),
-      paymentMethod: r.paymentMethod,
-      installmentNo: r.installmentNo,
-      contractNumber: contractMap.get(r.contractId) || '-',
-      hasFile: !!r.fileUrl,
-    }));
+    // CRM ก้อน 3 — คำค้นย้ายเข้า CustomerPortalService.getReceipts (หน้าร้านใช้ตัวเดียวกัน) · คำตอบรูปเดิม
+    const receipts = await this.liffApiService.findCustomerReceipts(lineId);
+    if (!receipts) throw new NotFoundException('ไม่พบข้อมูลลูกค้า');
+    return receipts;
   }
 
   // GET liff/receipts/:receiptId/download → LiffDownloadController (Task 22 M-3)

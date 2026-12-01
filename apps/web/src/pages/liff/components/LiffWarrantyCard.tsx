@@ -1,9 +1,8 @@
 import { useId, useState, type ReactNode } from 'react';
 import { FileText, RefreshCw, Shield, ShieldCheck, ShieldOff } from '@/lib/icons';
-import type { LiffDeviceWarranty } from '@installment/shared';
+import { warrantyTimeline, type LiffDeviceWarranty } from '@installment/shared';
 import { formatDateMedium } from '@/utils/formatters';
 import { liffDownloadPath, onLiffDownloadClick } from '@/lib/liff-download';
-import { warrantyTimeline } from './warranty-timeline';
 import WarrantyTermsSheet from './WarrantyTermsSheet';
 import { LIFF_BRANCH_PHONE } from '../liff-contact';
 

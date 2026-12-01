@@ -98,6 +98,20 @@
           ]
         },
         {
+          "source": "/contract",
+          "headers": [
+            { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+            { "key": "Referrer-Policy", "value": "strict-origin" }
+          ]
+        },
+        {
+          "source": "/contract/**",
+          "headers": [
+            { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+            { "key": "Referrer-Policy", "value": "strict-origin" }
+          ]
+        },
+        {
           "source": "/site.webmanifest",
           "headers": [
             { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" }

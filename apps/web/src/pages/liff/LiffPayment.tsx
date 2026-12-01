@@ -24,8 +24,12 @@ import { liffMutationErrorMessage } from './liff-mutation-error';
 import { useLiffInit } from '@/hooks/useLiffInit';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 
-import { liffPayIntentRequest, type LiffPaymentLinkData as PaymentLinkData } from '@installment/shared';
-import { payAllocationLineLabel, payAmountLabel } from './pay-link-display';
+import {
+  liffPayIntentRequest,
+  payAllocationLineLabel,
+  payAmountLabel,
+  type LiffPaymentLinkData as PaymentLinkData,
+} from '@installment/shared';
 
 interface PaymentIntentResult {
   success: boolean;

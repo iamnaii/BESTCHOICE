@@ -279,6 +279,7 @@ export const WIPE_TABLES: ReadonlySet<string> = new Set([
   'broadcast_messages',
   'call_logs',
   'chatbot_otp_requests',
+  'shop_account_sessions', // CRM ก้อน 3 — session หน้าร้าน (อ้างลูกค้าที่เก็บไว้ · ลูกค้ายืนยันใหม่ได้)
   'commission_payouts',
   'contract_cancellations',
   'contract_daily_snapshots',

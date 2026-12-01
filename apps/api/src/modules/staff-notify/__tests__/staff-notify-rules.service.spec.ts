@@ -22,14 +22,14 @@ beforeEach(() => {
 });
 
 describe('StaffEventCatalog', () => {
-  it('has the 18 events of spec §5 + §13.4 with their default routing', () => {
+  it('has the 19 events of spec §5 + §13.4 + CRM ก้อน 3 with their default routing', () => {
     expect(STAFF_EVENT_CATALOG.map((c) => c.key)).toEqual([
       'recurring_bill', 'expense.pending_approval', 'ap.due', 'petty_cash.replenish',
       'chat.handoff', 'chat.slip_review', 'chat.slip_sla', 'chat.web_inquiry',
       'stock.low', 'cash_close.missed', 'cash_close.awaiting',
       'sale.completed', 'contract.activated',
       'overdue.owner_alert', 'auth.new_device_login',
-      'report.owner_daily', 'collections.daily_summary', 'sms.credit_low',
+      'report.owner_daily', 'collections.daily_summary', 'sms.credit_low', 'shop.otp_budget',
     ]);
     expect(catalogItem('stock.low').defaults).toEqual({ enabled: true, roles: ['OWNER', 'BRANCH_MANAGER'], branchScoped: true, includeGroup: false });
     expect(catalogItem('chat.handoff')).toMatchObject({ defaults: { roles: ['OWNER', 'FINANCE_MANAGER'], includeGroup: true }, dedupeWindowHours: 1 });
@@ -48,7 +48,7 @@ describe('StaffEventCatalog', () => {
 describe('StaffNotifyRulesService', () => {
   it('R1 no row → every key = catalog defaults', async () => {
     const rules = await service.getEffectiveRules();
-    expect(Object.keys(rules)).toHaveLength(18);
+    expect(Object.keys(rules)).toHaveLength(19);
     expect(await service.getRule('stock.low')).toEqual({ enabled: true, roles: ['OWNER', 'BRANCH_MANAGER'], branchScoped: true, includeGroup: false });
     expect(prisma.systemConfig.findFirst).toHaveBeenCalledWith({ where: { key: STAFF_NOTIFY_RULES_KEY, deletedAt: null }, select: { value: true } });
   });
@@ -71,13 +71,13 @@ describe('StaffNotifyRulesService', () => {
     expect(rules2['stock.low'].roles).toEqual(['OWNER']);
   });
 
-  it('R4 saveRules validates, stores all 18 keys and audits', async () => {
+  it('R4 saveRules validates, stores all 19 keys and audits', async () => {
     const saved = await service.saveRules({ 'stock.low': { enabled: true, roles: ['OWNER', 'SALES'], branchScoped: false, includeGroup: false } }, 'u1');
     expect(saved['stock.low']).toEqual({ enabled: true, roles: ['OWNER', 'SALES'], branchScoped: false, includeGroup: false });
     const upsert = prisma.systemConfig.upsert.mock.calls[0][0];
     expect(upsert.where).toEqual({ key: STAFF_NOTIFY_RULES_KEY });
     const stored = JSON.parse(upsert.create.value);
-    expect(Object.keys(stored)).toHaveLength(18);
+    expect(Object.keys(stored)).toHaveLength(19);
     expect(stored['chat.handoff']).toEqual(catalogItem('chat.handoff').defaults);
     expect(upsert.update).toMatchObject({ value: upsert.create.value, deletedAt: null });
     expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'STAFF_NOTIFY_RULES_UPDATED', entity: 'system_config', entityId: STAFF_NOTIFY_RULES_KEY, userId: 'u1' }));

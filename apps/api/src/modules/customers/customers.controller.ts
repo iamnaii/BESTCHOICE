@@ -408,6 +408,17 @@ export class CustomersController {
   }
 
   /**
+   * CRM ก้อน 3 — ปุ่ม "ยกเลิกการเข้าระบบหน้าร้านทุกเครื่อง" ในฟอร์มแก้ไขลูกค้า (หน้าจอมาใน PR ข-2): ยกเลิก session หน้าร้านที่ยังใช้ได้ทั้งหมด
+   * ของลูกค้า · roles เท่าทางยกเลิกผูก LINE ของพนักงาน (OWNER/BM ไม่จำกัดสาขา) · audit `SHOP_ACCOUNT_SESSIONS_REVOKED` ·
+   * ตอบ 201 `{ id, revokedCount }` (ใต้ managed: `{ id, revokedCount }` เช่นกัน — access-party-boundaries)
+   */
+  @Post(':id/shop-account-sessions/revoke')
+  @Roles('OWNER', 'BRANCH_MANAGER')
+  revokeShopAccountSessions(@Param('id') id: string, @CurrentUser() user: { id: string }) {
+    return this.customersService.revokeShopAccountSessionsByStaff(id, { id: user.id });
+  }
+
+  /**
    * รวมผู้สนใจอัตโนมัติจากแชท (:id) เข้าลูกค้าเดิม (:targetId) — ใช้ตอนเติมเบอร์แล้วซ้ำ (สเปค 3.3 ข)
    *
    * ปลายทางเป็น "ผู้สนใจอัตโนมัติ" อีกคนได้ (Ruling R22): คำใบ้ "อาจเป็นคนเดียวกัน" ชี้ทิศทางรวม

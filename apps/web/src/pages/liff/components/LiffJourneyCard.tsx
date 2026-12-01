@@ -1,7 +1,11 @@
 import { CalendarDays, Check, ShieldCheck } from '@/lib/icons';
-import type { LiffContractJourney } from '@installment/shared';
+import {
+  journeyFootnote,
+  journeyProgressIndex,
+  journeySteps,
+  type LiffContractJourney,
+} from '@installment/shared';
 import { formatDateMedium } from '@/utils/formatters';
-import { journeyFootnote, journeyProgressIndex, journeySteps } from './contract-journey';
 
 interface Props {
   journey: LiffContractJourney;

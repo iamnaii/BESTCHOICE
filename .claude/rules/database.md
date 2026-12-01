@@ -17,6 +17,7 @@ deletedAt DateTime?
 - **One-time tokens** (PasswordResetToken, InviteToken, CustomerAccessToken, ChatbotOtpRequest) — ไม่มี `updatedAt`/`deletedAt` เพราะ use-once + TTL cleanup
 - **Idempotency records** (ProcessedWebhookEvent) — มีแค่ `processedAt` เป็น createdAt-equivalent. Immutable, retention via cron
 - **Append-only event logs** (ChatMessage, CallLog, BroadcastMessage receipts) — ไม่มี `updatedAt` เพราะ events ไม่แก้หลัง insert
+- **ตารางผสม: one-time token + ประวัติ** (ShopAccountSession — `shop_account_sessions` · CRM ก้อน 3) — มีครบ `createdAt`/`updatedAt`/`deletedAt` แต่**แถว `PENDING`** (token ชั่วคราวระหว่างรอรหัส SMS · ใช้ครั้งเดียว) ที่หมดอายุเกิน 1 วันถูก**ลบจริง**ด้วย cron `ShopAccountSessionService.cleanupExpiredPending` (ข้อยกเว้นแบบ one-time token) · **แถว `ACTIVE` ไม่ลบ** — ยกเลิกด้วย `revokedAt`/`revokeReason` (ประวัติการเข้าระบบ) · PENDING ที่ยืนยันแล้วปิดด้วย `deletedAt` ในธุรกรรมเดียวกับการสร้างแถว ACTIVE · `///` ใน schema บอกเหตุผล
 
 **Rule**: ถ้า model ใหม่ควรยกเว้นต้องมี `///` comment อธิบายเหตุผล เช่น `/// Immutable audit log — updatedAt/deletedAt intentionally omitted`
 

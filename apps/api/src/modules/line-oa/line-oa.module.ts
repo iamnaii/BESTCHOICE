@@ -13,6 +13,7 @@ import { LineLoginController } from './line-login.controller';
 import { BroadcastController } from './broadcast.controller';
 import { LineOaService } from './line-oa.service';
 import { LiffApiService } from './liff-api.service';
+import { CustomerPortalService } from './services/customer-portal.service';
 import { LiffDownloadTicketService } from './services/liff-download-ticket.service';
 import { LineWebhookGuard } from './line-webhook.guard';
 import { LiffTokenGuard } from './guards/liff-token.guard';
@@ -70,6 +71,7 @@ import { CustomerJourneyModule } from '../customer-journey/customer-journey.modu
   providers: [
     LineOaService,
     LiffApiService,
+    CustomerPortalService,
     LiffDownloadTicketService,
     LiffWarrantyService,
     LiffAfterSalesService,
@@ -89,6 +91,9 @@ import { CustomerJourneyModule } from '../customer-journey/customer-journey.modu
   exports: [
     LineOaService,
     LiffApiService,
+    CustomerPortalService,
+    LiffWarrantyService,
+    LiffAfterSalesService,
     PromptPayQrService,
     PaymentLinkService,
     RichMenuService,

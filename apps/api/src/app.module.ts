@@ -128,6 +128,7 @@ import { ShopAuthSocialModule } from './modules/shop-auth-social/shop-auth-socia
 import { ShopLineChatModule } from './modules/shop-line-chat/shop-line-chat.module';
 import { ShopOrdersModule } from './modules/shop-orders/shop-orders.module';
 import { ShopMeModule } from './modules/shop-me/shop-me.module';
+import { ShopAccountModule } from './modules/shop-account/shop-account.module';
 import { ShopCsModule } from './modules/shop-cs/shop-cs.module';
 import { ShopBuybackModule } from './modules/shop-buyback/shop-buyback.module';
 import { ShopPublicConfigModule } from './modules/shop-public-config/shop-public-config.module';
@@ -373,6 +374,7 @@ import { AppCacheModule } from './cache/cache.module';
     ShopOrdersModule,
     // Online Shop — customer address book (/api/shop/me/addresses) (Phase 2)
     ShopMeModule,
+    ShopAccountModule,
     // Online Shop — customer service (cancel + refund request) (Phase 3)
     ShopCsModule,
     // Online Shop — product reviews (verified purchase + moderation) (Phase 3)

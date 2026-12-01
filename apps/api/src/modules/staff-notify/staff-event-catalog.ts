@@ -22,7 +22,8 @@ export type StaffEventKey =
   | 'auth.new_device_login'
   | 'report.owner_daily'
   | 'collections.daily_summary'
-  | 'sms.credit_low';
+  | 'sms.credit_low'
+  | 'shop.otp_budget';
 
 /** บทบาทที่ตั้งเป็นผู้รับได้ (ไม่มี VIEWER — อ่านอย่างเดียว ไม่รับงาน) */
 export type StaffRole = 'OWNER' | 'FINANCE_MANAGER' | 'ACCOUNTANT' | 'BRANCH_MANAGER' | 'SALES';
@@ -244,6 +245,18 @@ export const STAFF_EVENT_CATALOG: readonly StaffEventCatalogItem[] = [
     defaults: rule(['OWNER']),
     dedupeWindowHours: 20,
     sample: { title: 'SMS credit ใกล้หมด', lines: ['เหลือ 42 เครดิต'], link: '/notifications' },
+  },
+  {
+    key: 'shop.otp_budget',
+    group: 'ระบบ',
+    label: 'งบรหัส SMS หน้าร้านใกล้หมด',
+    description: 'เมื่อวันนี้ส่งรหัสยืนยันตัวตนทางหน้าร้านถึง 80% ของงบรายวัน',
+    defaults: rule(['OWNER']),
+    dedupeWindowHours: 20,
+    sample: {
+      title: 'งบรหัส SMS หน้าร้านใช้ไปแล้ว 80%',
+      lines: ['วันนี้ส่งรหัสยืนยันตัวตนทางหน้าร้านไปแล้ว 80 จาก 100 ข้อความ'],
+    },
   },
 ];
 

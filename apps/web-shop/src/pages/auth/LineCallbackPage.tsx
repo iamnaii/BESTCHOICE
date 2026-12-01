@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { MessageCircle } from '@/lib/icons';
+import { Smartphone } from '@/lib/icons';
 import ShopLayout from '@/components/layout/ShopLayout';
 import { Button, Card, CardBody, Container, LoadingState, Stack } from '@/components';
 import { api } from '@/lib/api';
-import { copy, shopInfo } from '@/lib/copy';
+import { copy } from '@/lib/copy';
 import { useAuth } from '@/hooks/useAuth';
-import {
-  LINE_LOGIN_RETURN_TO_KEY,
-  LINE_LOGIN_STATE_KEY,
-  sanitizeReturnTo,
-} from './LoginPage';
+import { LINE_LOGIN_RETURN_TO_KEY, LINE_LOGIN_STATE_KEY, sanitizeReturnTo } from './LoginPage';
 
 interface SocialLoginResult {
   customer: {
@@ -88,9 +84,9 @@ export default function LineCallbackPage() {
               <CardBody>
                 <Stack gap={4}>
                   <div className="leading-snug">
-                    <h2 className="text-lg font-semibold">
+                    <h1 className="text-lg font-semibold">
                       {status === 'not-linked' ? copy.login.notLinkedTitle : copy.login.errorTitle}
-                    </h2>
+                    </h1>
                     <p className="mt-2 text-sm text-muted-foreground">
                       {status === 'not-linked'
                         ? copy.login.notLinkedDescription
@@ -98,12 +94,17 @@ export default function LineCallbackPage() {
                     </p>
                   </div>
                   {status === 'not-linked' && (
-                    <Button asChild variant="line" size="lg" fullWidth>
-                      <a href={shopInfo.lineUrl} target="_blank" rel="noopener noreferrer">
-                        <MessageCircle className="size-5" aria-hidden="true" />
-                        ทักไลน์ {shopInfo.lineHandle}
-                      </a>
-                    </Button>
+                    <div className="space-y-2">
+                      <p className="text-sm font-semibold text-foreground leading-snug">
+                        {copy.login.notLinkedPhonePrompt}
+                      </p>
+                      <Button asChild size="lg" fullWidth>
+                        <Link to="/contract" reloadDocument>
+                          <Smartphone className="size-5" aria-hidden="true" />
+                          {copy.login.phoneCta}
+                        </Link>
+                      </Button>
+                    </div>
                   )}
                   <Button asChild variant="outline" size="lg" fullWidth>
                     <Link to="/login">{copy.login.backToLogin}</Link>

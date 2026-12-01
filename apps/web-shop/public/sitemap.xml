@@ -2,6 +2,8 @@
 <!-- Static sitemap for primary marketing/SEO pages.
      Routes under /apply, /checkout, /orders, /account are intentionally
      excluded — they are disallowed in robots.txt (user flows, not content).
+     /contract/* (สัญญาของฉัน · CRM ก้อน 3) is excluded too — noindex via
+     X-Robots-Tag in firebase.json (not robots.txt, so Google can read the noindex).
      Product detail URLs (in-stock phones) are appended at deploy time by
      scripts/prerender.mjs — this file stays the static 14-page list. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

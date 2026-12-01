@@ -707,11 +707,17 @@ describe('LiffApiService', () => {
     });
   });
 
-  describe('countRecentPaymentLinks', () => {
-    it('counts links created in last 24 hours', async () => {
+  describe('assertPaymentLinkQuota (CRM ก้อน 3 — เรียกแกน)', () => {
+    it('ครบ 5 ลิงก์ใน 24 ชม. = 400 ข้อความเดิม', async () => {
+      prisma.paymentLink.count.mockResolvedValue(5);
+      await expect(service.assertPaymentLinkQuota('con1')).rejects.toThrow(
+        'สร้างลิงก์ชำระเงินได้สูงสุด 5 ครั้งต่อ 24 ชั่วโมง',
+      );
+    });
+
+    it('ยังไม่ครบ = ผ่าน', async () => {
       prisma.paymentLink.count.mockResolvedValue(3);
-      const result = await service.countRecentPaymentLinks('con1');
-      expect(result).toBe(3);
+      await expect(service.assertPaymentLinkQuota('con1')).resolves.toBeUndefined();
     });
   });
 

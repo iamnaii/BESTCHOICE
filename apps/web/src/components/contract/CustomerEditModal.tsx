@@ -27,6 +27,10 @@ import {
   FinanceLineStatusRow,
   type FinanceLineStatus,
 } from '@/components/customer/FinanceLineStatusRow';
+import {
+  ShopAccessStatusRow,
+  type ShopAccountStatus,
+} from '@/components/customer/ShopAccessStatusRow';
 import { formControlClass, formLabelClass } from '@/components/ui/form-styles';
 
 interface CustReferenceData {
@@ -52,7 +56,7 @@ interface Props {
   customerBasic: { name: string; phone: string };
   onClose: () => void;
   onSuccess: () => void;
-  /** สิทธิ์ปุ่ม "ยกเลิกการผูก" LINE น้องเบส — หน้าสัญญาส่ง canEditMaster ตัวเดียวกับที่เปิดฟอร์มนี้ · ไม่ส่ง = ซ่อน */
+  /** สิทธิ์ปุ่ม "ยกเลิกการผูก" LINE น้องเบส และ "ยกเลิกการเข้าระบบหน้าร้านทุกเครื่อง" — หน้าสัญญาส่ง canEditMaster ตัวเดียวกับที่เปิดฟอร์มนี้ · ไม่ส่ง = ซ่อน */
   canUnlinkFinanceLine?: boolean;
 }
 
@@ -73,6 +77,8 @@ export default function CustomerEditModal({
   const [loadedFull, setLoadedFull] = useState(false);
   // Task 27 — สถานะ LINE น้องเบสจาก GET /customers/:id (แถว OTP) · null = ไม่รู้ (ทางสำรอง) ⇒ ไม่แสดงแถว
   const [financeLine, setFinanceLine] = useState<FinanceLineStatus | null>(null);
+  // CRM ก้อน 3 — เครื่องที่เข้าระบบหน้าร้าน (GET /customers/:id) · null = ไม่รู้ (ทางสำรอง/API เก่า) ⇒ ไม่แสดงแถว
+  const [shopAccount, setShopAccount] = useState<ShopAccountStatus | null>(null);
   const [form, setForm] = useState({
     prefix: '',
     name: '',
@@ -141,6 +147,7 @@ export default function CustomerEditModal({
         while (refs.length < 4) refs.push({});
         setReferences(refs);
         setFinanceLine(fc.financeLine ?? null);
+        setShopAccount(fc.shopAccount ?? null);
         setLoadedFull(true);
       } catch {
         toast.error('โหลดข้อมูลลูกค้าฉบับเต็มไม่ได้ จึงแสดงข้อมูลที่บันทึกไว้แทน');
@@ -509,6 +516,12 @@ export default function CustomerEditModal({
                     customerId={customerId}
                     financeLine={financeLine}
                     canUnlink={canUnlinkFinanceLine}
+                    labelClassName="font-normal text-muted-foreground"
+                  />
+                  <ShopAccessStatusRow
+                    customerId={customerId}
+                    shopAccount={shopAccount}
+                    canRevoke={canUnlinkFinanceLine}
                     labelClassName="font-normal text-muted-foreground"
                   />
                   <div>

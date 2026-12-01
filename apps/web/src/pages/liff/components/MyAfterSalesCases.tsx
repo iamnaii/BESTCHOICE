@@ -1,48 +1,32 @@
 import { useQuery } from '@tanstack/react-query';
+import {
+  afterSalesStageTone,
+  type AfterSalesStageTone,
+  type LiffAfterSalesResponse,
+  type LiffAfterSalesStep,
+} from '@installment/shared';
 import { Check } from '@/lib/icons';
 import { liffApi } from '@/lib/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDateTime } from '@/utils/formatters';
 
-// เว็บคอปปี้ของ API contract (Task 6 — `apps/api/src/modules/line-oa/liff-after-sales.service.ts`)
-export interface LiffAfterSalesStep {
-  title: string;
-  state: 'done' | 'now' | 'idle';
-  hint: string | null;
-}
-
-export interface LiffAfterSalesCase {
-  caseNumber: string;
-  outcome: 'REPAIR' | 'SAME_MODEL_EXCHANGE' | 'PRICED_EXCHANGE' | 'CASH_SAME_MODEL_EXCHANGE' | null;
-  stageLabel: string;
-  deviceName: string;
-  branchName: string;
-  steps: LiffAfterSalesStep[];
-  updatedAt: string;
-  costLine: string;
-}
-
-export interface LiffAfterSalesResponse {
-  linked: boolean;
-  cases: LiffAfterSalesCase[];
-}
+// ชนิดย้ายไป packages/shared (CRM ก้อน 3 — หน้าร้านใช้ร่วม) · คง export เดิมให้ไฟล์ที่ import จากที่นี่
+export type {
+  LiffAfterSalesCase,
+  LiffAfterSalesResponse,
+  LiffAfterSalesStep,
+} from '@installment/shared';
 
 // ตาม frontend.md: ชิปสีต้องมีข้อความเสมอ (ห้ามสื่อความหมายด้วยสีอย่างเดียว) และใช้ token เท่านั้น
-const WARNING_STAGE_LABELS = new Set([
-  'กำลังซ่อม',
-  'รอผู้จัดการยืนยัน',
-  'รออนุมัติ',
-  'รับเรื่องแล้ว',
-]);
-// 'รอทำสัญญาใหม่' = PRICED อนุมัติแล้ว ลูกค้าต้องมาสาขา (คู่กับ 'รอรับเครื่อง' — final fix M-2)
-const PRIMARY_STAGE_LABELS = new Set(['รอรับเครื่อง', 'รอทำสัญญาใหม่']);
+const STAGE_CHIP_CLASS: Record<AfterSalesStageTone, string> = {
+  warning: 'bg-warning/10 text-warning-strong',
+  primary: 'bg-primary/10 text-primary',
+  neutral: 'bg-muted text-muted-foreground',
+};
 
 function stageChipClass(label: string): string {
-  if (WARNING_STAGE_LABELS.has(label)) return 'bg-warning/10 text-warning-strong';
-  if (PRIMARY_STAGE_LABELS.has(label)) return 'bg-primary/10 text-primary';
-  // ปิดเคส / ยกเลิก / ป้ายที่ไม่รู้จัก → เทากลาง
-  return 'bg-muted text-muted-foreground';
+  return STAGE_CHIP_CLASS[afterSalesStageTone(label)];
 }
 
 function StageChip({ label }: { label: string }) {

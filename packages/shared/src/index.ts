@@ -16,6 +16,7 @@ export {
   findGfinOverpriceRule,
   findGfinRateFactor,
   gfinAllowanceFactor,
+  gfinDownDiscountApplied,
   resolveGfinDownPct,
 } from './installment-calc';
 export type * from './installment-calc.types';

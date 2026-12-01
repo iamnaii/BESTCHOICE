@@ -225,15 +225,21 @@ describe('computeShopGfinQuote', () => {
       expect(quote('19900', { downAmount: 50000 })).toEqual(r);
     });
 
-    it('เพดาน GFIN กับเครื่องฟรีดาวน์ (ราคา 15,000 · ส่วนลด 7,500): 13,500 → 10,500 = 0.8 × 22,500 − 7,500', () => {
+    it('เพดาน GFIN กับเครื่องฟรีดาวน์ (ราคา 15,000 · ส่วนลด 7,500 · ดาวน์ขั้นต่ำ 6,750): 13,500 → 11,200', () => {
+      // สเปค 2026-12-01: ส่วนลดที่บวกเข้าดาวน์ที่แจ้ง GFIN = min(7,500, 6,750) = 6,750
+      // เพดาน = 0.8 × 22,500 − 6,750 = 11,250 → ปัดลง 11,200 · แจ้ง GFIN 17,950 ≤ 18,000 · ยอดจัด 4,550
       const r = quote('15000', { downAmount: 13500 });
       expect(r).toMatchObject({
         ok: true,
-        downAmount: 10500,
-        financedAmount: 4500,
+        downAmount: 11200,
+        financedAmount: 4550,
+        // ceil(4,550 × 0.179238 = 815.53) + 100
+        monthlyPayment: 916,
         atMinimum: false,
       });
-      expect(r).toEqual(quote('15000', { downPct: new Decimal('0.80') }));
+      expect(r).toEqual(quote('15000', { downAmount: 11200 }));
+      if (!r.ok) throw new Error('quote failed');
+      expect(r.downAmount + 6750).toBeLessThanOrEqual(0.8 * 22500);
     });
 
     it('ต่ำกว่าเพดานทั้งสอง → ไม่เปลี่ยน (15,300 ได้ 15,300)', () => {
@@ -277,12 +283,64 @@ describe('computeShopGfinQuote', () => {
       });
     });
 
-    it('ฟรีดาวน์ (ขั้นต่ำ 0) → ใส่เงินเท่าไรได้ดาวน์เท่านั้น', () => {
+    it('ฟรีดาวน์ (ขั้นต่ำ 0) → ใส่เงินเท่าไรได้ดาวน์เท่านั้น · ยอดจัดลด 1:1 (สเปค 2026-12-01)', () => {
+      // ยอดจัดแผนขั้นต่ำ 15,750 − 2,000 = 13,750 (เดิม 13,000 — ส่วนลดเกินขั้นต่ำ 750 ถูกใช้ทั้งก้อน)
       expect(quote('15000', { downAmount: 2000 })).toMatchObject({
         downAmount: 2000,
-        financedAmount: 13000,
-        monthlyPayment: 2431,
+        financedAmount: 13750,
+        // ceil(13,750 × 0.179238 = 2,464.52) + 100
+        monthlyPayment: 2565,
         minDownAmount: 0,
+        atMinimum: false,
+      });
+    });
+
+    it('ฟรีดาวน์ ใส่ 100 → ยอดจัด 15,650 (แผนขั้นต่ำ 15,750 − 100 · เดิม 14,900)', () => {
+      expect(quote('15000', { downAmount: 100 })).toMatchObject({
+        downAmount: 100,
+        financedAmount: 15650,
+        // ceil(15,650 × 0.179238 = 2,805.07) + 100
+        monthlyPayment: 2906,
+        minDownAmount: 0,
+        atMinimum: false,
+      });
+    });
+
+    it('ฟรีดาวน์ ใส่ 0 → แผนขั้นต่ำ (ยอดจัด 15,750) ไม่มีธง', () => {
+      expect(quote('15000', { downAmount: 0 })).toEqual(quote('15000'));
+    });
+
+    it('เส้นแบ่งฟรีดาวน์: ส่วนลดเท่าดาวน์ขั้นต่ำพอดี (ราคา 15,750 · ส่วนลด 6,750) → ใส่ 1,000 ยอดจัด 14,750', () => {
+      expect(quote('15750', { downAmount: 1000 })).toMatchObject({
+        downAmount: 1000,
+        financedAmount: 14750,
+        // ceil(14,750 × 0.179238 = 2,643.76) + 100
+        monthlyPayment: 2744,
+        minDownAmount: 0,
+        atMinimum: false,
+      });
+    });
+
+    it('เกือบฟรีดาวน์ (ราคา 15,800 · ส่วนลด 6,700 < 6,750) → ส่วนลดเต็มเหมือนเดิม: ใส่ 1,000 ยอดจัด 14,800', () => {
+      expect(quote('15800', { downAmount: 1000 })).toMatchObject({
+        downAmount: 1000,
+        financedAmount: 14800,
+        // ceil(14,800 × 0.179238 = 2,652.72) + 100
+        monthlyPayment: 2753,
+        // ดาวน์ขั้นต่ำ 6,750 − 6,700 = 50 → ปัดขึ้น 100
+        minDownAmount: 100,
+        atMinimum: false,
+      });
+    });
+
+    it('ฟรีดาวน์ราคาต่ำ (12,000 · ส่วนลด 10,500): เพดาน 90% (10,800) ต่ำกว่าเพดาน GFIN (11,200) → ตรึงที่ 10,800', () => {
+      expect(quote('12000', { downAmount: 20000 })).toMatchObject({
+        ok: true,
+        downAmount: 10800,
+        // 22,500 − 6,750 − 10,800
+        financedAmount: 4950,
+        // ceil(4,950 × 0.179238 = 887.23) + 100
+        monthlyPayment: 988,
         atMinimum: false,
       });
     });
@@ -326,6 +384,13 @@ describe('quoteCardRate2', () => {
 
   it('ไม่มีราคาขาย → null', () => {
     expect(quoteCardRate2(ctx(), PRODUCT, null, null, 2000)).toBeNull();
+  });
+
+  it('เครื่องฟรีดาวน์ ใส่ 100 → ยอดจัดลด 1:1 ค่างวด 2,906 (สเปค 2026-12-01)', () => {
+    expect(quoteCardRate2(ctx(), PRODUCT, new Decimal('15000'), null, 100)).toEqual({
+      card: { down: 100, monthly: 2906, months: 12 },
+      minDown: 0,
+    });
   });
 
   it('แผนที่เงินดาวน์คิดไม่ได้ (ยอดจัด ≤ 0) → ไม่มีกล่องเรท 2 แต่ยังคืนดาวน์ขั้นต่ำ', () => {

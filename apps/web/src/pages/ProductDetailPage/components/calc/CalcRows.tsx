@@ -15,6 +15,11 @@ export function formatBaht(n: number): string {
   return formatBahtPlain(n);
 }
 
+/** % ดาวน์ไม่เกิน 2 ตำแหน่ง — % จากจำนวนเงินที่พิมพ์เก็บเต็มความละเอียด (33.333…) แต่โชว์ 33.33 */
+export function formatPct(n: number): string {
+  return String(Math.round(n * 100) / 100);
+}
+
 const toneText: Record<CalcTone, string> = { primary: 'text-primary', info: 'text-info' };
 const toneBox: Record<CalcTone, string> = {
   primary: 'border-primary/25 bg-primary/10',
@@ -153,27 +158,22 @@ export function NoticeBox({
 
 /**
  * กติกาของร้าน: ส่วนต่างราคาส่งสูงสุด (รวม OVER) กับราคาผ่อนที่ต้องการ เอามาลดดาวน์ให้ลูกค้า
- * โชว์คู่กันเพื่อไม่ให้เผลอเก็บดาวน์ลูกค้าเต็มตามที่แจ้ง GFIN
+ * โชว์คู่กันเพื่อไม่ให้เผลอเก็บดาวน์ลูกค้าเต็มตามที่แจ้ง GFIN — แค่สองยอด ไม่มีบรรทัดอธิบาย (เจ้าของสั่ง 2026-12-01)
  */
 export function DownCallout({
   downPct,
   declared,
   actual,
-  submit,
-  ourPrice,
-  discount,
 }: {
+  /** % ที่แจ้ง GFIN — โชว์ไม่เกิน 2 ตำแหน่ง */
   downPct: number;
   declared: number;
   actual: number;
-  submit: number;
-  ourPrice: number;
-  discount: number;
 }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 rounded-lg border border-info/25 bg-info/10 px-3.5 py-2.5">
       <div>
-        <div className="text-xs text-muted-foreground leading-snug">ดาวน์ที่แจ้ง GFIN ({downPct}%)</div>
+        <div className="text-xs text-muted-foreground leading-snug">ดาวน์ที่แจ้ง GFIN ({formatPct(downPct)}%)</div>
         <div className="font-mono text-[15px] font-semibold tabular-nums">{formatBaht(declared)} ฿</div>
       </div>
       <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
@@ -183,10 +183,6 @@ export function DownCallout({
           {formatBaht(actual)} ฿
         </div>
       </div>
-      <p className="col-span-3 text-xs text-muted-foreground leading-snug">
-        หักส่วนต่าง ราคาส่งสูงสุด {formatBaht(submit)} − ราคาผ่อนที่ต้องการ {formatBaht(ourPrice)} ={' '}
-        {formatBaht(discount)} ฿ แล้วปัดขึ้นหลักร้อย (กติกาของร้าน)
-      </p>
     </div>
   );
 }

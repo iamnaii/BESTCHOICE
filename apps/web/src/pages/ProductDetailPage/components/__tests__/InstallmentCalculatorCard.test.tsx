@@ -165,6 +165,54 @@ describe('InstallmentCalculatorCard — การ์ดเดียว สลั
     expect(screen.queryByRole('button', { name: 'ใช้ราคานี้ทำสัญญา' })).toBeNull();
   });
 
+  describe('เครื่องฟรีดาวน์ฝั่ง GFIN — ดาวน์ที่แจ้ง GFIN กับยอดที่ลูกค้าจ่ายตรงหน้าร้าน (คำตัดสินเจ้าของ 2026-12-01)', () => {
+    // ราคาส่ง 24,000 · ราคาผ่อน 16,000 → ส่วนลดดาวน์ 8,000 ≥ ดาวน์ขั้นต่ำ 25% = 6,000
+    const freeDown = { ...iphone15, cashPrice: '16000', installmentPrice: '16000' };
+    const gfinState = (downPct: number | null): CalcState => ({
+      ...INITIAL_CALC_STATE,
+      fin: 'gfin',
+      gfin: { ...INITIAL_CALC_STATE.gfin, downPct },
+    });
+
+    it('เลือก 40% → แจ้ง GFIN 9,600 · ลูกค้าจ่าย 3,600 (หักส่วนลดได้ไม่เกินดาวน์ขั้นต่ำ 6,000) · ไม่มีบรรทัดอธิบายหักส่วนต่าง', () => {
+      renderCard({ product: freeDown, state: gfinState(40) });
+      expect(screen.getByText('ดาวน์ที่แจ้ง GFIN (40%)')).toBeInTheDocument();
+      expect(screen.getByText('9,600 ฿')).toBeInTheDocument();
+      expect(screen.getByText('3,600 ฿')).toBeInTheDocument();
+      expect(screen.queryByText(/หักส่วนต่าง/)).toBeNull();
+    });
+
+    it('พิมพ์จำนวนเงินดาวน์ 8,000 → ส่ง % เต็มความละเอียด (ไม่ปัดเป็น 33.33)', async () => {
+      const { onChange } = renderCard({ product: freeDown, state: gfinState(null) });
+      const amount = screen.getByRole('spinbutton', { name: 'จำนวนเงินดาวน์' });
+      await userEvent.tripleClick(amount);
+      await userEvent.paste('8000');
+      const update = onChange.mock.calls.at(-1)?.[0] as (prev: CalcState) => CalcState;
+      const downPct = update(gfinState(null)).gfin.downPct!;
+      expect(downPct).not.toBe(33.33);
+      expect((downPct / 100) * 24000).toBeCloseTo(8000, 6);
+    });
+
+    it('พิมพ์ยอดที่ตรงตัวเลือก % (13,200 = 55%) → ได้ 55 พอดี ไม่เกิดตัวเลือก % ซ้ำ', async () => {
+      const { onChange } = renderCard({ product: freeDown, state: gfinState(null) });
+      const amount = screen.getByRole('spinbutton', { name: 'จำนวนเงินดาวน์' });
+      await userEvent.tripleClick(amount);
+      await userEvent.paste('13200');
+      const update = onChange.mock.calls.at(-1)?.[0] as (prev: CalcState) => CalcState;
+      expect(update(gfinState(null)).gfin.downPct).toBe(55);
+    });
+
+    it('ดาวน์ที่พิมพ์ 8,000 → แจ้ง GFIN 8,000 พอดี · ลูกค้าจ่าย 2,000 · ช่อง % โชว์ 33.33 · รายละเอียดบอกส่วนลดที่ใช้ 6,000', async () => {
+      renderCard({ product: freeDown, state: gfinState((8000 / 24000) * 100) });
+      expect(screen.getByText('8,000 ฿')).toBeInTheDocument();
+      expect(screen.getByText('2,000 ฿')).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'ดาวน์ (%)' })).toHaveTextContent('33.33 %');
+      await userEvent.click(screen.getByRole('button', { name: 'รายละเอียดการคำนวณ' }));
+      expect(screen.getByText('ส่วนลดดาวน์ (ไม่เกินดาวน์ขั้นต่ำ 25%)')).toBeInTheDocument();
+      expect(screen.getByText('6,000.00')).toBeInTheDocument();
+    });
+  });
+
   it('SALES: ไม่เห็นแถวคอม BESTCHOICE · ช่อง % คอมมิชชั่น · แผงเฉพาะร้านค้า', async () => {
     authState.role = 'SALES';
     const first = renderCard();
@@ -295,7 +343,6 @@ describe('InstallmentCalculatorCard — การ์ดเดียว สลั
     expect(screen.getByText('7,200 ฿')).toBeInTheDocument();
     expect(screen.getByText('3,100 ฿')).toBeInTheDocument();
     expect(screen.getByText(/เริ่มจากดาวน์ขั้นต่ำของรุ่นนี้ 30%/)).toBeInTheDocument();
-    expect(screen.getByText(/ปัดขึ้นหลักร้อย/)).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'ผ่อนชำระ' })).toHaveTextContent('12 งวด · ผ่อนเดือนละ 3,112');
   });
 

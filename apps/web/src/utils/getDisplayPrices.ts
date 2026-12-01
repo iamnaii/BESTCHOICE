@@ -22,6 +22,7 @@ export const CANONICAL_PRICE_LABELS = [CASH_LABEL, INSTALLMENT_LABEL, FINANCE_LA
 export interface ProductForDisplay {
   cashPrice?: string | number | null;
   installmentPrice?: string | number | null;
+  financePrice?: string | number | null;
   prices: ProductPriceRow[];
 }
 
@@ -84,4 +85,10 @@ export function getPositiveDisplayPrices(product: ProductForDisplay): DisplayPri
     installmentPrice: normalizePositive(product.installmentPrice),
     prices: product.prices,
   });
+}
+
+/** GFIN stock/detail/POS share the product's canonical base and the same BC fallback. */
+export function getGfinSalePrice(product: ProductForDisplay): number | null {
+  return normalizePositive(product.financePrice) ??
+    normalizePositive(getPositiveDisplayPrices(product).installment);
 }

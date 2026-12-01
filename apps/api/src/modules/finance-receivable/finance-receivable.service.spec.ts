@@ -12,6 +12,7 @@ describe('FinanceReceivableService', () => {
 
   beforeEach(async () => {
     prisma = {
+      sale: { findUnique: jest.fn().mockResolvedValue({ gfinCalculation: null }) },
       financeReceivable: {
         findMany: jest.fn(),
         findFirst: jest.fn(),

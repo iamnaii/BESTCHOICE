@@ -9,6 +9,7 @@ export interface Product {
   name: string;
   brand: string;
   model: string;
+  storage?: string | null;
   imeiSerial: string | null;
   /** รหัสสินค้าเดิมจากโปรแกรมเขียว — QR บนสติกเกอร์ใช้แทน IMEI เมื่อไม่มี (A5/A4) */
   legacyProductCode?: string | null;
@@ -19,6 +20,7 @@ export interface Product {
   prices: { id: string; label: string; amount: string; isDefault: boolean }[];
   cashPrice?: string | number | null;
   installmentPrice?: string | number | null;
+  financePrice?: string | number | null;
 }
 
 export interface Customer {

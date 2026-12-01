@@ -4,7 +4,8 @@ import { ShopTenderRecorder } from '../../shop-tenders/shop-tender.recorder';
 import { normalizeTenders } from '../../shop-tenders/shop-tender.util';
 import { assertSaleProductEligible, type SaleProductActor } from './sale-product-policy';
 import { assertBundleIsAccessory } from './bundle-policy';
-import { isAccessoryCompatible, type AccessoryDevice } from '@installment/shared';
+import { isAccessoryCompatible, isGfinCompany, type AccessoryDevice } from '@installment/shared';
+import { gfinSaleQuote } from './gfin-sale-quote';
 import { TradeInCreditService } from '../../trade-in/services/trade-in-credit.service';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { captureProductDisclosure } from '../../../utils/product-disclosure.util';
@@ -333,6 +334,14 @@ export class SaleWriterService {
 
     return this.runSaleTransaction(async (tx) => {
       const mainProduct = await this.verifyProductInStock(tx, dto.productId, dto.branchId, actor, dto.previouslyDamagedAcknowledged);
+      const gfinCalculation = isGfinCompany(dto.financeCompany)
+        ? (await gfinSaleQuote(tx, mainProduct, netAmount, dto.gfinDownPct)).calculation
+        : undefined;
+      if (gfinCalculation && (
+        dto.gfinExpectedTransfer == null ||
+        !new Decimal(gfinCalculation.netTransferToShop).eq(dto.gfinExpectedTransfer) ||
+        !new Decimal(gfinCalculation.downAmountActual).eq(down)
+      )) throw new BadRequestException('ยอด GFIN เปลี่ยนหรือยังไม่ได้คำนวณ กรุณาโหลดหน้าใหม่และตรวจยอดดาวน์กับยอดโอนก่อนบันทึก');
       await this.markBundleProductsSold(tx, dto.bundleProductIds || [], mainProduct, dto.branchId, actor, dto.previouslyDamagedAcknowledged);
       const saleNumber = await generateSaleNumber(tx);
       const warranty = await this.resolveSaleShopWarranty(tx, mainProduct, new Date());
@@ -344,6 +353,7 @@ export class SaleWriterService {
           costSnapshot: { create: { mainProductCost: mainProduct.costPrice } },
           saleNumber,
           saleType: 'EXTERNAL_FINANCE',
+          ...(gfinCalculation ? { gfinCalculation: { ...gfinCalculation } } : {}),
           customerId: dto.customerId,
           productId: dto.productId,
           branchId: dto.branchId,
@@ -417,6 +427,7 @@ export class SaleWriterService {
               };
             }),
             financeCompany: dto.financeCompany ?? undefined,
+            gfinCalculation,
           },
           tx,
         );
@@ -440,8 +451,10 @@ export class SaleWriterService {
           financeCompany: dto.financeCompany!,
           externalFinanceCompanyId: extFinanceId,
           financeRefNumber: dto.contractNumber || dto.financeRefNumber || null,
-          expectedAmount: financeAmount,
-          netExpectedAmount: financeAmount, // Commission can be updated later
+          expectedAmount: gfinCalculation?.grossTransferToShop ?? financeAmount,
+          // Existing commissionAmount means a fee deducted by the provider, NOT income earned by the shop.
+          ...(gfinCalculation ? { commissionAmount: gfinCalculation.contractFee } : {}),
+          netExpectedAmount: gfinCalculation?.netTransferToShop ?? financeAmount,
           expectedDate,
         },
       });

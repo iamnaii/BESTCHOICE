@@ -20,6 +20,7 @@ import { externalFinanceApi, externalFinanceKeys } from '@/lib/api/external-fina
 import type { Product } from '../types';
 import type { SaleType } from '@/lib/constants';
 import { getPositiveDisplayPrices, normalizePositive } from '@/utils/getDisplayPrices';
+import type { GfinSaleCalculation } from '@installment/shared';
 
 const inputClass =
   'w-full min-h-11 bg-background px-3 py-2 border border-input rounded-lg text-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-[3px] focus-visible:ring-offset-background';
@@ -33,7 +34,13 @@ interface SaleDetailsFormProps {
   onPriceSelect: (priceId: string) => void;
   netAmount: number;
   cashDue?: number;
-  transferAmount: number;
+  transferAmount: number | null;
+  isGfin?: boolean;
+  gfinCalculation?: GfinSaleCalculation;
+  gfinDownOptions?: number[];
+  onGfinDownChange?: (pct: number) => void;
+  gfinError?: string;
+  onGfinRetry?: () => void;
   sellingPrice: string;
   discount: string;
   /** ช่องรับเงิน: ขายสด = ยอดชำระเพิ่ม · ไฟแนนซ์นอก = เงินดาวน์ */
@@ -51,6 +58,7 @@ export default function SaleDetailsForm({
   netAmount,
   cashDue = netAmount,
   transferAmount,
+  isGfin, gfinCalculation, gfinDownOptions, onGfinDownChange, gfinError, onGfinRetry,
   sellingPrice,
   discount,
   tenderDue,
@@ -251,11 +259,12 @@ export default function SaleDetailsForm({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        เงินดาวน์
+                        {isGfin ? 'เงินดาวน์ที่ลูกค้าจ่ายจริง' : 'เงินดาวน์'}
                       </FormLabel>
                       <FormControl>
                         <NumberInput unstyled
                           {...field}
+                          readOnly={isGfin}
                           value={field.value ?? 0}
                           onChange={(e) => field.onChange(parseFloat(e.target.value) || 0)}
                           className={inputClass}
@@ -273,11 +282,32 @@ export default function SaleDetailsForm({
                 onChange={onTenderChange}
                 dueLabel="เงินดาวน์ที่ต้องรับ"
               />
+              {isGfin && (
+                <div className="rounded-lg border border-border p-3 space-y-2" aria-live="polite">
+                  {gfinError ? <div role="alert" className="text-sm text-destructive">{gfinError} <button type="button" className="underline min-h-11" onClick={onGfinRetry}>ลองใหม่</button></div> : !gfinCalculation ? <p className="text-sm text-muted-foreground">กำลังคำนวณยอด GFIN…</p> : <>
+                    <label className={formLabelClass}>ดาวน์ตามสัญญา GFIN
+                      <NativeSelect className={selectClass} value={gfinCalculation.downPct} onChange={e => onGfinDownChange?.(Number(e.target.value))}>
+                        {gfinDownOptions?.map(pct => <option key={pct} value={pct}>{pct}%</option>)}
+                      </NativeSelect>
+                    </label>
+                    <dl className="space-y-1 text-sm">
+                      {([
+                        ['ราคาส่ง GFIN', gfinCalculation.gfinSubmitPrice],
+                        ['ดาวน์ตามสัญญา', gfinCalculation.downAmountByFormula],
+                        ['ส่วนลดดาวน์', gfinCalculation.downDiscount],
+                        ['ยอดจัด GFIN', gfinCalculation.financedAmount],
+                        [`ค่าคอมร้าน ${gfinCalculation.shopCommissionPct}%`, gfinCalculation.shopCommissionAmount],
+                        ['หักค่าทำสัญญา', gfinCalculation.contractFee],
+                      ] as const).map(([label, value]) => <div key={label} className="flex justify-between gap-3"><dt className="text-muted-foreground">{label}</dt><dd>{Number(value).toLocaleString()} ฿</dd></div>)}
+                    </dl>
+                  </>}
+                </div>
+              )}
               {/* Finance transfer amount highlight */}
-              {transferAmount > 0 && (
+              {transferAmount != null && transferAmount > 0 && (
                 <div className="bg-primary/10 border border-primary/20 rounded-lg p-3">
                   <div className="text-xs text-primary">
-                    ยอดที่ไฟแนนซ์ต้องโอนให้ร้าน (หลังหักดาวน์)
+                    {isGfin ? 'ยอดโอนสุทธิจาก GFIN (รวมคอม หักค่าทำสัญญา)' : 'ยอดที่ไฟแนนซ์ต้องโอนให้ร้าน (หลังหักดาวน์)'}
                   </div>
                   <div className="text-lg font-bold text-primary">
                     {transferAmount.toLocaleString()} ฿

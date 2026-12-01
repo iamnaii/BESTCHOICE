@@ -112,9 +112,7 @@ export default function SaleSummary({
             {bundleProducts.map((p) => (
               <div key={p.id} className="text-xs text-success flex items-center gap-1.5">
                 <span className="size-1.5 rounded-full bg-success inline-block shrink-0" />
-                <span>
-                  {p.brand} {p.model}
-                </span>
+                <span className="min-w-0 break-words">{p.name}</span>
               </div>
             ))}
           </div>

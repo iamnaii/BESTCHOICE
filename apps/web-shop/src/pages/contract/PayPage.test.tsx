@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { httpError } from '@/test/http-error';
@@ -140,6 +140,22 @@ describe('เริ่มชำระค่างวด (กระดาน 7)',
     expect(post.mock.calls.filter((c) => c[0] === '/api/shop/account/pay')).toHaveLength(1);
   });
 
+  it('คลิกสองครั้งในเฟรมเดียวกัน (ก่อน render ใหม่) = สร้าง QR ครั้งเดียว', async () => {
+    vi.spyOn(portalRuntime, 'assign').mockImplementation(() => undefined);
+    routeGet(get, { contracts: contractsResponse() });
+    routePost(post, {
+      pay: { paymentUrl: PAYMENT_URL, trackingId: TRACKING_ID, amount: 1515.83 },
+    });
+    renderPay({ contractId: CONTRACT_ID });
+    const button = await screen.findByRole('button', { name: 'ชำระด้วย QR' });
+    act(() => {
+      button.click();
+      button.click();
+    });
+    await waitFor(() => expect(portalRuntime.assign).toHaveBeenCalled());
+    expect(post.mock.calls.filter((c) => c[0] === '/api/shop/account/pay')).toHaveLength(1);
+  });
+
   it('ไม่มีงวดค้าง = "ไม่มีงวดค้างชำระ" ไม่มีปุ่มชำระ', async () => {
     routeGet(get, {
       contracts: contractsResponse({ contracts: [contract({ status: 'COMPLETED' }, 12)] }),
@@ -174,6 +190,11 @@ describe('ผลการชำระ (กระดาน 7–8)', () => {
       contracts: contractsResponse({ contracts: [contract({}, 5)] }),
       [statusPath]: { paymentId: TRACKING_ID, status: 'PAID', amount: 1515.83 },
     });
+    const impl = get.getMockImplementation()!;
+    get.mockImplementation((...a: unknown[]) => {
+      vi.setSystemTime(new Date(Date.now() + 1000));
+      return impl(...a);
+    });
     renderPay({ trackingId: TRACKING_ID });
     expect(
       await screen.findByRole('heading', { level: 1, name: 'ชำระเงินสำเร็จ' }),
@@ -191,6 +212,101 @@ describe('ผลการชำระ (กระดาน 7–8)', () => {
       '/contract',
     );
     await waitFor(() => expect(readPendingPay()).toBeNull());
+  });
+
+  it('สำเร็จแต่โหลดสัญญาใหม่ไม่ได้ = ไม่แสดงวันครบกำหนดของงวดที่เพิ่งชำระ', async () => {
+    const client = testQueryClient();
+    client.setQueryData(
+      shopAccountKeys.contracts,
+      contractsResponse({ contracts: [contract({}, 4)] }),
+    );
+    vi.setSystemTime(new Date(NOW.getTime() + 60_000));
+    savePendingPay({
+      trackingId: TRACKING_ID,
+      purpose: 'INSTALLMENT',
+      contractId: CONTRACT_ID,
+      installmentNo: 5,
+    });
+    routeGet(get, {
+      contracts: new Error('network'),
+      [statusPath]: { paymentId: TRACKING_ID, status: 'PAID', amount: 1515.83 },
+    });
+    renderPay({ trackingId: TRACKING_ID }, client);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'ชำระเงินสำเร็จ' }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(get.mock.calls.some((c) => c[0].endsWith('/contracts'))).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText('15 ธ.ค. 2569')).not.toBeInTheDocument();
+    expect(screen.queryByText('งวดถัดไป')).not.toBeInTheDocument();
+  });
+
+  it('สำเร็จ + สัญญาโหลดใหม่ได้ = แสดงวันครบกำหนดของงวดถัดไป (งวดที่ 6)', async () => {
+    const client = testQueryClient();
+    client.setQueryData(
+      shopAccountKeys.contracts,
+      contractsResponse({ contracts: [contract({}, 4)] }),
+    );
+    vi.setSystemTime(new Date(NOW.getTime() + 60_000));
+    savePendingPay({
+      trackingId: TRACKING_ID,
+      purpose: 'INSTALLMENT',
+      contractId: CONTRACT_ID,
+      installmentNo: 5,
+    });
+    routeGet(get, {
+      contracts: contractsResponse({ contracts: [contract({}, 5)] }),
+      [statusPath]: { paymentId: TRACKING_ID, status: 'PAID', amount: 1515.83 },
+    });
+    const impl = get.getMockImplementation()!;
+    get.mockImplementation((...a: unknown[]) => {
+      vi.setSystemTime(new Date(Date.now() + 1000));
+      return impl(...a);
+    });
+    renderPay({ trackingId: TRACKING_ID }, client);
+    expect(await screen.findByText('15 ม.ค. 2570')).toBeInTheDocument();
+    expect(screen.queryByText('15 ธ.ค. 2569')).not.toBeInTheDocument();
+  });
+
+  it('ไม่สำเร็จ = ล้างการชำระที่จำไว้ด้วย', async () => {
+    savePendingPay({
+      trackingId: TRACKING_ID,
+      purpose: 'INSTALLMENT',
+      contractId: CONTRACT_ID,
+      installmentNo: 5,
+    });
+    routeGet(get, {
+      contracts: contractsResponse(),
+      [statusPath]: { paymentId: TRACKING_ID, status: 'FAILED', amount: 1515.83 },
+    });
+    renderPay({ trackingId: TRACKING_ID });
+    expect(
+      await screen.findByRole('heading', { name: 'การชำระเงินไม่สำเร็จ' }),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(readPendingPay()).toBeNull());
+    expect(screen.getByRole('link', { name: 'ลองอีกครั้ง' })).toBeInTheDocument();
+  });
+
+  it('"ตรวจอีกครั้ง" ปิดปุ่มระหว่างกำลังถามผล (ไม่ยิงซ้ำ)', async () => {
+    const user = userEvent.setup();
+    const client = testQueryClient();
+    const pending = { paymentId: TRACKING_ID, status: 'PENDING' as const, amount: 1515.83 };
+    for (let i = 0; i < 60; i += 1)
+      client.setQueryData(shopAccountKeys.payStatus(TRACKING_ID), pending);
+    let statusCalls = 0;
+    get.mockImplementation(async (url: string) => {
+      if (url.endsWith('/contracts')) return { data: contractsResponse() };
+      statusCalls += 1;
+      return new Promise(() => undefined);
+    });
+    renderPay({ trackingId: TRACKING_ID }, client);
+    await screen.findByRole('heading', { name: 'ยังไม่ได้รับผลการชำระ' });
+    await waitFor(() => expect(statusCalls).toBeGreaterThan(0));
+    const before = statusCalls;
+    const busy = screen.getByRole('button');
+    expect(busy).toBeDisabled();
+    await user.click(busy);
+    expect(statusCalls).toBe(before);
   });
 
   it('ไม่สำเร็จ = สาเหตุ + เลขอ้างอิง + ลองอีกครั้ง (กลับหน้าเริ่มชำระของสัญญาเดิม)', async () => {

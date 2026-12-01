@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, Card, CardBody } from '@/components';
 import { PortalLoading, PortalPage } from '@/components/contract/PortalPage';
@@ -28,6 +28,7 @@ export function PayStartView({ contractId }: { contractId: string | null }) {
   const createPay = useCreatePay();
   const [error, setError] = useState<PayError | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const submitting = useRef(false);
 
   if (contracts.isPending) {
     return (
@@ -60,7 +61,8 @@ export function PayStartView({ contractId }: { contractId: string | null }) {
   const amount = installmentDue(next);
 
   function startPayment() {
-    if (!contract || !next || createPay.isPending || leaving) return;
+    if (!contract || !next || createPay.isPending || leaving || submitting.current) return;
+    submitting.current = true;
     setError(null);
     createPay.mutate(
       { contractId: contract.id, purpose: 'INSTALLMENT', expectedAmount: amount },
@@ -77,7 +79,10 @@ export function PayStartView({ contractId }: { contractId: string | null }) {
           navigate('/contract/pay', { replace: true, state });
           portalRuntime.assign(result.paymentUrl);
         },
-        onError: (err) => setError(classifyPayError(err)),
+        onError: (err) => {
+          submitting.current = false;
+          setError(classifyPayError(err));
+        },
       },
     );
   }

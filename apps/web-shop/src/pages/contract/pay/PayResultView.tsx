@@ -37,10 +37,11 @@ export function PayResultView({ trackingId }: { trackingId: string }) {
   const [pending] = useState(() => readPendingPay());
   const mine = pending?.trackingId === trackingId ? pending : null;
   const paid = status.data?.status === 'PAID';
+  const failed = status.data?.status === 'FAILED';
 
   useEffect(() => {
-    if (paid && mine) clearPendingPay();
-  }, [paid, mine]);
+    if ((paid || failed) && mine) clearPendingPay();
+  }, [paid, failed, mine]);
 
   if (status.isError) {
     // 5xx/เน็ตหลุด = hook ยังถามต่อเอง (กลับเป็นรอผล/ผลจริงเมื่อถามได้) · ปุ่มให้ลูกค้าถามเองได้ทันที (review m4)
@@ -56,6 +57,7 @@ export function PayResultView({ trackingId }: { trackingId: string }) {
               size="lg"
               fullWidth
               loading={status.isFetching}
+              disabled={status.isFetching}
               onClick={() => void status.refetch()}
             >
               {p.checkAgain}
@@ -69,7 +71,10 @@ export function PayResultView({ trackingId }: { trackingId: string }) {
 
   if (paid && status.data) {
     const contract = contracts.data?.contracts.find((c) => c.id === mine?.contractId) ?? null;
-    const next = contract && isPayableContract(contract) ? nextInstallment(contract) : null;
+    // งวดถัดไปแสดงเฉพาะเมื่อสัญญาถูกโหลดใหม่หลังรู้ว่าชำระแล้ว — ไม่งั้นอาจเป็นงวดที่เพิ่งชำระ
+    const contractsFresh = !contracts.isFetching && contracts.dataUpdatedAt > status.dataUpdatedAt;
+    const next =
+      contractsFresh && contract && isPayableContract(contract) ? nextInstallment(contract) : null;
     const item =
       mine?.purpose === 'PAYOFF'
         ? p.itemPayoff
@@ -113,7 +118,7 @@ export function PayResultView({ trackingId }: { trackingId: string }) {
     );
   }
 
-  if (status.data?.status === 'FAILED') {
+  if (failed && status.data) {
     const retryState: ContractRouteState = { contractId: mine?.contractId };
     const retryPath = mine?.purpose === 'PAYOFF' ? '/contract/early-payoff' : '/contract/pay';
     return (
@@ -158,6 +163,7 @@ export function PayResultView({ trackingId }: { trackingId: string }) {
               size="lg"
               fullWidth
               loading={status.isFetching}
+              disabled={status.isFetching}
               onClick={() => void status.refetch()}
             >
               {p.checkAgain}

@@ -387,12 +387,17 @@ describe('KPI และ viewCounts', () => {
 
 describe.each([undefined, 'a'.repeat(64)])('รูปร่างแถวที่ตอบกลับ (สัญญาที่ฝั่งเว็บอ่าน), PII key=%s', (piiKey) => {
   let originalPiiKey: string | undefined;
+  // ตรึงเวลา: ข้อมูลชุดนี้ใช้วันที่คงที่ (ซื้อ 1 ก.ย. 2569 · ประกันร้านหมด 1 ธ.ค. 2569 · ประกันศูนย์หมด 1 มิ.ย. 2570)
+  // แต่สถานะประกัน (detectWarrantyStatus) เทียบกับเวลาจริง ⇒ เดิมเทสล้มเองตั้งแต่ 1 ธ.ค. 2569
+  const FIXTURE_NOW = new Date('2026-11-15T05:00:00Z');
   beforeEach(() => {
+    jest.useFakeTimers({ now: FIXTURE_NOW, doNotFake: ['nextTick', 'setImmediate'] });
     originalPiiKey = process.env.PII_ENCRYPTION_KEY;
     if (piiKey === undefined) delete process.env.PII_ENCRYPTION_KEY;
     else process.env.PII_ENCRYPTION_KEY = piiKey;
   });
   afterEach(() => {
+    jest.useRealTimers();
     if (originalPiiKey === undefined) delete process.env.PII_ENCRYPTION_KEY;
     else process.env.PII_ENCRYPTION_KEY = originalPiiKey;
   });

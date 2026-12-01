@@ -1,0 +1,51 @@
+import type { Company } from './company-access';
+import type { OwnerHomeIntake } from './owner-home-intake';
+import type { OwnerHomeFinance, OwnerHomeProfit } from './owner-home-money';
+
+export type OwnerSection<T> = { status: 'ready'; data: T } | { status: 'unavailable' };
+export interface OwnerWorkItem {
+  label: string;
+  count: number;
+  amount: number | null;
+  href: string;
+  branchNames?: string[];
+  documents?: { label: string; href: string }[];
+}
+export interface OwnerBranchSales {
+  id: string;
+  name: string;
+  sales: number;
+  units: number;
+  profit: number | null;
+  known: number;
+  bills: number;
+}
+export interface OwnerHomeShop {
+  sales: OwnerSection<{ amount: number; units: number }>;
+  branches: OwnerSection<OwnerBranchSales[]>;
+  cashVariance: OwnerSection<OwnerWorkItem>;
+  poApproval: OwnerSection<OwnerWorkItem>;
+  stockApproval: OwnerSection<OwnerWorkItem>;
+  payables: OwnerSection<{
+    amount: number;
+    count: number;
+    rows: { id: string; number: string; amount: number; dueDate: string }[];
+  }>;
+}
+export type OwnerPeriod = 'today' | 'monthToDate' | 'previousToDate' | 'previousMonth';
+export type OwnerDeviceCounts = Record<OwnerPeriod, number | null>;
+export interface OwnerDeviceActivity {
+  periods: Record<OwnerPeriod, { start: string; end: string }>;
+  sold: OwnerSection<OwnerDeviceCounts>;
+  received: OwnerSection<OwnerDeviceCounts>;
+}
+export interface OwnerHomeResponse {
+  devices?: OwnerDeviceActivity;
+  asOf: string;
+  companies: Company[];
+  shop?: OwnerSection<OwnerHomeShop>;
+  financeWork?: OwnerSection<OwnerWorkItem>;
+  finance?: OwnerSection<OwnerHomeFinance>;
+  profit: OwnerSection<OwnerHomeProfit>;
+  intake?: OwnerSection<OwnerHomeIntake>;
+}

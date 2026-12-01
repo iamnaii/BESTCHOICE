@@ -11,7 +11,7 @@ import { completedSaleWhere } from './completed-sale-policy';
 import { assertExportRowCount, EXPORT_ROW_LIMIT, readExportSnapshot } from '../../../common/helpers/export-snapshot';
 import { bookingReceipt, bookingReceiptSelect } from './booking-receipt';
 import { bangkokDateRange } from '../../../utils/date.util';
-import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { loadInstallmentConfig } from '../../../utils/config.util';
@@ -59,9 +59,14 @@ export class SalesQueryService {
     ] };
     else where.AND = [completedSaleWhere];
 
-    if (startDate !== undefined || endDate !== undefined) {
-      where.createdAt = bangkokDateRange(startDate, endDate);
+    if (startDate !== undefined || endDate !== undefined || filters.asOf) {
+      where.createdAt = { ...bangkokDateRange(startDate, endDate), ...(filters.asOf && { lte: new Date(filters.asOf) }) };
     }
+    if ((filters.ownerShopSales || filters.missingCost) && (actor.role !== 'OWNER' || !actor.accessibleCompanies?.includes('SHOP'))) {
+      throw new ForbiddenException('เฉพาะเจ้าของเท่านั้น');
+    }
+    if (filters.ownerShopSales) where.branch = { deletedAt: null, company: { companyCode: 'SHOP', deletedAt: null } };
+    if (filters.missingCost) where.costSnapshot = { is: null };
 
     if (search) {
       where.OR = [

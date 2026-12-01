@@ -176,6 +176,7 @@ export class PoReceivingService {
         grNumber,
         poId: id,
         receivedById: userId,
+        receivedBranchId: mainWarehouse.id,
         notes: dto.notes,
         supplierDocType: doc.type,
         supplierDocNumber: doc.number,

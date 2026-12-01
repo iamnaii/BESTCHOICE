@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router';
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -47,7 +48,8 @@ export default function CollectionsPage() {
   const { user } = useAuth();
   const { view, setView } = useViewToggle();
 
-  const [activeTab, setActiveTab] = useState<CollectionsTabKey>('today');
+  const [params] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<CollectionsTabKey>(() => params.get('tab') === 'promise' ? 'promise' : 'today');
   const [search, setSearch] = useState('');
   const [branchId, setBranchId] = useState('');
   const [hideContactedToday, setHideContactedToday] = useState(false);

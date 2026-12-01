@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { categoryLabels } from '@/lib/constants';
 import type { ShopHomeResponse } from '../types';
@@ -10,12 +10,15 @@ const TAB_CLASS =
 
 /** ขายดี 30 วัน — สลับดูตามรุ่น/ตามหมวด แถบสัดส่วนเทียบอันดับ 1 */
 export default function TopSellersCard({ data }: { data: ShopHomeResponse['topSellers30d'] }) {
+  useEffect(() => {
+    if (window.location.hash === '#top-sellers') document.getElementById('top-sellers')?.scrollIntoView?.();
+  }, []);
   const [tab, setTab] = useState<Tab>('model');
   const rows = tab === 'model' ? data.byModel : data.byCategory;
   const max = rows[0]?.count ?? 0;
 
   return (
-    <section className="rounded-xl border border-border/60 bg-card p-4 flex flex-col gap-3 min-w-0">
+    <section id="top-sellers" className="rounded-xl border border-border/60 bg-card p-4 flex flex-col gap-3 min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[15px] font-semibold">ขายดี 30 วัน</h2>
         <div className="flex gap-1.5" role="group" aria-label="มุมมองขายดี">

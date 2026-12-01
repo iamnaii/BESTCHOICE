@@ -45,9 +45,9 @@ export interface DirectReceiveInput {
   supplierDocDate?: string;
 }
 
-export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void }) {
+export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void; initialStatus?: string }) {
   const queryClient = useQueryClient();
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(options?.initialStatus ?? '');
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);

@@ -12,6 +12,11 @@ import { ContractEvidenceCaptureInterceptor, registerContractEvidenceCapture } f
 import { ImportedSalesService } from '../../src/modules/imported-sales/imported-sales.service';
 import { QueryImportedSalesDto } from '../../src/modules/imported-sales/dto/query-imported-sales.dto';
 import { ChatDispatchService } from '../../src/modules/chat-engine/services/chat-dispatch.service';
+import { OwnerCutoffQuery, OwnerHomeController, OwnerIntakeQuery } from '../../src/modules/owner-home/owner-home.controller';
+import { OwnerShopService } from '../../src/modules/owner-home/owner-shop.service';
+import { OwnerMoneyService } from '../../src/modules/owner-home/owner-money.service';
+import { OwnerIntakeService } from '../../src/modules/owner-home/owner-intake.service';
+import { seedOwnerIntake } from './preview-owner-intake';
 import { previewShopHome } from './preview-shop-home';
 import { ChatDispatchController } from '../../src/modules/staff-chat/chat-dispatch.controller';
 import { GeneratedDocumentsService } from '../../src/modules/contracts/services/generated-documents.service';
@@ -109,6 +114,8 @@ import { ReorderPointsService } from '../../src/modules/inventory/reorder-points
 import { ProductsStockService } from '../../src/modules/products/products-stock.service';
 import { StockScopeQueryDto } from '../../src/modules/products/dto/stock-scope-query.dto';
 import { ProductsService } from '../../src/modules/products/products.service';
+import { decorateReceivingForRole } from '../../src/modules/journal/input-vat/input-vat-visibility.util';
+import { CompanyService } from '../../src/modules/company/company.service';
 import { PoQueryService } from '../../src/modules/purchase-orders/services/po-query.service';
 import { CreateProductDto } from '../../src/modules/products/dto/create-product.dto';
 import { UpdateProductDto } from '../../src/modules/products/dto/update-product.dto';
@@ -124,7 +131,7 @@ import { CreateContractDto } from '../../src/modules/contracts/dto/contract.dto'
 import { loadInstallmentConfig } from '../../src/utils/config.util';
 /** Isolated manual preview. Never imported by AppModule or deployed with API source. */
 import 'reflect-metadata';
-import { BadRequestException, Logger, Body, Controller, Get, Param, Patch, Post, Query, Res, ValidationPipe } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Logger, Body, Controller, Get, Param, Patch, Post, Query, Res, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { createReadStream, existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -224,11 +231,13 @@ const revenueReports = new RevenueReportService(db);
 const transactionalReports = new TransactionalReportService(db, new CompanyResolverService(db));
 const companies = new CompanyService(db);
 const shopHome = previewShopHome(db);
+const ownerHome = new OwnerHomeController(new OwnerShopService(db), new OwnerMoneyService(db), new OwnerIntakeService(db));
 process.env.SHOP_BASE_URL = `http://localhost:${process.env.CREDIT_PREVIEW_PORT || 5187}`;
 const products = new ProductsService(db);
 const stockOverview = new ProductsStockService(db);
 const importedSales = new ImportedSalesService(db);
 const poQuery = new PoQueryService(db);
+const companyInfo = new CompanyService(db);
 const interestConfigs = new InterestConfigService(db);
 const promotions = new PromotionsService(db);
 const gfin = new GfinConfigService(db, new AuditService(db));
@@ -352,6 +361,11 @@ class PreviewController {
     return db.user.findMany({ select: { id: true, name: true }, take: 200 });
   }
   @Get('companies') companies() { return companies.findAll(); }
+  @Get('companies/public') publicCompanyInfo() { return companyInfo.findPublic(); }
+  @Get('owner-home') ownerHomeSummary() { return ownerHome.summary(actor); }
+  @Get('owner-home/banks') ownerHomeBanks(@Query() query: OwnerCutoffQuery) { return ownerHome.banks(actor, query); }
+  @Get('owner-home/profit') ownerHomeProfit(@Query() query: OwnerCutoffQuery) { return ownerHome.profit(actor, query); }
+  @Get('owner-home/intake') ownerHomeIntake(@Query() query: OwnerIntakeQuery) { return ownerHome.intake(actor, query); }
   @Get('shop-home') shopHome(@Query('branchId') branchId?: string) { return shopHome.get(actor, branchId); }
   @Get('dashboard/kpis') dashboardKpis() { return dashboardOverview.computeKPIs(); }
   @Get('dashboard/monthly-trend') dashboardTrend() { return dashboardOverview.getMonthlyTrend(); }
@@ -411,6 +425,13 @@ class PreviewController {
   @Get('products/:id/readiness') readiness(@Param('id') id: string) { return products.getReadiness(id); }
   @Get('purchase-orders') purchaseOrders(@Query() query: Record<string, string>) {
     return poQuery.findAll({ status: query.status, supplierId: query.supplierId, page: Number(query.page) || 1, limit: Number(query.limit) || 50 });
+  }
+  @Get('purchase-orders/:poId/goods-receivings/:id')
+  async receivingDocument(@Param('poId') poId: string, @Param('id') id: string) {
+    if (!actor.accessibleCompanies.includes('SHOP') || !['OWNER','ACCOUNTANT','BRANCH_MANAGER','FINANCE_MANAGER'].includes(actor.role)) {
+      throw new ForbiddenException();
+    }
+    return decorateReceivingForRole(await poQuery.getGoodsReceivingById(poId, id), actor.role);
   }
   @Get('purchase-orders/summary') purchaseSummary() { return poQuery.getSummary(); }
   @Get('purchase-orders/qc-pending') qcPending(@Query() query: Record<string, string>) {
@@ -650,6 +671,7 @@ async function main() {
   }
   await seedPreviewPortfolio(db, actor.id);
   await seedPreviewEmployeeAccess(db);
+  await seedOwnerIntake(db, actor.id);
   const salesFixture = await seedPreviewSales(db, actor);
   await seedPreviewExternalFinanceSale(db, actor.id);
   await db.systemConfig.upsert({where:{key:'chat_analytics_v2_enabled'},create:{key:'chat_analytics_v2_enabled',value:'true'},update:{value:'true',deletedAt:null}});
@@ -778,6 +800,7 @@ async function main() {
         '/api/branch-receiving', '/api/branch-receiving/pending-deliveries',
         '/api/suppliers', '/api/purchase-orders', '/api/purchase-orders/summary',
       ].includes(path)) ||
+      (req.method === 'GET' && /^\/api\/purchase-orders\/[^/]+\/goods-receivings\/[^/]+$/.test(path)) ||
       path.startsWith('/api/shop/products') ||
       (req.method === 'GET' && ['/api/imported-sales', '/api/imported-sales/summary'].includes(path)) ||
       /^\/api\/employee-access(?:\/|$)/.test(path) ||
@@ -790,7 +813,7 @@ async function main() {
         path,
       ) ||
       /^\/api\/staff-chat\/(handoffs\/[^/]+|follow-ups\/[^/]+|dispatch(?:\/(?:readiness|heartbeat))?|work|work-settings|work-notifications(?:\/[^/]+\/read)?|work-targets\/[^/]+\/[^/]+)$/.test(path) ||
-      path === '/api/staff-chat/ai/settings' || path === '/api/shop-home' || path === '/api/reports/finance-portfolio' ||
+      path === '/api/staff-chat/ai/settings' || path === '/api/companies/public' || path === '/api/owner-home' || path === '/api/owner-home/intake' || path === '/api/owner-home/banks' || path === '/api/owner-home/profit' || path === '/api/shop-home' || path === '/api/reports/finance-portfolio' ||
       path === '/api/external-finance/companies' || path === '/api/settings/ui-flags' || path === '/api/branches' || path === '/api/companies' || path === '/api/overdue/pipeline' || path === '/api/purchase-orders/qc-pending' ||
       /^\/api\/dashboard\/(kpis|monthly-trend|status-distribution|branch-comparison|monthly-revenue|top-overdue|aging-summary|watch-list|alerts|staff-performance)$/.test(path) ||
       /^\/api\/reports\/(entity-profit|comparative-pl)$/.test(path)

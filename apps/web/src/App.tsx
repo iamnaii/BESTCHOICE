@@ -43,6 +43,9 @@ const LoginPage = lazy(() => import('@/pages/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('@/pages/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('@/pages/ResetPasswordPage'));
 const RegisterInvitePage = lazy(() => import('@/pages/RegisterInvitePage'));
+const OwnerHomePage = lazy(() => import('@/pages/OwnerHomePage'));
+const OwnerIntakePage = lazy(() => import('@/pages/OwnerHomePage/OwnerIntakePage'));
+const ShopHomePage = lazy(() => import('@/pages/ShopHomePage'));
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const BranchesPage = lazy(() => import('@/pages/BranchesPage'));
 const SupplierDetailPage = lazy(() => import('@/pages/SupplierDetailPage'));
@@ -361,6 +364,9 @@ function App() {
           }
         >
           <Route path="/" element={<DashboardPage />} />
+          <Route path="/owner-home" element={<ProtectedRoute roles={['OWNER']}><OwnerHomePage /></ProtectedRoute>} />
+          <Route path="/owner-home/intake" element={<ProtectedRoute roles={['OWNER']}><OwnerIntakePage /></ProtectedRoute>} />
+          <Route path="/shop/overview" element={<ProtectedRoute roles={['OWNER']}><ShopHomePage /></ProtectedRoute>} />
           <Route
             path="/branches"
             element={

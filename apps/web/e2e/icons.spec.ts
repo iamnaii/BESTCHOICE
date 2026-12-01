@@ -54,13 +54,13 @@ for (const [width, theme] of [
     test.use({ viewport: { width, height: 900 }, colorScheme: theme });
 
     test('SHOP, FINANCE and settings navigate with distinct glyphs', async ({ page }) => {
-      const shopResponse = page.waitForResponse((response) =>
-        new URL(response.url()).pathname.endsWith('/shop-home'),
+      const ownerResponse = page.waitForResponse((response) =>
+        new URL(response.url()).pathname.endsWith('/owner-home'),
       );
       await page.goto('/?zone=shop');
-      expect((await shopResponse).status()).toBe(200);
+      expect((await ownerResponse).status()).toBe(200);
       await expect(
-        page.getByRole('heading', { name: 'หน้าหลักหน้าร้าน', exact: true }),
+        page.getByRole('heading', { name: 'ภาพรวมเจ้าของ', exact: true }),
       ).toBeVisible();
       await expect(page.locator('html')).toHaveClass(theme === 'dark' ? /\bdark\b/ : /\blight\b/);
       await openMenu(page, width);

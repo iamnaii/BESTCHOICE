@@ -73,6 +73,7 @@ export interface TradeInsResponse {
 }
 
 export interface AcceptFormState {
+  acceptedCategory?: 'PHONE_USED' | 'TABLET';
   deviceOrigin?: string;
   idCardVerified: boolean;
   sellerConsentSigned: boolean;

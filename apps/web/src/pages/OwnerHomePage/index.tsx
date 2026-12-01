@@ -25,6 +25,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import QueryBoundary from '@/components/QueryBoundary';
 import { DashboardSkeleton } from '@/components/ui/page-skeletons';
 import { thaiDateLong, thaiDateShort, timeHHMM } from '@/pages/ShopHomePage/format';
+import { OwnerComparison } from './OwnerComparison';
 import { ProfitComparison } from './ProfitComparison';
 import { IntakeList } from './IntakeList';
 import WorkQueue from './WorkQueue';
@@ -155,11 +156,21 @@ function Overview({
         }
       />
       <WorkQueue home={home} shop={shop} finance={finance} retry={retry} />
-      <ProfitComparison
-        report={ready(home.profit)}
-        companies={companies}
-        open={() => setDetail('profit')}
-      />
+      {shop ? (
+        <OwnerComparison
+          devices={home.devices}
+          report={ready(home.profit)}
+          companies={companies}
+          retry={retry}
+          openProfit={() => setDetail('profit')}
+        />
+      ) : (
+        <ProfitComparison
+          report={ready(home.profit)}
+          companies={companies}
+          open={() => setDetail('profit')}
+        />
+      )}
       <section
         aria-label="ตัวเลขหลัก"
         className={

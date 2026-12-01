@@ -1,4 +1,11 @@
-import { resolveCompanyAccess, type OwnerSection } from '@installment/shared';
+import { thaiDateShort, timeHHMM } from '@/pages/ShopHomePage/format';
+import {
+  resolveCompanyAccess,
+  type Company,
+  type OwnerHomeProfit,
+  type OwnerProfitWindow,
+  type OwnerSection,
+} from '@installment/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLayout } from '@/components/layout/LayoutContext';
 import { toBangkokDateString } from '@/lib/date';
@@ -35,8 +42,40 @@ export function amount(value: number) {
 
 export function salesHref(asOf: string, branchId?: string, missingCost = false) {
   const date = toBangkokDateString(new Date(asOf));
-  const params = new URLSearchParams({ startDate: date, endDate: date, asOf, ownerShopSales: 'true' });
+  const params = new URLSearchParams({
+    startDate: date,
+    endDate: date,
+    asOf,
+    ownerShopSales: 'true',
+  });
   if (branchId) params.set('branchId', branchId);
   if (missingCost) params.set('missingCost', 'true');
   return getWorkZoneHref('/sales?' + params, 'shop');
+}
+
+export function ownerPeriodLabel(period: { start: string; end: string }, timed: boolean) {
+  const first = thaiDateShort(period.start);
+  const last = thaiDateShort(period.end);
+  const days = first === last ? first : first + ' – ' + last;
+  return timed ? days + ' ถึง ' + timeHHMM(period.end) + ' น.' : days;
+}
+
+export type ProfitFigure = Pick<OwnerProfitWindow, 'status' | 'amount'>;
+
+export function currentProfit(
+  report: OwnerHomeProfit | undefined,
+  companies: Company[],
+): ProfitFigure {
+  const current = report?.current;
+  if (companies.length === 2)
+    return current?.consolidated ?? { amount: null, status: 'unavailable' };
+  const net = current?.perCompany[companies[0]];
+  return { amount: net ?? null, status: net == null ? 'unavailable' : 'ready' };
+}
+
+export function profitText(period?: ProfitFigure) {
+  if (period?.status === 'ready' && period.amount != null) return amount(period.amount);
+  return period?.status === 'review'
+    ? 'รอตรวจยอดระหว่าง SHOP กับ FINANCE'
+    : 'ข้อมูลกำไรยังไม่พร้อม';
 }

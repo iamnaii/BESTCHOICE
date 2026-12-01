@@ -7,6 +7,7 @@ import {
   type OwnerIntakeSource,
 } from '@installment/shared';
 import { Prisma, ProductCategory } from '@prisma/client';
+import { countDeviceEvents, periodEntries, type DevicePeriods } from './owner-device-periods';
 import { PrismaService } from '../../prisma/prisma.service';
 import { bangkokDateRange, bangkokDateString } from '../../utils/date.util';
 
@@ -22,6 +23,10 @@ interface IntakeFilters {
 
 type Day = { gte: Date; lte: Date };
 type SourceRead = { rows: OwnerIntakeRow[]; incomplete?: boolean };
+const intakeBranch = {
+  deletedAt: null,
+  company: { companyCode: 'SHOP', isActive: true, deletedAt: null },
+};
 const branchesSelect = { id: true, name: true } as const;
 const deviceCategories: ProductCategory[] = ['PHONE_NEW', 'PHONE_USED', 'TABLET'];
 const sources: OwnerIntakeSource[] = ['SUPPLIER', 'TRADE_IN', 'TRANSFER'];
@@ -48,6 +53,57 @@ function tradeCategory(trade: TradeDevice) {
   return deviceCategory(
     trade.acceptedCategory ?? tradeInCatalogCategory(trade.deviceBrand, trade.deviceModel),
   );
+}
+
+function receivedTrades(day: Day, branchIds: string[]): Prisma.TradeInWhereInput {
+  return {
+    status: { in: ['ACCEPTED', 'COMPLETED'] },
+    deletedAt: null,
+    productId: { not: null },
+    product: { category: { in: deviceCategories } },
+    branchId: { in: branchIds },
+    idCardVerifiedAt: day,
+  };
+}
+
+function supplierDeviceRows(day: Day, branchIds: string[], companyWide: boolean) {
+  // Every passed unit in a GR was created at one warehouse in the same transaction.
+  // For legacy documents, an untouched sibling unit can still prove that warehouse.
+  // Moving a product through a transfer or editing its branch changes updated_at.
+  // An ambiguous document contributes only a health signal, never a presumed branch.
+  const ids = Prisma.join(branchIds);
+  return Prisma.sql`
+      WITH receipts AS (
+        SELECT gr.id, gr.gr_number, gr.po_id, gr.created_at, po.access_branch_id, po.access_company_code,
+          COALESCE(gr.received_branch_id, legacy.branch_id) AS origin
+        FROM goods_receivings gr JOIN purchase_orders po ON po.id = gr.po_id
+        LEFT JOIN LATERAL (
+          SELECT MIN(p.branch_id) AS branch_id
+          FROM goods_receiving_items gi JOIN products p ON p.id = gi.product_id
+          WHERE gr.received_branch_id IS NULL AND gi.receiving_id = gr.id AND gi.status = 'PASS'
+            AND gi.deleted_at IS NULL AND p.po_id = gr.po_id AND p.created_at = p.updated_at
+          HAVING COUNT(DISTINCT p.branch_id) = 1
+        ) legacy ON true
+        WHERE gr.created_at BETWEEN ${day.gte.toISOString()}::timestamp AND ${day.lte.toISOString()}::timestamp
+          AND gr.deleted_at IS NULL
+          AND po.deleted_at IS NULL AND po.status <> 'CANCELLED'
+          AND (po.access_company_code IS NULL OR po.access_company_code = 'SHOP')
+      )
+      SELECT p.id AS "productId", gr.id AS "documentId", gr.po_id AS "poId",
+        gr.gr_number AS "documentNumber", gr.created_at AS "receivedAt",
+        COALESCE(NULLIF(pi.brand, ''), p.brand) AS brand, COALESCE(NULLIF(pi.model, ''), p.model) AS model,
+        COALESCE(NULLIF(pi.category, ''), p.category::text) AS category,
+        RIGHT(COALESCE(NULLIF(gi.imei_serial, ''), NULLIF(gi.serial_number, '')), 4) AS "identifierSuffix",
+        gr.origin AS "branchId", b.name AS "branchName"
+      FROM receipts gr JOIN goods_receiving_items gi ON gi.receiving_id = gr.id
+      JOIN po_items pi ON pi.id = gi.po_item_id JOIN products p ON p.id = gi.product_id
+      LEFT JOIN branches b ON b.id = gr.origin
+      WHERE gi.status = 'PASS' AND gi.deleted_at IS NULL AND pi.deleted_at IS NULL
+        AND COALESCE(NULLIF(pi.category, ''), p.category::text) IN ('PHONE_NEW','PHONE_USED','TABLET')
+        AND (gr.origin IN (${ids}) OR (gr.origin IS NULL AND
+          (gr.access_branch_id IN (${ids}) OR p.branch_id IN (${ids})
+           OR (${companyWide} AND gr.access_company_code = 'SHOP'))))
+    `;
 }
 
 @Injectable()
@@ -84,8 +140,7 @@ export class OwnerIntakeService {
 
     const branches = await this.db.branch.findMany({
       where: {
-        deletedAt: null,
-        company: { companyCode: 'SHOP', isActive: true, deletedAt: null },
+        ...intakeBranch,
         ...(allowedBranchIds ? { id: { in: [...allowedBranchIds] } } : {}),
       },
       select: branchesSelect,
@@ -144,16 +199,39 @@ export class OwnerIntakeService {
     };
   }
 
+  async receivedDevices(periods: DevicePeriods) {
+    // All overlapping windows must see the same accepted receipts and trades.
+    return this.db.$transaction(
+      async (db) => {
+        const branches = await db.branch.findMany({ where: intakeBranch, select: { id: true } });
+        const ids = branches.map((branch) => branch.id);
+        if (!ids.length) return { today: 0, monthToDate: 0, previousToDate: 0, previousMonth: 0 };
+        const span = { gte: periods.previousMonth.start, lte: periods.today.end };
+        const counts = await countDeviceEvents(
+          db,
+          periods,
+          Prisma.sql`
+      SELECT DISTINCT "receivedAt" AS at, CASE WHEN "branchId" IS NOT NULL THEN 1 END AS units,
+        "documentId", "productId" FROM (${supplierDeviceRows(span, ids, true)}) receipts
+    `,
+        );
+        for (const [key, { start, end }] of periodEntries(periods)) {
+          if (counts[key] === null) continue;
+          counts[key] += await db.tradeIn.count({
+            where: receivedTrades({ gte: start, lte: end }, ids),
+          });
+        }
+        return counts;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 15000 },
+    );
+  }
+
   private async supplierUnits(
     day: Day,
     branchIds: string[],
     companyWide: boolean,
   ): Promise<SourceRead> {
-    // Every passed unit in a GR was created at one warehouse in the same transaction.
-    // For legacy documents, an untouched sibling unit can still prove that warehouse.
-    // Moving a product through a transfer or editing its branch changes updated_at.
-    // An ambiguous document contributes only a health signal, never a presumed branch.
-    const ids = Prisma.join(branchIds);
     const units = await this.db.$queryRaw<
       {
         productId: string;
@@ -169,37 +247,7 @@ export class OwnerIntakeService {
         branchName: string | null;
       }[]
     >(Prisma.sql`
-      WITH receipts AS (
-        SELECT gr.id, gr.gr_number, gr.po_id, gr.created_at, po.access_branch_id, po.access_company_code,
-          COALESCE(gr.received_branch_id, legacy.branch_id) AS origin
-        FROM goods_receivings gr JOIN purchase_orders po ON po.id = gr.po_id
-        LEFT JOIN LATERAL (
-          SELECT MIN(p.branch_id) AS branch_id
-          FROM goods_receiving_items gi JOIN products p ON p.id = gi.product_id
-          WHERE gr.received_branch_id IS NULL AND gi.receiving_id = gr.id AND gi.status = 'PASS'
-            AND gi.deleted_at IS NULL AND p.po_id = gr.po_id AND p.created_at = p.updated_at
-          HAVING COUNT(DISTINCT p.branch_id) = 1
-        ) legacy ON true
-        WHERE gr.created_at BETWEEN ${day.gte.toISOString()}::timestamp AND ${day.lte.toISOString()}::timestamp
-          AND gr.deleted_at IS NULL
-          AND po.deleted_at IS NULL AND po.status <> 'CANCELLED'
-          AND (po.access_company_code IS NULL OR po.access_company_code = 'SHOP')
-      ), visible_units AS (
-      SELECT p.id AS "productId", gr.id AS "documentId", gr.po_id AS "poId",
-        gr.gr_number AS "documentNumber", gr.created_at AS "receivedAt",
-        COALESCE(NULLIF(pi.brand, ''), p.brand) AS brand, COALESCE(NULLIF(pi.model, ''), p.model) AS model,
-        COALESCE(NULLIF(pi.category, ''), p.category::text) AS category,
-        RIGHT(COALESCE(NULLIF(gi.imei_serial, ''), NULLIF(gi.serial_number, '')), 4) AS "identifierSuffix",
-        gr.origin AS "branchId", b.name AS "branchName"
-      FROM receipts gr JOIN goods_receiving_items gi ON gi.receiving_id = gr.id
-      JOIN po_items pi ON pi.id = gi.po_item_id JOIN products p ON p.id = gi.product_id
-      LEFT JOIN branches b ON b.id = gr.origin
-      WHERE gi.status = 'PASS' AND gi.deleted_at IS NULL AND pi.deleted_at IS NULL
-        AND COALESCE(NULLIF(pi.category, ''), p.category::text) IN ('PHONE_NEW','PHONE_USED','TABLET')
-        AND (gr.origin IN (${ids}) OR (gr.origin IS NULL AND
-          (gr.access_branch_id IN (${ids}) OR p.branch_id IN (${ids})
-           OR (${companyWide} AND gr.access_company_code = 'SHOP'))))
-      )
+      WITH visible_units AS (${supplierDeviceRows(day, branchIds, companyWide)})
       SELECT * FROM visible_units WHERE "branchId" IS NOT NULL
       UNION ALL
       SELECT NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
@@ -232,14 +280,7 @@ export class OwnerIntakeService {
 
   private async tradeUnits(day: Day, branchIds: string[]): Promise<SourceRead> {
     const records = await this.db.tradeIn.findMany({
-      where: {
-        status: { in: ['ACCEPTED', 'COMPLETED'] },
-        deletedAt: null,
-        productId: { not: null },
-        product: { category: { in: deviceCategories } },
-        branchId: { in: branchIds },
-        idCardVerifiedAt: day,
-      },
+      where: receivedTrades(day, branchIds),
       select: {
         id: true,
         productId: true,

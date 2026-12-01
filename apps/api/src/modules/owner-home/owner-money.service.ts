@@ -9,14 +9,10 @@ import type {
   OwnerProfitWindow,
 } from '@installment/shared';
 import { PrismaService } from '../../prisma/prisma.service';
-import {
-  bangkokCalendarParts,
-  bangkokDateString,
-  bangkokMidnight,
-  bangkokStartOfDay,
-} from '../../utils/date.util';
+import { bangkokCalendarParts, bangkokDateString, bangkokMidnight } from '../../utils/date.util';
 import { GeneralLedgerReportService } from '../accounting/general-ledger-report.service';
 import { CompanyResolverService } from '../journal/company-resolver.service';
+import { ownerPeriods } from './owner-device-periods';
 import { installmentCash, installmentPortfolio } from './owner-money-receivables';
 import { outstandingDifferences, reconcilePeriod } from './owner-money-reconciliation';
 
@@ -68,24 +64,18 @@ export class OwnerMoneyService {
       return { start, end };
     });
     const currentIndex = monthCount - 1;
-    const currentMonth = monthly[currentIndex];
-    const previousMonth = monthly[currentIndex - 1];
     const ranges = [...monthly];
     // On the first of the month, today and month-to-date are the same read.
     function rangeIndex(start: Date, end: Date) {
       const existing = ranges.findIndex((range) => +range.start === +start && +range.end === +end);
       return existing >= 0 ? existing : ranges.push({ start, end }) - 1;
     }
+    const { today, previousToDate } = ownerPeriods(now);
     const comparison =
       months === 1
         ? {
-            today: rangeIndex(bangkokStartOfDay(now), now),
-            previousToDate: rangeIndex(
-              previousMonth.start,
-              new Date(
-                Math.min(+previousMonth.end, +previousMonth.start + (+now - +currentMonth.start)),
-              ),
-            ),
+            today: rangeIndex(today.start, today.end),
+            previousToDate: rangeIndex(previousToDate.start, previousToDate.end),
           }
         : undefined;
 

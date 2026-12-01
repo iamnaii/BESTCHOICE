@@ -6,8 +6,11 @@ import { bangkokDateString, bangkokStartOfDay } from '../../utils/date.util';
 import { purchaseOrderScopeWhere } from '../employee-access/access-procurement-scope';
 import { completedSaleSql } from '../sales/services/completed-sale-policy';
 import { SUPPLIER_PAYABLE_ACCOUNTS } from '../purchase-orders/services/supplier-payment.util';
+import { countDeviceEvents, type DevicePeriods } from './owner-device-periods';
 import { readSection } from './owner-section';
 
+const deviceInSale = Prisma.sql`(p.id = s.product_id OR p.id = ANY(s.bundle_product_ids))
+  AND p.category IN ('PHONE_NEW','PHONE_USED','TABLET')`;
 const shopBranch = { deletedAt: null, company: { companyCode: 'SHOP', deletedAt: null } };
 const DAY_MS = 86_400_000;
 function branchNames(rows: { branch: { name: string } | null }[]) {
@@ -71,13 +74,29 @@ export class OwnerShopService {
     return { sales, branches, cashVariance, poApproval, stockApproval, payables };
   }
 
+  soldDevices(periods: DevicePeriods) {
+    return countDeviceEvents(
+      this.db,
+      periods,
+      Prisma.sql`
+      SELECT s.created_at AS at, 1 AS units
+      FROM sales s JOIN branches b ON b.id = s.branch_id
+      JOIN company_info c ON c.id = b.company_id
+      LEFT JOIN contracts k ON k.id = s.contract_id
+      JOIN products p ON ${deviceInSale}
+      WHERE c.company_code = 'SHOP' AND c.deleted_at IS NULL AND b.deleted_at IS NULL
+        AND s.deleted_at IS NULL AND ${completedSaleSql}
+        AND s.created_at BETWEEN ${periods.previousMonth.start.toISOString()}::timestamp AND ${periods.today.end.toISOString()}::timestamp
+    `,
+    );
+  }
+
   private async branchSales(now: Date): Promise<OwnerBranchSales[]> {
     const rows = await this.db.$queryRaw<SalesRow[]>`
       WITH eligible AS (
         SELECT s.id, s.branch_id, s.net_amount, cost.main_product_cost,
           (SELECT count(*) FROM products p
-           WHERE (p.id = s.product_id OR p.id = ANY(s.bundle_product_ids))
-             AND p.category IN ('PHONE_NEW','PHONE_USED','TABLET')) AS units
+           WHERE ${deviceInSale}) AS units
         FROM sales s
         LEFT JOIN contracts k ON k.id = s.contract_id
         LEFT JOIN sale_cost_snapshots cost ON cost.sale_id = s.id

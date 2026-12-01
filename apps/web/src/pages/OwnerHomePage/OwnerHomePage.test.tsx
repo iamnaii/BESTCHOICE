@@ -65,6 +65,16 @@ const intake: OwnerHomeIntake = {
 const home: OwnerHomeResponse = {
   asOf,
   companies: ['SHOP', 'FINANCE'],
+  devices: {
+    periods: {
+      today: { start: '2026-12-01T17:00:00Z', end: asOf },
+      monthToDate: { start: '2026-11-30T17:00:00Z', end: asOf },
+      previousToDate: { start: '2026-10-31T17:00:00Z', end: '2026-11-01T17:30:00Z' },
+      previousMonth: { start: '2026-10-31T17:00:00Z', end: '2026-11-30T16:59:59.999Z' },
+    },
+    sold: ok({ today: 1, monthToDate: 7, previousToDate: 8, previousMonth: 25 }),
+    received: ok({ today: 6, monthToDate: 10, previousToDate: 0, previousMonth: 18 }),
+  },
   intake: ok(intake),
   shop: ok({
     sales: ok({ amount: 12000, units: 1 }),
@@ -168,10 +178,10 @@ describe('ภาพรวมเจ้าของ', () => {
         profit: ok({
           ...home.profit.data,
           comparison: {
-            today: figure(375, '2026-12-09T17:00:00Z', '2026-12-10T05:00:00Z'),
-            monthToDate: figure(525, '2026-11-30T17:00:00Z', '2026-12-10T05:00:00Z'),
+            today: figure(375, '2026-12-01T17:00:00Z', asOf),
+            monthToDate: figure(525, '2026-11-30T17:00:00Z', asOf),
             previousMonth: figure(500, '2026-10-31T17:00:00Z', '2026-11-30T16:59:59.999Z'),
-            previousToDate: figure(200, '2026-10-31T17:00:00Z', '2026-11-10T05:00:00Z'),
+            previousToDate: figure(200, '2026-10-31T17:00:00Z', '2026-11-01T17:30:00Z'),
             changeAmount: 325,
             changePercent: 162.5,
           },
@@ -179,14 +189,49 @@ describe('ภาพรวมเจ้าของ', () => {
       },
     });
     show(<OwnerHomePage />);
-    const panel = within(await screen.findByRole('region', { name: 'กำไรสุทธิรวมตามบัญชี' }));
-    expect(panel.getByText('วันนี้').parentElement).toHaveTextContent('375 บาท');
-    expect(panel.getByText('เดือนนี้ถึงวันนี้').parentElement).toHaveTextContent('525 บาท');
-    expect(panel.getByText('เดือนที่แล้วเต็มเดือน').parentElement).toHaveTextContent('500 บาท');
-    expect(panel.getByText('เพิ่มขึ้น 325 บาท (162.5%)')).toBeVisible();
-    expect(panel.getByText(/ฐานเปรียบเทียบ/).parentElement).toHaveTextContent(
-      /10 พ.ย. ถึง 12:00 น.\s*200 บาท/,
+    const devices = within(
+      await screen.findByRole('region', { name: 'ยอดขาย รับเข้า และกำไรสุทธิ' }),
     );
+    const cell = (period: RegExp, index: number) =>
+      within(devices.getByRole('row', { name: period })).getAllByRole('cell')[index];
+    expect(cell(/^วันนี้/, 0)).toHaveTextContent('1 เครื่อง');
+    expect(cell(/^วันนี้/, 1)).toHaveTextContent('6 เครื่อง');
+    expect(cell(/^วันนี้/, 2)).toHaveTextContent('375 บาท');
+    expect(cell(/^เดือนนี้ถึงวันนี้/, 0)).toHaveTextContent('ลด 1 เครื่อง (12.5%)');
+    expect(cell(/^เดือนนี้ถึงวันนี้/, 1)).toHaveTextContent('เพิ่ม 10 เครื่อง');
+    expect(cell(/^เดือนนี้ถึงวันนี้/, 2)).toHaveTextContent('525 บาท');
+    expect(cell(/^เดือนนี้ถึงวันนี้/, 2)).toHaveTextContent('เพิ่ม 325 บาท (162.5%)');
+    expect(cell(/^เดือนที่แล้วเต็มเดือน/, 0)).toHaveTextContent('25 เครื่อง');
+    expect(cell(/^เดือนที่แล้วเต็มเดือน/, 1)).toHaveTextContent('18 เครื่อง');
+    expect(cell(/^เดือนที่แล้วเต็มเดือน/, 2)).toHaveTextContent('500 บาท');
+    expect(cell(/^ช่วงเดียวกันเดือนก่อน/, 2)).toHaveTextContent('200 บาท');
+    expect(screen.queryByRole('tab', { name: 'กำไร (บาท)' })).not.toBeInTheDocument();
+  });
+
+  it('keeps zero sales visible and withholds only the unresolved intake period', async () => {
+    const devices = home.devices!;
+    mocks.get.mockResolvedValue({
+      data: {
+        ...home,
+        devices: {
+          ...devices,
+          sold: ok({ today: 0, monthToDate: 0, previousMonth: 14, previousToDate: 2 }),
+          received: ok({ today: 3, monthToDate: 3, previousMonth: null, previousToDate: null }),
+        },
+      },
+    });
+    show(<OwnerHomePage />);
+    const panel = within(
+      await screen.findByRole('region', { name: 'ยอดขาย รับเข้า และกำไรสุทธิ' }),
+    );
+    const today = panel.getByRole('row', { name: /^วันนี้/ });
+    expect(within(today).getAllByRole('cell')[0]).toHaveTextContent('0 เครื่อง');
+    expect(within(today).getAllByRole('cell')[1]).toHaveTextContent('3 เครื่อง');
+    const prior = within(panel.getByRole('row', { name: /^เดือนที่แล้วเต็มเดือน/ })).getAllByRole(
+      'cell',
+    );
+    expect(prior[0]).toHaveTextContent('14 เครื่อง');
+    expect(prior[1]).toHaveTextContent('รอตรวจยอด');
   });
 
   it('fetches the bank detail only on open and retries just that report at the original cutoff', async () => {

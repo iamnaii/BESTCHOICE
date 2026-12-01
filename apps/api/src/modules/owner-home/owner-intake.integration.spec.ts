@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ProductCategory } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ownerPeriods } from './owner-device-periods';
 import { OwnerIntakeService } from './owner-intake.service';
 
 if (!process.env.DATABASE_URL?.includes('/bc_vitest_test?host=/tmp/bc-vitest-db.')) {
@@ -178,6 +179,8 @@ describe('owner daily intake', () => {
     const result = await service.read(asOf);
     expect(result.failedSources).toEqual([]);
     expect(result.counts).toEqual({ total: 4, phones: 3, tablets: 1, unknown: 0 });
+    const counts = await service.receivedDevices(ownerPeriods(asOf));
+    expect(counts).toEqual({ today: 4, monthToDate: 4, previousToDate: 0, previousMonth: 1 });
     expect(result.transfers).toBe(1);
     expect(result.rows).toHaveLength(4);
     expect(result.rows[0].href).toContain(`tradeInId=${tradeId}`);
@@ -264,6 +267,13 @@ describe('owner daily intake', () => {
       data: { branchId: destination, updatedAt: new Date('2025-04-01') },
     });
     const result = await service.read(asOf, { date: '2026-11-28' });
+    const counts = await service.receivedDevices(ownerPeriods(asOf));
+    expect(counts).toMatchObject({
+      today: 4,
+      monthToDate: 4,
+      previousToDate: 0,
+      previousMonth: null,
+    });
     expect(result.failedSources).toEqual(['SUPPLIER']);
     expect(result.rows).toEqual([]);
     expect(result.counts).toBeNull();

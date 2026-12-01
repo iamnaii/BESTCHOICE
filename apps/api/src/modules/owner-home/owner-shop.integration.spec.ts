@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, expect, it } from 'vitest';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SalesQueryService } from '../sales/services/sales-query.service';
+import { ownerPeriods } from './owner-device-periods';
 import { OwnerShopService } from './owner-shop.service';
 
 if (!process.env.DATABASE_URL?.includes('/bc_vitest_test?host=/tmp/bc-vitest-db.')) {
@@ -11,7 +12,7 @@ const db = new PrismaService();
 afterAll(() => db.$disconnect());
 
 it('uses Bangkok cutoff, individual branch costs and the posted supplier balance', async () => {
-  const asOf = new Date('2026-12-01T10:00:00+07:00');
+  const asOf = new Date('2034-12-01T10:00:00+07:00');
   const company = async (companyCode: string) =>
     db.companyInfo.upsert({
       where: { companyCode },
@@ -40,7 +41,7 @@ it('uses Bangkok cutoff, individual branch costs and the posted supplier balance
         category: 'PHONE_NEW',
       },
     });
-    await db.sale.create({
+    return db.sale.create({
       data: {
         saleNumber: randomUUID(),
         saleType: 'CASH',
@@ -59,8 +60,36 @@ it('uses Bangkok cutoff, individual branch costs and the posted supplier balance
   await sell(first.id, 5000, null);
   await sell(second.id, 2500, 1200);
   await sell(excluded.id, 80000, 30000);
-  await sell(first.id, 2200, 1, new Date('2026-11-30T23:59:59+07:00'));
+  await sell(first.id, 2200, 1, new Date('2034-11-30T23:59:59+07:00'));
   await sell(first.id, 2200, 1, new Date(+asOf + 1000));
+
+  const priorSale = await sell(first.id, 200, 10, new Date('2034-11-01T10:00:00+07:00'));
+  const bundle = await Promise.all(
+    (['TABLET', 'ACCESSORY'] as const).map((category) =>
+      db.product.create({
+        data: {
+          branchId: first.id,
+          category,
+          brand: 'Test',
+          model: 'Test',
+          name: 'Test',
+          costPrice: 1,
+        },
+      }),
+    ),
+  );
+  await db.sale.update({
+    where: { id: priorSale.id },
+    data: { bundleProductIds: [priorSale.productId, ...bundle.map((p) => p.id)] },
+  });
+  const voided = await sell(first.id, 200, 10);
+  await db.sale.update({ where: { id: voided.id }, data: { deletedAt: asOf } });
+  const deviceCounts = await new OwnerShopService(db).soldDevices(ownerPeriods(asOf));
+  expect(deviceCounts).toEqual({ today: 3, monthToDate: 3, previousToDate: 2, previousMonth: 3 });
+  const later = await new OwnerShopService(db).soldDevices(
+    ownerPeriods(new Date('2034-12-02T10:00:00+07:00')),
+  );
+  expect(later).toMatchObject({ today: 0, monthToDate: 4 });
 
   const supplier = await db.supplier.create({ data: { name: 'Test', phone: '000' } });
   const po = await db.purchaseOrder.create({
@@ -108,8 +137,8 @@ it('uses Bangkok cutoff, individual branch costs and the posted supplier balance
   const sales = new SalesQueryService(db);
   const filters = {
     ownerShopSales: true,
-    startDate: '2026-12-01',
-    endDate: '2026-12-01',
+    startDate: '2034-12-01',
+    endDate: '2034-12-01',
     asOf: asOf.toISOString(),
   };
   const actor = { id: user.id, role: 'OWNER', accessibleCompanies: ['SHOP'] };

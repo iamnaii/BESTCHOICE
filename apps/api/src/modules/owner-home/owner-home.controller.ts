@@ -19,6 +19,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { OwnerShopService } from './owner-shop.service';
 import { OwnerMoneyService } from './owner-money.service';
 import { OwnerIntakeService } from './owner-intake.service';
+import { ownerPeriods } from './owner-device-periods';
 import { readSection } from './owner-section';
 
 type OwnerActor = { id: string; role: string; accessibleCompanies: readonly string[] };
@@ -50,6 +51,10 @@ function ownerCompanies(user: OwnerActor): Company[] {
   return companies;
 }
 
+function isoRange({ start, end }: { start: Date; end: Date }) {
+  return { start: start.toISOString(), end: end.toISOString() };
+}
+
 @Controller('owner-home')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('OWNER')
@@ -67,9 +72,14 @@ export class OwnerHomeController {
     const now = new Date();
     const hasShop = companies.includes('SHOP');
     const hasFinance = companies.includes('FINANCE');
-    const [shop, intake, finance, financeWork, profit] = await Promise.all([
+    const periods = ownerPeriods(now);
+    const [shop, intake, sold, received, finance, financeWork, profit] = await Promise.all([
       hasShop ? readSection('SHOP', () => this.shop.read(user.id, hasFinance, now)) : undefined,
       hasShop ? readSection('เครื่องรับเข้า', () => this.units.read(now)) : undefined,
+      hasShop ? readSection('จำนวนเครื่องขาย', () => this.shop.soldDevices(periods)) : undefined,
+      hasShop
+        ? readSection('จำนวนเครื่องรับเข้า', () => this.units.receivedDevices(periods))
+        : undefined,
       hasFinance ? readSection('FINANCE', () => this.money.finance(now)) : undefined,
       hasFinance ? readSection('นัดชำระ', () => this.shop.financeWork(now)) : undefined,
       readSection('ผลประกอบการ', () => this.money.profit(now, companies, 1)),
@@ -77,6 +87,19 @@ export class OwnerHomeController {
     return {
       asOf: now.toISOString(),
       companies,
+      ...(sold &&
+        received && {
+          devices: {
+            periods: {
+              today: isoRange(periods.today),
+              monthToDate: isoRange(periods.monthToDate),
+              previousToDate: isoRange(periods.previousToDate),
+              previousMonth: isoRange(periods.previousMonth),
+            },
+            sold,
+            received,
+          },
+        }),
       ...(shop && { shop }),
       ...(intake && { intake }),
       ...(finance && { finance }),

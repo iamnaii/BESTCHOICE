@@ -17,8 +17,15 @@ import { OwnerShopService } from './owner-shop.service';
 
 describe('Owner overview HTTP permissions', () => {
   let app: INestApplication;
-  const units = { read: jest.fn(async () => ({ rows: [] })) };
-  const shop = { read: jest.fn(async () => ({})), financeWork: jest.fn(async () => ({})) };
+  const units = {
+    receivedDevices: jest.fn(async () => ({})),
+    read: jest.fn(async () => ({ rows: [] })),
+  };
+  const shop = {
+    soldDevices: jest.fn(async () => ({})),
+    read: jest.fn(async () => ({})),
+    financeWork: jest.fn(async () => ({})),
+  };
   const money = {
     profit: jest.fn(async () => ({})),
     banks: jest.fn(async () => ({})),
@@ -102,6 +109,8 @@ describe('Owner overview HTTP permissions', () => {
       .expect(200);
     expect(res.headers['cache-control']).toContain('no-store');
     expect(res.body.companies).toEqual(['SHOP', 'FINANCE']);
+    expect(res.body.devices.sold.status).toBe('ready');
+    expect(res.body.devices.received.status).toBe('ready');
     expect(units.read).toHaveBeenCalledTimes(1);
     expect(money.finance).toHaveBeenCalledTimes(1);
   });
@@ -126,6 +135,9 @@ describe('Owner overview HTTP permissions', () => {
     const res = await get('/owner-home').expect(200);
     expect(res.body).not.toHaveProperty('shop');
     expect(res.body).not.toHaveProperty('intake');
+    expect(res.body).not.toHaveProperty('devices');
+    expect(units.receivedDevices).not.toHaveBeenCalled();
+    expect(shop.soldDevices).not.toHaveBeenCalled();
     await get('/owner-home/intake?company=shop').expect(403);
     expect(units.read).not.toHaveBeenCalled();
     expect(shop.read).not.toHaveBeenCalled();

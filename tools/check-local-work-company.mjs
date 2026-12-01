@@ -28,15 +28,21 @@ export async function checkWorkCompany(page, origin, output, width) {
   for (const section of Object.values(data.shop.data)) assert.equal(section.status, 'ready');
   assert.ok(data.intake.data.counts.phones >= 1 && data.intake.data.counts.tablets >= 1);
   assert.equal(data.profit.data.trend.length, 1);
-  const profit = page.getByRole('region', { name: 'กำไรสุทธิรวมตามบัญชี' });
+  const devices = page.getByRole('region', { name: 'ยอดขาย รับเข้า และกำไรสุทธิ' });
+  assert.equal(data.devices.sold.data.today, data.shop.data.sales.data.units);
+  assert.equal(data.devices.received.data.today, data.intake.data.counts.total);
   const comparison = data.profit.data.comparison;
-  for (const [key, label] of [['today', 'วันนี้'], ['monthToDate', 'เดือนนี้ถึงวันนี้'], ['previousMonth', 'เดือนที่แล้วเต็มเดือน']]) {
-    const figure = comparison[key];
-    assert.equal(figure.status, 'ready');
-    await expect(profit.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) })).toContainText(figure.amount.toLocaleString('th-TH') + ' บาท');
+  for (const [period, label] of [['today', 'วันนี้'], ['monthToDate', 'เดือนนี้ถึงวันนี้'], ['previousMonth', 'เดือนที่แล้วเต็มเดือน']]) {
+    const cells = devices.getByRole('row', { name: new RegExp('^' + label) }).getByRole('cell');
+    for (const [index, source] of ['sold', 'received'].entries()) {
+      const count = data.devices[source].data[period];
+      await expect(cells.nth(index)).toContainText(count.toLocaleString('th-TH') + ' เครื่อง');
+    }
+    assert.equal(comparison[period].status, 'ready');
+    await expect(cells.nth(2)).toContainText(comparison[period].amount.toLocaleString('th-TH') + ' บาท');
   }
   assert.equal(comparison.monthToDate.end, data.asOf);
-  await expect(profit.getByText(/ฐานเปรียบเทียบ/)).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'กำไร (บาท)' })).toHaveCount(0);
   assert.ok(!('banks' in data));
   const bankLink = page.getByRole('button', { name: 'ยอดธนาคารตามบัญชี' });
   const bankResponse = page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/owner-home/banks'));

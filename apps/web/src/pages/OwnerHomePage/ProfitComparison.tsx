@@ -6,24 +6,13 @@ import type {
 } from '@installment/shared';
 import { Button } from '@/components/ui/button';
 import { ArrowUpRight, BarChart3, Minus, TrendingDown, TrendingUp } from '@/lib/icons';
-import { thaiDateShort, timeHHMM } from '@/pages/ShopHomePage/format';
-import { amount } from './owner-home';
-
-type FigureValue = Pick<OwnerProfitWindow, 'status' | 'amount'>;
-
-function value(period?: FigureValue) {
-  if (period?.status === 'ready' && period.amount != null) return amount(period.amount);
-  return period?.status === 'review'
-    ? 'รอตรวจยอดระหว่าง SHOP กับ FINANCE'
-    : 'ข้อมูลกำไรยังไม่พร้อม';
-}
-
-function range(period: OwnerProfitWindow, timed: boolean) {
-  const first = thaiDateShort(period.start);
-  const last = thaiDateShort(period.end);
-  const days = first === last ? first : first + ' – ' + last;
-  return timed ? days + ' ถึง ' + timeHHMM(period.end) + ' น.' : days;
-}
+import {
+  amount,
+  ownerPeriodLabel,
+  currentProfit,
+  profitText,
+  type ProfitFigure,
+} from './owner-home';
 
 function Figure({
   label,
@@ -34,7 +23,7 @@ function Figure({
 }: {
   label: string;
   period?: OwnerProfitWindow;
-  fallback?: FigureValue;
+  fallback?: ProfitFigure;
   prominent?: boolean;
   timed?: boolean;
 }) {
@@ -56,14 +45,14 @@ function Figure({
             <span className="text-sm font-normal tracking-normal">บาท</span>
           </>
         ) : (
-          value(figure)
+          profitText(figure)
         )}
       </dd>
       {period && (
         <dd
           className={'mt-1 text-xs leading-relaxed ' + (prominent ? '' : 'text-muted-foreground')}
         >
-          {range(period, timed)}
+          {ownerPeriodLabel(period, timed)}
         </dd>
       )}
     </div>
@@ -107,7 +96,7 @@ function ComparisonBars({ comparison }: { comparison: OwnerProfitComparison }) {
       {rows.map(({ label, period, net, timed, fill }) => (
         <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
           <dt className="text-xs leading-relaxed text-muted-foreground">
-            {label} · {range(period, timed)}
+            {label} · {ownerPeriodLabel(period, timed)}
           </dt>
           <dd className="text-right text-xs font-semibold leading-relaxed tabular-nums">
             {amount(net)}
@@ -146,12 +135,8 @@ export function ProfitComparison({
   open: () => void;
 }) {
   const comparison = report?.comparison;
-  const current = report?.current;
   const combined = companies.length === 2;
-  const companyAmount = current?.perCompany[companies[0]];
-  const currentValue: FigureValue = combined
-    ? (current?.consolidated ?? { amount: null, status: 'unavailable' })
-    : { amount: companyAmount ?? null, status: companyAmount == null ? 'unavailable' : 'ready' };
+  const currentValue = currentProfit(report, companies);
   const title = combined ? 'กำไรสุทธิรวมตามบัญชี' : 'กำไรสุทธิ ' + companies[0] + ' ตามบัญชี';
   const delta = comparison?.changeAmount;
   const percent = comparison?.changePercent;

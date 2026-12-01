@@ -32,7 +32,15 @@ export interface OwnerHomeShop {
     rows: { id: string; number: string; amount: number; dueDate: string }[];
   }>;
 }
+export type OwnerPeriod = 'today' | 'monthToDate' | 'previousToDate' | 'previousMonth';
+export type OwnerDeviceCounts = Record<OwnerPeriod, number | null>;
+export interface OwnerDeviceActivity {
+  periods: Record<OwnerPeriod, { start: string; end: string }>;
+  sold: OwnerSection<OwnerDeviceCounts>;
+  received: OwnerSection<OwnerDeviceCounts>;
+}
 export interface OwnerHomeResponse {
+  devices?: OwnerDeviceActivity;
   asOf: string;
   companies: Company[];
   shop?: OwnerSection<OwnerHomeShop>;

@@ -39,10 +39,17 @@ export function formatThaiPhone(phone: string): string {
   return phone;
 }
 
-/** "081-XXX-5678" (mockup Profile) · ไม่ใช่เบอร์ = คืนค่าเดิม (API ส่ง "-" เมื่อไม่มีเบอร์) */
+/**
+ * "081-XXX-5678" (mockup Profile) · fail-closed เหมือน API (`maskShopPhone`):
+ * มือถือ 10 หลักที่ยังไม่ซ่อน → ซ่อนกลาง · ที่ API ซ่อนมาแล้ว → คืนเดิม · อย่างอื่นทั้งหมด (ว่าง/หลายเบอร์/ต่อ/ตัวอักษร/เบอร์บ้าน) → "-"
+ * ไม่เคยคืนค่าดิบ
+ */
 export function maskThaiPhone(phone: string): string {
-  const d = normalizePhoneInput(phone);
-  if (!/^0\d{8,9}$/.test(d)) return phone;
+  const value = phone.trim();
+  if (/^\d{3}-XXX-\d{4}$/.test(value)) return value;
+  if (!/^[\d\s+\-()]+$/.test(value)) return '-';
+  const d = normalizePhoneInput(value);
+  if (!isValidPhoneInput(d)) return '-';
   return `${d.slice(0, 3)}-XXX-${d.slice(-4)}`;
 }
 

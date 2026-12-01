@@ -51,6 +51,13 @@ describe('หน้า /contract/profile (กระดาน 12)', () => {
     expect(screen.queryByText('0812345678')).not.toBeInTheDocument();
   });
 
+  it('API ส่งเบอร์เต็มมาโดยพลาด = หน้าเว็บก็ไม่โชว์เต็ม (ซ่อนซ้ำอีกชั้น)', async () => {
+    routeGet(get, { profile: { ...profileView, phone: '0812345678' }, session: sessionView });
+    renderProfile();
+    expect(await screen.findByText('081-XXX-5678')).toBeInTheDocument();
+    expect(screen.queryByText(/0812345678|081-234-5678/)).not.toBeInTheDocument();
+  });
+
   it('ไม่ได้ติ๊กจำเครื่อง = "ออกจากระบบอัตโนมัติภายใน 12 ชั่วโมง"', async () => {
     routeGet(get, { profile: profileView, session: { ...sessionView, remember: false } });
     renderProfile();

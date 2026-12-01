@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -239,5 +239,23 @@ describe('หน้า /contract — ไม่พบอะไรเลย (ก�
     await user.click(screen.getByRole('button', { name: 'ออกจากระบบแล้วลองเบอร์อื่น' }));
     await waitFor(() => expect(location()).toBe('/contract/verify|null'));
     expect(post).toHaveBeenCalledWith('/api/shop/account/logout', {});
+  });
+
+  it('กด "ออกจากระบบแล้วลองเบอร์อื่น" สองครั้งใน act เดียว = ออกจากระบบครั้งเดียว', async () => {
+    routeGet(get, {
+      contracts: contractsResponse({ contracts: [], purchases: [] }),
+      profile: profileView,
+    });
+    post.mockImplementation(() => new Promise(() => {}));
+    renderPortal(<ContractHomePage />);
+    const button = await screen.findByRole('button', { name: 'ออกจากระบบแล้วลองเบอร์อื่น' });
+    await act(async () => {
+      button.click();
+      button.click();
+    });
+    expect(post).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'ออกจากระบบแล้วลองเบอร์อื่น' })).toBeDisabled(),
+    );
   });
 });

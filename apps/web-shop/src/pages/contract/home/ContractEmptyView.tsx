@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { Button, Card, CardBody } from '@/components';
@@ -7,7 +8,7 @@ import { useLogout, useShopProfile } from '@/hooks/useShopAccount';
 import { SearchX } from '@/lib/icons';
 import { portalCopy } from '@/lib/portal-copy';
 import { serverMessage } from '@/lib/portal-errors';
-import { isValidPhoneInput, maskThaiPhone, normalizePhoneInput } from '@/lib/portal-format';
+import { maskThaiPhone } from '@/lib/portal-format';
 
 /** กระดาน 6 — ยืนยันเบอร์ผ่านแต่ไม่มีสัญญาและเครื่องที่ซื้อ */
 export function ContractEmptyView() {
@@ -15,9 +16,10 @@ export function ContractEmptyView() {
   const navigate = useNavigate();
   const profile = useShopProfile();
   const logout = useLogout();
-  const rawPhone = profile.data?.phone ?? '';
-  // ซ่อนกลางทุกหน้า (คำตัดสินเจ้าของ 30 พ.ย. — mockup กระดาน 6 แสดงเต็ม)
-  const phone = isValidPhoneInput(normalizePhoneInput(rawPhone)) ? maskThaiPhone(rawPhone) : null;
+  const leaving = useRef(false); // กันกดซ้ำแบบทันที (isPending อัปเดตหลัง render)
+  // ซ่อนกลางทุกหน้า (คำตัดสินเจ้าของ 30 พ.ย. — mockup กระดาน 6 แสดงเต็ม) · "-" = ไม่มีเบอร์ที่แสดงได้
+  const masked = maskThaiPhone(profile.data?.phone ?? '');
+  const phone = masked === '-' ? null : masked;
 
   return (
     <PortalPage title={portalCopy.titles.home}>
@@ -36,12 +38,18 @@ export function ContractEmptyView() {
               size="lg"
               fullWidth
               loading={logout.isPending}
-              onClick={() =>
+              disabled={logout.isPending}
+              onClick={() => {
+                if (leaving.current) return;
+                leaving.current = true;
                 logout.mutate('this-device', {
                   onSuccess: () => navigate('/contract/verify', { replace: true }),
                   onError: (err) => toast.error(serverMessage(err)),
-                })
-              }
+                  onSettled: () => {
+                    leaving.current = false;
+                  },
+                });
+              }}
             >
               {e.logoutRetry}
             </Button>

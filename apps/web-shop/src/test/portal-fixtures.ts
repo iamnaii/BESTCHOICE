@@ -152,7 +152,7 @@ export const sessionView: ShopAccountSessionView = {
 
 export const profileView: LiffProfileResponse = {
   name: 'สมหญิง ใจดี',
-  phone: '0812345678',
+  phone: '081-XXX-5678',
   lineDisplayName: '',
   contractCount: 1,
   totalPoints: 0,

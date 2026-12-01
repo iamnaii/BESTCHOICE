@@ -44,9 +44,21 @@ function renderWith(ui: ReactNode, url: string, auth: Auth = noCustomer) {
   );
 }
 
-/** `Link reloadDocument` ไม่ preventDefault — เบราว์เซอร์โหลดหน้าใหม่ทั้งหน้า (fireEvent คืน true เมื่อไม่ถูกยกเลิก) */
+/**
+ * `Link reloadDocument` ไม่ preventDefault — เบราว์เซอร์โหลดหน้าใหม่ทั้งหน้า
+ * listener ที่ document ทำงานหลัง handler ของแอป (React/router อยู่ที่ root) จึงเห็นว่าแอปยกเลิก click หรือไม่
+ * แล้วค่อย preventDefault เอง เพื่อไม่ให้ jsdom ลองนำทางจริงแล้วพิมพ์ "Not implemented: navigation"
+ */
 function loadsFullPage(link: HTMLElement): boolean {
-  return fireEvent.click(link);
+  let appCancelled = true;
+  const probe = (event: Event) => {
+    appCancelled = event.defaultPrevented;
+    event.preventDefault();
+  };
+  document.addEventListener('click', probe, { once: true });
+  fireEvent.click(link);
+  document.removeEventListener('click', probe);
+  return !appCancelled;
 }
 
 afterEach(() => {

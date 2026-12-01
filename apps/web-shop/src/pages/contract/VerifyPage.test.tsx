@@ -239,6 +239,37 @@ describe('หน้า /contract/verify', () => {
     expect(post.mock.calls.filter(([url]) => String(url).endsWith('otp/verify'))).toHaveLength(1);
   });
 
+  it('กดปุ่ม "ส่งรหัส OTP" สองครั้งใน act เดียว = ขอรหัสครั้งเดียว', async () => {
+    const user = userEvent.setup();
+    post.mockImplementation(() => new Promise(() => {}));
+    renderVerify();
+    await user.type(screen.getByLabelText('เบอร์โทรที่ให้ไว้กับร้าน'), '0812345678');
+    await act(async () => {}); // ให้ผลเช็ค session (401) กลับก่อน
+    const button = screen.getByRole('button', { name: 'ส่งรหัส OTP' });
+    await act(async () => {
+      button.click();
+      button.click();
+    });
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('กดปุ่ม "ยืนยัน" สองครั้งใน act เดียว = ยืนยันครั้งเดียว', async () => {
+    const user = userEvent.setup();
+    post.mockImplementation(async (url: string) => {
+      if (url.endsWith('otp/request')) return { data: OTP_SENT };
+      return new Promise(() => {});
+    });
+    renderVerify();
+    await sendPhone(user);
+    await user.type(await screen.findByLabelText('รหัส OTP'), '123456');
+    const button = screen.getByRole('button', { name: 'ยืนยันรหัส' });
+    await act(async () => {
+      button.click();
+      button.click();
+    });
+    expect(post.mock.calls.filter(([url]) => String(url).endsWith('otp/verify'))).toHaveLength(1);
+  });
+
   it('ส่งฟอร์มขณะเช็ค session ยังไม่กลับ แล้ว session ใช้ได้ = ไม่ขอรหัส ไปหน้าสัญญา (รีวิว 2)', async () => {
     const user = userEvent.setup();
     let resolveSession: (v: unknown) => void = () => {};

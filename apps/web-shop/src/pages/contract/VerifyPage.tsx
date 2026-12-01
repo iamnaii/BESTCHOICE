@@ -77,6 +77,9 @@ export default function VerifyPage() {
   const alreadyVerified = session.isSuccess && !session.isFetching && verifyOtp.isIdle;
   const redirected = useRef(false);
   const checkingSession = useRef(false);
+  // กันกดซ้ำแบบทันที — isPending อัปเดตหลัง render จึงกัน click สองครั้งใน event loop เดียวกันไม่ได้
+  const requesting = useRef(false);
+  const verifying = useRef(false);
   useEffect(() => {
     if (!alreadyVerified || redirected.current) return;
     redirected.current = true;
@@ -129,8 +132,12 @@ export default function VerifyPage() {
   }
 
   function sendCode(phone: string, where: Where) {
-    if (requestOtp.isPending) return;
+    if (requestOtp.isPending || requesting.current) return;
+    requesting.current = true;
     requestOtp.mutate(phone, {
+      onSettled: () => {
+        requesting.current = false;
+      },
       onSuccess: () => {
         setSentTo(phone);
         setStep('code');
@@ -176,16 +183,20 @@ export default function VerifyPage() {
 
   function onSubmitCode(event: FormEvent) {
     event.preventDefault();
-    if (verifyOtp.isPending) return;
+    if (verifyOtp.isPending || verifying.current) return;
     if (!/^\d{6}$/.test(code)) {
       setCodeError(c.codeInvalid);
       codeInputRef.current?.focus();
       return;
     }
     setCodeError(null);
+    verifying.current = true;
     verifyOtp.mutate(
       { otp: code, remember },
       {
+        onSettled: () => {
+          verifying.current = false;
+        },
         onSuccess: () => goToPortal(),
         onError: (err) => handleOtpError(err, 'code'),
       },

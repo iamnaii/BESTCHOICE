@@ -7,11 +7,19 @@ export const PORTAL_API_PREFIX = '/api/shop/account';
 
 /**
  * เหลือเฉพาะ path แบบ normalise — ผ่าน URL parser (ตัด origin / query / hash · คลี่ `..` · รองรับ `//host/…`)
- * แล้วทำเป็นตัวพิมพ์เล็ก เพราะ react-router และ Express จับคู่ path แบบไม่สนตัวพิมพ์ (`/Contract` = หน้าสัญญา)
+ * ถอดรหัส % แล้วทำเป็นตัวพิมพ์เล็ก เพราะ react-router และ Express จับคู่ path แบบไม่สนตัวพิมพ์ (`/Contract` = หน้าสัญญา)
  */
 function pathOnly(value: string): string {
   try {
-    return new URL(value, 'https://placeholder.invalid').pathname.toLowerCase();
+    const pathname = new URL(value, 'https://placeholder.invalid').pathname;
+    // react-router ถอดรหัส % ก่อนจับคู่ route (`/%63ontract` = `/contract`) — escape เสียคงเดิม
+    let decoded = pathname;
+    try {
+      decoded = decodeURIComponent(pathname);
+    } catch {
+      // keep undecoded
+    }
+    return decoded.toLowerCase();
   } catch {
     return '';
   }

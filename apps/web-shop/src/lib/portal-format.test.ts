@@ -41,6 +41,13 @@ describe('จัดรูปแบบหน้าสัญญา', () => {
     expect(maskThaiPhone('081-234-5678')).toBe('081-XXX-5678');
     expect(maskThaiPhone('081-XXX-5678')).toBe('081-XXX-5678'); // API ซ่อนมาแล้ว (A8) — ซ้ำได้
     expect(maskThaiPhone('-')).toBe('-');
+    // fail-closed แบบเดียวกับ API (maskShopPhone): ไม่ใช่มือถือ 10 หลัก = '-' ไม่คืนค่าดิบ
+    expect(maskThaiPhone('')).toBe('-');
+    expect(maskThaiPhone('0812345678, 0898765432')).toBe('-');
+    expect(maskThaiPhone('0812345678 ต่อ 12')).toBe('-');
+    expect(maskThaiPhone('08123456789')).toBe('-');
+    expect(maskThaiPhone('abc')).toBe('-');
+    expect(maskThaiPhone('021234567')).toBe('-'); // เบอร์บ้าน 9 หลัก — หน้านี้ใช้มือถือเท่านั้น
   });
 
   it('นับถอยหลัง m:ss', () => {

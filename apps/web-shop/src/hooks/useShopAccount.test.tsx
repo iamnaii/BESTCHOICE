@@ -116,6 +116,21 @@ describe('hooks ของหน้าสัญญา', () => {
     expect(client.getQueryData(shopAccountKeys.session)).toEqual(sessionView);
   });
 
+  it('ยืนยันรหัสสำเร็จ = ทิ้งข้อมูลของ session เก่าทั้งหมด (อาจเป็นลูกค้าคนละคน)', async () => {
+    client.setQueryData(shopAccountKeys.contracts, contractsResponse());
+    client.setQueryData(shopAccountKeys.payStatus(TRACKING_ID), {
+      paymentId: TRACKING_ID,
+      status: 'PAID',
+      amount: 1,
+    });
+    post.mockResolvedValue({ data: sessionView });
+    const { result } = renderHook(() => useVerifyOtp(), { wrapper });
+    await act(() => result.current.mutateAsync({ otp: '123456', remember: true }));
+    expect(client.getQueryData(shopAccountKeys.contracts)).toBeUndefined();
+    expect(client.getQueryData(shopAccountKeys.payStatus(TRACKING_ID))).toBeUndefined();
+    expect(client.getQueryData(shopAccountKeys.session)).toEqual(sessionView);
+  });
+
   it('ออกจากระบบ: 401 = ถือว่าออกแล้ว · ล้าง storage และ cache', async () => {
     markPortalVerified();
     savePendingPay({

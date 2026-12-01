@@ -1,0 +1,34 @@
+import { MISSING_PRICE_MESSAGE, type PosSaleType } from './posPrice';
+
+export interface SaveBlockerInput {
+  hasProduct: boolean;
+  hasCustomer: boolean;
+  saleType: PosSaleType;
+  priceAmount: number | null;
+  creditReady: boolean;
+  financeCompany: string;
+  isGfin: boolean;
+  gfinReady: boolean;
+  gfinError?: string;
+  tenderReady: boolean;
+  tenderLabel: string;
+}
+
+/** First reason the sale cannot be saved yet, or null when it can. */
+export function resolveSaveBlocker(input: SaveBlockerInput): string | null {
+  if (!input.hasProduct) return 'ยังไม่ได้เลือกสินค้า';
+  if (!input.hasCustomer) return 'ยังไม่ได้เลือกลูกค้า';
+  if (input.priceAmount === null) return MISSING_PRICE_MESSAGE[input.saleType];
+  if (input.saleType === 'CASH' && !input.creditReady) {
+    return 'กรุณาตรวจเครดิตเทิร์นและยอดชำระเพิ่มก่อน';
+  }
+  if (input.saleType === 'EXTERNAL_FINANCE') {
+    if (input.financeCompany.trim() === '') return 'ยังไม่ได้เลือกบริษัทไฟแนนซ์';
+    if (input.isGfin) {
+      if (input.gfinError) return input.gfinError;
+      if (!input.gfinReady) return 'กำลังคำนวณยอด GFIN…';
+    }
+  }
+  if (!input.tenderReady) return `ช่องรับเงินยังไม่ครบ — ${input.tenderLabel}`;
+  return null;
+}

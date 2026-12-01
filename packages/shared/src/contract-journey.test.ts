@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LiffContractJourney } from '@installment/shared';
+import type { LiffContractJourney } from './liff-types';
 import { journeyFootnote, journeyProgressIndex, journeySteps } from './contract-journey';
 
 const fmt = (iso: string) => iso.slice(0, 10);

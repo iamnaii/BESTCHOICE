@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { LiffDeviceWarranty } from '@installment/shared';
+import type { LiffDeviceWarranty } from './liff-types';
 import { bkkDayIndex, warrantyTimeline } from './warranty-timeline';
 
 const NOW = new Date('2026-11-29T05:00:00.000Z'); // 29 พ.ย. 12:00 น. ไทย

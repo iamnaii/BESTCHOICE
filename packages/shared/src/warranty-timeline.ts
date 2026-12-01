@@ -1,4 +1,4 @@
-import type { LiffDeviceWarranty } from '@installment/shared';
+import type { LiffDeviceWarranty } from './liff-types';
 
 const bkkDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Bangkok',

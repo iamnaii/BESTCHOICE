@@ -1,17 +1,24 @@
-import type { LiffContractJourney } from '@installment/shared';
+import type { LiffContractJourney } from './liff-types';
 
-export type JourneyStepState = 'done' | 'current' | 'upcoming';
+/** ชื่อไม่ใช้ `JourneyStep` — ชื่อนั้นเป็นของการเดินทางของลูกค้าฝั่งพนักงาน (`customer-journey.ts`) */
+export type ContractJourneyStepState = 'done' | 'current' | 'upcoming';
 
-export interface JourneyStep {
+export interface ContractJourneyStep {
   key: 'CREDIT_CHECK' | 'CREDIT_APPROVED' | 'INSTALLING' | 'FINISHED';
   label: string;
-  state: JourneyStepState;
+  state: ContractJourneyStepState;
   caption: string;
 }
 
-/** แถบ "สถานะของคุณ" (CRM ก้อน 2 · แบบหน้าจอที่เจ้าของอนุมัติ 29 พ.ย.) — สัญญาเก่าไม่มีใบอนุมัติเริ่มที่ "กำลังผ่อน" */
-export function journeySteps(j: LiffContractJourney, fmt: (iso: string) => string): JourneyStep[] {
-  const steps: JourneyStep[] = [];
+/**
+ * แถบ "สถานะของคุณ" (CRM ก้อน 2 · แบบหน้าจอที่เจ้าของอนุมัติ 29 พ.ย.) — สัญญาเก่าไม่มีใบอนุมัติเริ่มที่ "กำลังผ่อน"
+ * ใช้ร่วมกันโดยหน้า LINE การเงิน และหน้า "สัญญาของฉัน" ของหน้าร้าน (CRM ก้อน 3)
+ */
+export function journeySteps(
+  j: LiffContractJourney,
+  fmt: (iso: string) => string,
+): ContractJourneyStep[] {
+  const steps: ContractJourneyStep[] = [];
   if (j.credit) {
     steps.push({ key: 'CREDIT_CHECK', label: 'เช็คเครดิต', state: 'done', caption: fmt(j.credit.checkedAt) });
     steps.push({ key: 'CREDIT_APPROVED', label: 'เครดิตผ่าน', state: 'done', caption: fmt(j.credit.approvedAt) });
@@ -26,13 +33,18 @@ export function journeySteps(j: LiffContractJourney, fmt: (iso: string) => strin
     });
   } else {
     steps.push({ key: 'INSTALLING', label: 'กำลังผ่อน', state: 'current', caption: 'ตอนนี้' });
-    steps.push({ key: 'FINISHED', label: 'ผ่อนหมด', state: 'upcoming', caption: `อีก ${j.remainingInstallments} งวด` });
+    steps.push({
+      key: 'FINISHED',
+      label: 'ผ่อนหมด',
+      state: 'upcoming',
+      caption: `อีก ${j.remainingInstallments} งวด`,
+    });
   }
   return steps;
 }
 
 /** จุดที่เส้นสีเขียวไปถึง — จุดปัจจุบัน หรือจุดสุดท้ายเมื่อผ่านหมดแล้ว */
-export function journeyProgressIndex(steps: JourneyStep[]): number {
+export function journeyProgressIndex(steps: ContractJourneyStep[]): number {
   const current = steps.findIndex((s) => s.state === 'current');
   return current >= 0 ? current : steps.length - 1;
 }

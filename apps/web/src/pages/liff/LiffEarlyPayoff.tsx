@@ -22,11 +22,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { LIFF_ERRORS } from '@/constants/liff-errors';
 import { queryErrorMessage } from '@/lib/query-error-message';
 import { liffMutationErrorMessage } from './liff-mutation-error';
-import { earlyPayoffDiscountCopy } from './early-payoff-copy';
-
-import type {
-  LiffEarlyPayoffQuote as EarlyPayoffQuote,
-  LiffContractResponse,
+import {
+  earlyPayoffDiscountCopy,
+  type LiffEarlyPayoffQuote as EarlyPayoffQuote,
+  type LiffContractResponse,
 } from '@installment/shared';
 
 const PAYOFF_ELIGIBLE_STATUSES = ['ACTIVE', 'OVERDUE', 'DEFAULT'];

@@ -98,6 +98,23 @@ describe('ProductsController — cost visibility by role', () => {
     expect(res.data[0]).toHaveProperty('costPrice', '12000');
   });
 
+  it('GET /products?groupCompatible=true — ส่งต่อเป็น boolean · SALES ไม่ได้ costPrice แต่ compatibleGroup ครบ', async () => {
+    const compatibleGroup = { key: '["ฟิล์ม ก"]', available: 12, unitIds: ['p-1', 'p-2'] };
+    products.findAll.mockResolvedValueOnce({ data: [{ ...productRow, compatibleGroup }], total: 1, page: 1, limit: 10, totalPages: 1 });
+    const res = await controller.findAll({ page: 1, limit: 10, groupCompatible: 'true' }, sales,
+      'ฟิล์ม', undefined, 'IN_STOCK', 'ACCESSORY', undefined, undefined, undefined, undefined, undefined, 'phone');
+    expect(products.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      groupCompatible: true, compatibleWithProductId: 'phone', branchId: 'b-1', search: 'ฟิล์ม',
+    }));
+    expect(res.data[0]).not.toHaveProperty('costPrice');
+    expect(res.data[0]).toMatchObject({ compatibleGroup });
+  });
+
+  it('GET /products ไม่ส่ง groupCompatible — ส่งต่อเป็น false', async () => {
+    await controller.findAll({ page: 1, limit: 50 }, owner);
+    expect(products.findAll).toHaveBeenCalledWith(expect.objectContaining({ groupCompatible: false }));
+  });
+
   it('GET /products/:id — SALES ไม่ได้ costPrice / OWNER ได้', async () => {
     expect(await controller.findOne('p-1', sales)).not.toHaveProperty('costPrice');
     expect(await controller.findOne('p-1', owner)).toHaveProperty('costPrice', '12000');

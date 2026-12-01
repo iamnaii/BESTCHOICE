@@ -31,6 +31,8 @@ export interface StockListFilters {
   groupAccessories?: boolean;
   accessoryGroupId?: string;
   compatibleWithProductId?: string;
+  /** One representative row per compatible accessory kind — see products-compatible-kinds.ts. */
+  groupCompatible?: boolean;
 }
 
 // Accessory model often means the compatible phone. Name/type distinguish e.g. a case

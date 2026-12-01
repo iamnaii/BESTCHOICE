@@ -9,9 +9,9 @@ export interface GfinSaleTables {
   settings: { minDownPct: number; maxDownPct: number; downStepPct: number; contractFee: number; commissionPctByCategory: { PHONE: number; TABLET: number } };
 }
 
-/** Immutable monetary snapshot. Amounts retain satang; display rounding never changes the receivable. */
+/** Immutable monetary snapshot. Version 2 posts the whole-baht GFIN settlement; version 1 retains its original satang. */
 export interface GfinSaleCalculation {
-  version: 1;
+  version: 1 | 2;
   mappingId: string;
   ruleId: string;
   deviceOrigin: GfinDeviceOrigin | null;
@@ -67,13 +67,13 @@ export function quoteGfinSale(
   });
   if (!result.isValid || result.priceAboveSubmit || result.netTransferToShop.lt(0)) return unavailable('ราคาหรือเงื่อนไขไม่รองรับการขาย GFIN กรุณาตรวจสอบราคาขาย');
   return { available: true, downOptions, calculation: {
-    version: 1, mappingId: mapping.id, ruleId: rule.id, deviceOrigin: product.deviceOrigin ?? null,
+    version: 2, mappingId: mapping.id, ruleId: rule.id, deviceOrigin: product.deviceOrigin ?? null,
     saleNetAmount: new Decimal(saleNetAmount).toFixed(2), downPct, shopCommissionPct: commission,
     gfinSubmitPrice: result.gfinSubmitPrice.toFixed(2), downDiscount: result.downDiscount.toFixed(2),
     downDiscountApplied: result.downDiscountApplied.toFixed(2),
     downAmountByFormula: result.downAmountByFormula.toFixed(2), downAmountActual: result.downAmountActual.toFixed(2),
     financedAmount: result.financedAmount.toFixed(2), shopCommissionAmount: result.shopCommissionAmount.toFixed(2),
-    contractFee: result.contractFee.toFixed(2), grossTransferToShop: result.financedAmount.plus(result.shopCommissionAmount).toFixed(2),
+    contractFee: result.contractFee.toFixed(2), grossTransferToShop: result.netTransferToShop.plus(result.contractFee).toFixed(2),
     netTransferToShop: result.netTransferToShop.toFixed(2),
   } };
 }

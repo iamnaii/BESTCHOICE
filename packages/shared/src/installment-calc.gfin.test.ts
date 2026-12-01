@@ -714,8 +714,8 @@ describe('calcGfinInstallment — ดาวน์ลูกค้าปัดข�
     expect(o.financedAmount.toFixed(2)).toBe('19425.00');
     expect(o.monthlyPayment.toFixed(2)).toBe('2950.00');
     // ร้านรับรวม = ดาวน์ที่ปัดแล้ว + (19,425 + คอม 2,913.75 − ค่าทำสัญญา 100)
-    expect(o.netTransferToShop.toFixed(2)).toBe('22238.75');
-    expect(o.shopTotalReceived.toFixed(2)).toBe('25138.75');
+    expect(o.netTransferToShop.toFixed(2)).toBe('22239.00');
+    expect(o.shopTotalReceived.toFixed(2)).toBe('25139.00');
   });
 
   it('iPhone 17 Pro 256GB มือ 1 กติกา 30%: 12,570 − 2,900 = 9,670 → 9,700 · 4,403 × 15', () => {

@@ -69,7 +69,7 @@ export class SalesService {
   }
 
   async findAll(filters: SalesReadFilters, actor: SalesReadActor) {
-    return this.query.findAll(filters, actor);
+    return this.query.reportPage(filters, actor);
   }
 
   async exportRows(filters: SalesReadFilters, actor: SalesReadActor) {

@@ -36,6 +36,9 @@ import {
 } from './access-sales-boundaries';
 import { AccessSalesProjectionService } from './access-sales-projection.service';
 import { AccessTradeInProjectionService } from './access-trade-in-projection.service';
+import { SaleReceiptPdfService } from '../sales/services/sale-receipt-pdf.service';
+import { SaleReceiptTokenService } from '../sales/services/sale-receipt-token.service';
+import { SaleReceiptLineService } from '../sales/services/sale-receipt-line.service';
 import { SalesController } from '../sales/sales.controller';
 import { SalesService } from '../sales/sales.service';
 import { SaleVoidService } from '../sales/services/sale-void.service';
@@ -215,6 +218,9 @@ beforeAll(async () => {
   const module = await Test.createTestingModule({
     controllers: [SalesController, BookingsController],
     providers: [
+      { provide: SaleReceiptPdfService, useValue: {} },
+      { provide: SaleReceiptTokenService, useValue: {} },
+      { provide: SaleReceiptLineService, useValue: {} },
       AccessSalesBoundaries,
       AccessSalesProjectionService,
       AccessTradeInProjectionService,
@@ -277,7 +283,14 @@ afterAll(async () => {
 });
 it('executes all 18 routes through actual HTTP services and denies persisted no-grants identities', async () => {
   const p = await product();
+  await db.product.update({ where: { id: p.id }, data: { model: 'iPhone 15 Pro', storage: '256GB' } });
+  await db.gfinModelMapping.create({ data: { gfinSeries: 'iPhone 15 Pro', storage: '256GB', condition: 'HAND_1', maxPrice: 23900, modelMatchPattern: 'iPhone 15 Pro' } });
+  await db.gfinOverpriceRule.create({ data: { label: '15 Pro', seriesPattern: 'iPhone 15 Pro', condition: 'HAND_1', allowance: 2000, maxMonths: 12, minDownPct: 25 } });
+  await db.gfinRateFactor.upsert({ where: { months_shopCommissionPct: { months: 12, shopCommissionPct: 15 } }, update: { isActive: true },
+    create: { months: 12, shopCommissionPct: 15, factor: '.17', feePerInstallment: 100 } });
+  await http('post', '/sales/gfin-quote', { branchId: branchA, productId: p.id, netAmount: 19400 }, owner).expect(201);
   const sold = await http('post', '/sales', saleBody(p.id)).expect(201);
+  await http('get', '/sales?includeHistory=true', undefined, owner).expect(200);
   for (const path of [
     '/sales',
     '/sales/export',

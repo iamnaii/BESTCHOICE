@@ -79,7 +79,7 @@ export type Rate2Quote =
       downAmount: number;
       months: number;
       monthly: number;
-      /** ราคา 3 = ปัดลง(ยอดจัด × (1 + คอม %) − ค่าทำสัญญา + ดาวน์ลูกค้า) */
+      /** ราคา 3 = ดาวน์ลูกค้า + ปัดขึ้นเต็มบาท(ยอดจัด + ค่าคอมร้าน − ค่าทำสัญญา) */
       recordedSalePrice: number;
       profit: number | null;
       /** true เมื่อไม่รู้ไทย/นอก (คิด OVER ครึ่งไว้ก่อน) */
@@ -170,7 +170,7 @@ function buildRate2(input: ModelQuoteInput): Rate2Quote {
     deviceOrigin: input.deviceOrigin,
   });
   if (!out.isValid) return unavailable('NO_RATE', out.errors[0] ?? 'คิดเรท GFIN ไม่ได้');
-  const recordedSalePrice = out.shopTotalReceived.floor().toNumber();
+  const recordedSalePrice = out.shopTotalReceived.toNumber();
   return {
     available: true,
     salePrice,

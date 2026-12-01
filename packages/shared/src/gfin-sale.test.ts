@@ -10,15 +10,15 @@ export const tables: GfinSaleTables = {
 const product = { brand: 'Apple', model: 'iPhone 15 Pro', storage: '256GB', category: 'PHONE_USED', deviceOrigin: 'THAI' as const };
 
 describe('GFIN POS settlement', () => {
-  it('19400 with zero customer down yields 22238.75, not the base sale price', () => {
+  it('19400 with zero customer down yields 22239.00, not the base sale price', () => {
     const q = quoteGfinSale(tables, product, 19400);
-    expect(q).toMatchObject({ available: true, calculation: { downAmountActual: '0.00', financedAmount: '19425.00', shopCommissionAmount: '2913.75', contractFee: '100.00', grossTransferToShop: '22338.75', netTransferToShop: '22238.75' } });
+    expect(q).toMatchObject({ available: true, calculation: { downAmountActual: '0.00', financedAmount: '19425.00', shopCommissionAmount: '2913.75', contractFee: '100.00', grossTransferToShop: '22339.00', netTransferToShop: '22239.00' } });
   });
   it('uses half OVER for imported/unknown origin and the selected down percentage', () => {
     for (const deviceOrigin of ['IMPORTED', null] as const) {
-      expect(quoteGfinSale(tables, { ...product, deviceOrigin }, 19400)).toMatchObject({ available: true, calculation: { gfinSubmitPrice: '24900.00', downAmountActual: '800.00', netTransferToShop: '21376.25' } });
+      expect(quoteGfinSale(tables, { ...product, deviceOrigin }, 19400)).toMatchObject({ available: true, calculation: { gfinSubmitPrice: '24900.00', downAmountActual: '800.00', netTransferToShop: '21377.00' } });
     }
-    expect(quoteGfinSale(tables, product, 19400, 30)).toMatchObject({ available: true, calculation: { downAmountActual: '1300.00', netTransferToShop: '20749.50' } });
+    expect(quoteGfinSale(tables, product, 19400, 30)).toMatchObject({ available: true, calculation: { downAmountActual: '1300.00', netTransferToShop: '20750.00' } });
   });
   it('fails closed when the quote is unsupported, overpriced, or down is outside configured steps', () => {
     expect(quoteGfinSale({ ...tables, rules: [] }, product, 19400).available).toBe(false);

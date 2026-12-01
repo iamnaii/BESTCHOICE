@@ -150,7 +150,7 @@ describe('ProductCreatePage — การ์ดราคาขาย (แบบ 
       await screen.findByText(paragraph('ดาวน์ 3,900 · ผ่อน 3,137 × 12 งวด')),
     ).toBeInTheDocument();
     expect(screen.getByText(paragraph('ดาวน์ 6,500 · ผ่อน 3,403 × 12 งวด'))).toBeInTheDocument();
-    for (const t of ['กำไร 100', 'กำไร 2,300', 'กำไร 2,938'])
+    for (const t of ['กำไร 100', 'กำไร 2,300', 'กำไร 2,939'])
       expect(screen.getByText(t)).toBeInTheDocument();
     expect(screen.queryByText('+ เพิ่มราคา')).not.toBeInTheDocument();
     expect(screen.queryByText('ค่าเริ่มต้น')).not.toBeInTheDocument();

@@ -34,12 +34,14 @@ export class AccessSalesProjectionService {
         return input;
       const row = input as Record<string, unknown>,
         out = { ...row };
+      // The report reader builds these immutable rows only for the company owner.
+      if (row.reportSource === 'TOOLTIFY' && ctx.snapshot.isOwner) return out;
       if (typeof row.id === 'string' && (row.saleNumber || row.bookingNumber))
         origin = await source(row.id, row.saleNumber ? 'sale' : 'booking');
       const permits = (p: 'sensitive.cost.read' | 'sensitive.profit.read') =>
         !!origin && canAccess(ctx.snapshot, p, origin);
       if (!permits('sensitive.cost.read'))
-        for (const key of ['costSnapshot', 'costPriceSnapshot', 'mainProductCost', 'costPrice'])
+        for (const key of ['costSnapshot', 'giftCostSnapshot', 'costPriceSnapshot', 'mainProductCost', 'costPrice'])
           if (key in out) out[key] = null;
       if (!permits('sensitive.profit.read') || !permits('sensitive.cost.read'))
         for (const key of ['totalProfit', 'profit', 'margin', 'missingCostCount'])

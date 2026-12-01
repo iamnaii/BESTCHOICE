@@ -12,6 +12,7 @@ export interface SalesReadFilters {
   paymentMethod?: string;
   salespersonId?: string;
   contractStatus?: string;
+  includeHistory?: boolean;
   includeVoided?: boolean;
   page?: number;
   limit?: number;

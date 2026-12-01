@@ -59,6 +59,7 @@ export default function ProductSearch({
         params: {
           search: debouncedProductSearch || undefined,
           status: 'IN_STOCK',
+          inventoryScope: 'devices',
           limit: debouncedProductSearch ? '10' : '4',
           deviceOrigin: deviceOrigin || undefined,
         },

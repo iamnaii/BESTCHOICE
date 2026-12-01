@@ -114,6 +114,28 @@ beforeEach(() => {
 });
 
 describe('ProductSearch — ยิง QR / IMEI แล้วกด Enter', () => {
+  it.each(['', '15'])('finds ready devices despite newer compatible accessories (search %s)', async (search) => {
+    const accessories = Array.from({ length: 12 }, (_, index) => ({
+      ...product, id: `accessory-${index}`, category: 'ACCESSORY',
+      model: 'iPhone 15, iPhone 15 Pro, iPad Air', imeiSerial: null,
+    }));
+    const tablet = { ...product, id: 'tablet', category: 'TABLET', model: 'iPad Air', imeiSerial: 'TABLET-15' };
+    // Match the real endpoint: filter the stock scope BEFORE taking the page.
+    mocks.get.mockImplementation(async (_path, { params }) => {
+      const rows = [...accessories, product, tablet]
+        .filter(row => params.inventoryScope !== 'devices' || row.category !== 'ACCESSORY');
+      return { data: { data: rows.slice(0, Number(params.limit)) } };
+    });
+    const onSelectProduct = renderSearch();
+    if (search) fireEvent.change(input(), { target: { value: search } });
+
+    const phone = await screen.findByRole('button', { name: new RegExp(`IMEI: ${CODE}`) });
+    expect(screen.getByRole('button', { name: /IMEI: TABLET-15/ })).toBeVisible();
+    expect(screen.queryByText('Apple iPhone 15, iPhone 15 Pro, iPad Air')).not.toBeInTheDocument();
+    fireEvent.click(phone);
+    expect(onSelectProduct).toHaveBeenCalledWith(product);
+  });
+
   it('ยิงเจอเครื่องพร้อมขาย → เลือกให้ทันที + แถบเขียวบอกว่ายิงแล้วพร้อม IMEI', async () => {
     const onSelectProduct = renderSearch();
 

@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { Routes, Route, useLocation, useParams, Navigate } from 'react-router';
 import { trackPageView } from './lib/tracking';
+import { syncAnalyticsForRoute } from './lib/analytics';
+import { isPortalPagePath } from './lib/portal-paths';
 import { ScrollToTop } from './components/ScrollToTop';
 import ConsentUi from './components/consent/ConsentUi';
 import HomePage from './pages/HomePage';
@@ -42,7 +44,9 @@ function RedirectWithId({ base }: { base: string }) {
 function RouteTracker() {
   const location = useLocation();
   useEffect(() => {
-    trackPageView(location.pathname);
+    syncAnalyticsForRoute(location.pathname);
+    // CRM ก้อน 3 — หน้า "สัญญาของฉัน" ไม่นับสถิติหน้าร้าน (คำตัดสินเจ้าของ 30 พ.ย. 2026)
+    if (!isPortalPagePath(location.pathname)) trackPageView(location.pathname);
   }, [location.pathname]);
   return null;
 }

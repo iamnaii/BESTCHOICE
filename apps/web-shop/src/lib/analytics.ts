@@ -7,6 +7,7 @@ import {
   type ConsentCategory,
   type ConsentState,
 } from '@/lib/consent';
+import { isPortalPagePath } from '@/lib/portal-paths';
 
 declare global {
   interface Window {
@@ -284,6 +285,29 @@ function expireCookies(owns: (name: string) => boolean): void {
   }
 }
 
+/** CRM ก้อน 3 — หน้า "สัญญาของฉัน" ไม่โหลดและไม่ยิงตัวติดตามโฆษณา (คำตัดสินเจ้าของ 30 พ.ย. 2026) */
+function onPortalPage(): boolean {
+  return isPortalPagePath(window.location.pathname);
+}
+
+/**
+ * document นี้เคยแสดงหน้าสัญญา (review M1) — ห้ามโหลด GA4/Meta เข้า document นี้อีก: ตัวติดตามฟัง history ของ document
+ * (popstate/pushState) และส่ง page view ของ `/contract` เองเมื่อกดย้อนกลับ ก่อน React จะทันทำอะไร
+ * ⇒ ออกจากหน้าสัญญาแล้วมีตัวติดตามที่จะโหลด = โหลดหน้าใหม่ทั้งหน้าแทน (`syncTrackers`)
+ */
+let portalSeen = false;
+
+/** มีตัวติดตามที่ `syncTrackers` จะโหลดตอนนี้ (ยินยอม + รู้ ID + ยังไม่เคยโหลด + ยังไม่ถอนความยินยอม) */
+function wouldLoadTracker(consent: ConsentState): boolean {
+  return TRACKERS.some(
+    (tracker) =>
+      !tracker.withdrawn &&
+      tracker.loadedId === null &&
+      tracker.id !== null &&
+      consent[tracker.category],
+  );
+}
+
 /** Bring one tracker in line with the current ID and consent. Returns true when it was withdrawn. */
 function syncTracker(tracker: Tracker, consent: ConsentState): boolean {
   if (tracker.withdrawn) return false;
@@ -291,7 +315,7 @@ function syncTracker(tracker: Tracker, consent: ConsentState): boolean {
   const id = tracker.id;
 
   if (tracker.loadedId === null) {
-    if (granted && id) {
+    if (granted && id && !onPortalPage()) {
       // Mark first so a load that throws half-way is never retried (no second <script>).
       tracker.loadedId = id;
       attempt(() => tracker.load(id, consent));
@@ -316,6 +340,13 @@ function syncTracker(tracker: Tracker, consent: ConsentState): boolean {
 
 function syncTrackers(): void {
   const consent = getConsentState();
+  if (portalSeen && wouldLoadTracker(consent)) {
+    // CRM ก้อน 3 (review M1) — ไม่โหลดตัวติดตามเข้า document ที่มีหน้าสัญญาในประวัติ · อยู่หน้าร้านแล้ว = โหลดหน้าใหม่ทั้งหน้า
+    // (document ใหม่ไม่มีหน้าสัญญาในประวัติของตัวเอง · กดย้อนกลับไปหน้าสัญญา = โหลดหน้าสัญญาใหม่ทั้งหน้า ไม่มีตัวติดตาม)
+    // อยู่บนหน้าสัญญา (ยินยอมจากแบนเนอร์บนหน้าสัญญา / config มาถึงทีหลัง) = รอจนออกจากหน้าสัญญา
+    if (!onPortalPage()) analyticsRuntime.reload();
+    return;
+  }
   let withdrew = false;
   for (const tracker of TRACKERS) {
     if (syncTracker(tracker, consent)) withdrew = true;
@@ -376,6 +407,7 @@ let initialized = false;
 export function initAnalytics(): void {
   if (typeof window === 'undefined' || initialized) return;
   initialized = true;
+  portalSeen = onPortalPage();
 
   subscribeConsent(() => syncTrackers());
   document.addEventListener('click', onDocumentClick, true);
@@ -391,9 +423,27 @@ export function initAnalytics(): void {
   });
 }
 
+/**
+ * เรียกทุกครั้งที่เส้นทางเปลี่ยน (`RouteTracker`) — **ทางเข้าและทางออกของหน้าสัญญาเป็นการโหลดหน้าใหม่ทั้งหน้า**:
+ * เข้า = `Link reloadDocument` + ตาข่ายที่นี่ (เข้าหน้าสัญญาขณะตัวติดตามโหลดอยู่ เช่นกดย้อนกลับ = reload — สคริปต์ที่โหลดแล้วถอดออกไม่ได้) ·
+ * ออก = ลิงก์ธรรมดาของหัว/ท้ายเว็บก็ได้ — `syncTrackers` เห็น `portalSeen` แล้ว reload แทนการโหลดตัวติดตามเข้า document เดิม
+ * (review M1) · ก่อน `initAnalytics` = ไม่ทำอะไร
+ */
+export function syncAnalyticsForRoute(pathname: string): void {
+  if (typeof window === 'undefined' || !initialized) return;
+  if (isPortalPagePath(pathname)) {
+    portalSeen = true;
+    if (TRACKERS.some((tracker) => tracker.loadedId !== null && !tracker.withdrawn)) {
+      analyticsRuntime.reload();
+    }
+    return;
+  }
+  syncTrackers();
+}
+
 /** The only exit to third-party trackers. Sends to each installed tracker whose category is consented. Never throws. */
 export function track(event: ShopEvent): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || onPortalPage()) return;
   try {
     const consent = getConsentState();
     for (const tracker of TRACKERS) {

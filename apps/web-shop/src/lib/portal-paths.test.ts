@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { isPortalApiUrl, isPortalPagePath } from './portal-paths';
+
+describe('prefix ของหน้า "สัญญาของฉัน" (CRM ก้อน 3)', () => {
+  it.each([
+    ['/contract', true],
+    ['/contract/verify', true],
+    ['/contract/pay?ref=abc', true],
+    ['/contract#top', true],
+    ['https://www.bestchoicephone.com/contract/history', true],
+    ['/contracts', false],
+    ['/contract-terms', false],
+    ['/products', false],
+    ['/', false],
+  ])('หน้า %s → %s', (path, expected) => {
+    expect(isPortalPagePath(path)).toBe(expected);
+  });
+
+  it.each([
+    ['/api/shop/account/contracts', true],
+    ['/api/shop/account/pay/0f0e/status', true],
+    ['/api/shop/account', true],
+    ['/api/shop/account?x=1', true],
+    ['/api/shop/accounts', false],
+    ['/api/shop/orders', false],
+    ['/api/shop/auth/me', false],
+    [undefined, false],
+  ])('API %s → %s', (url, expected) => {
+    expect(isPortalApiUrl(url)).toBe(expected);
+  });
+});

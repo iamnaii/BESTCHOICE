@@ -62,4 +62,37 @@ describe('401 ของ API หน้าร้าน', () => {
     expect(handler).not.toHaveBeenCalled();
     expect(seen).toEqual(['Bearer old-token', 'Bearer new-token']);
   });
+
+  it('เส้นทางหน้าสัญญา (/api/shop/account/*) ไม่แนบ token ล็อกอิน LINE', async () => {
+    setAccessToken('line-token');
+    const seen: unknown[] = [];
+    api.defaults.adapter = async (config) => {
+      seen.push(config.headers.Authorization);
+      return { data: {}, status: 200, statusText: 'OK', headers: {}, config };
+    };
+
+    await api.get('/api/shop/account/contracts');
+    await api.get('/api/shop/orders');
+
+    expect(seen).toEqual([undefined, 'Bearer line-token']);
+  });
+
+  it('401 ของหน้าสัญญา = ไม่ออกจากระบบ LINE และไม่ล้าง token แม้คำขอนั้นแนบ token ปัจจุบันไป', async () => {
+    setAccessToken('line-token');
+
+    // review n2 — บังคับแนบ token เอง: ด่าน "ไม่แนบ token" ของ request interceptor ไม่ช่วยในเคสนี้
+    // เหลือแต่ด่าน isPortalApiUrl ฝั่ง 401 ⇒ เทสนี้ล้มถ้าด่านนั้นหายไป (ไม่พึ่งกติกา "token ที่ส่ง = token ปัจจุบัน")
+    await api
+      .get('/api/shop/account/session', { headers: { Authorization: 'Bearer line-token' } })
+      .catch(() => undefined);
+
+    expect(handler).not.toHaveBeenCalled();
+    const seen: unknown[] = [];
+    api.defaults.adapter = async (config) => {
+      seen.push(config.headers.Authorization);
+      return { data: {}, status: 200, statusText: 'OK', headers: {}, config };
+    };
+    await api.get('/api/shop/orders');
+    expect(seen).toEqual(['Bearer line-token']);
+  });
 });

@@ -13,6 +13,9 @@ vi.mock('./lib/analytics', async (importOriginal) => ({
 vi.mock('./components/ScrollToTop', () => ({ ScrollToTop: () => null }));
 vi.mock('./pages/CatalogPage', () => ({ default: () => null }));
 vi.mock('./pages/NotFoundPage', () => ({ default: () => null }));
+// เส้นทางสัญญามีจริงแล้ว (task 16) — เทสนี้ตรวจแค่การนับสถิติ ไม่ต้องเรนเดอร์หน้าจริง
+vi.mock('./pages/contract/VerifyPage', () => ({ default: () => null }));
+vi.mock('@/components/layout/ShopLayout', () => ({ default: () => null }));
 
 function renderAt(url: string) {
   render(

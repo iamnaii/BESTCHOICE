@@ -1,5 +1,5 @@
 import { Link, Navigate } from 'react-router';
-import { BadgeCheck, LogOut, MapPin, Package } from '@/lib/icons';
+import { BadgeCheck, FileText, LogOut, MapPin, Package } from '@/lib/icons';
 import ShopLayout from '@/components/layout/ShopLayout';
 import { useAuth } from '@/hooks/useAuth';
 import { CategoryHero, Card, CardBody, Container, LoadingState, Stack } from '@/components';
@@ -9,6 +9,10 @@ interface HubItem {
   label: string;
   icon: React.ReactNode;
   onClick?: () => void;
+  /** บรรทัดเล็กใต้ชื่อ */
+  hint?: string;
+  /** โหลดหน้าใหม่ทั้งหน้า (หน้า "สัญญาของฉัน" — CRM ก้อน 3) */
+  reloadDocument?: boolean;
 }
 
 export default function AccountPage() {
@@ -31,6 +35,13 @@ export default function AccountPage() {
   }
 
   const hubs: HubItem[] = [
+    {
+      to: '/contract',
+      label: 'สัญญาและค่างวด',
+      hint: 'ยืนยันด้วยเบอร์โทรครั้งแรก',
+      icon: <FileText className="size-6" />,
+      reloadDocument: true,
+    },
     { to: '/orders', label: 'ออเดอร์', icon: <Package className="size-6" /> },
     { to: '/account/addresses', label: 'ที่อยู่', icon: <MapPin className="size-6" /> },
     // "ใบสมัครผ่อน" → /apply ถูกลบ 2026-08-31: ไม่มี route นั้นจริง (มีแต่
@@ -44,10 +55,7 @@ export default function AccountPage() {
       <Container>
         <div className="py-6 md:py-8">
           <Stack gap={6}>
-            <Card
-              variant="elevated"
-              className="bg-muted"
-            >
+            <Card variant="elevated" className="bg-muted">
               <CardBody>
                 <div className="flex items-center gap-3 leading-snug">
                   <div className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground">
@@ -72,10 +80,14 @@ export default function AccountPage() {
                   <Card key={h.label} variant="interactive">
                     <Link
                       to={h.to}
+                      reloadDocument={h.reloadDocument}
                       className="flex flex-col items-center gap-2 p-4 leading-snug"
                     >
                       <span className="text-emerald-500">{h.icon}</span>
                       <span className="text-sm font-medium text-foreground">{h.label}</span>
+                      {h.hint && (
+                        <span className="text-center text-xs text-muted-foreground">{h.hint}</span>
+                      )}
                     </Link>
                   </Card>
                 ) : (

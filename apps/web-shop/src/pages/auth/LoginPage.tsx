@@ -1,16 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { Navigate, useSearchParams } from 'react-router';
-import { MessageCircle } from '@/lib/icons';
+import { Link, Navigate, useSearchParams } from 'react-router';
+import { MessageCircle, Smartphone } from '@/lib/icons';
 import ShopLayout from '@/components/layout/ShopLayout';
-import {
-  Button,
-  Card,
-  CardBody,
-  CategoryHero,
-  Container,
-  LoadingState,
-  Stack,
-} from '@/components';
+import { Button, Card, CardBody, CategoryHero, Container, LoadingState, Stack } from '@/components';
 import { api } from '@/lib/api';
 import { copy, shopInfo } from '@/lib/copy';
 import { useAuth } from '@/hooks/useAuth';
@@ -111,6 +103,25 @@ export default function LoginPage() {
                 </Stack>
               </CardBody>
             </Card>
+          )}
+          {!(isLoading || hydrating) && (
+            <div className="mt-6 space-y-3 leading-snug">
+              <div
+                className="flex items-center gap-3 text-xs text-muted-foreground"
+                aria-hidden="true"
+              >
+                <span className="h-px flex-1 bg-border" />
+                {copy.login.or}
+                <span className="h-px flex-1 bg-border" />
+              </div>
+              <Button asChild variant="outline" size="lg" fullWidth>
+                <Link to="/contract" reloadDocument>
+                  <Smartphone className="size-5" aria-hidden="true" />
+                  {copy.login.phoneCta}
+                </Link>
+              </Button>
+              <p className="text-center text-xs text-muted-foreground">{copy.login.phoneNote}</p>
+            </div>
           )}
         </div>
       </Container>

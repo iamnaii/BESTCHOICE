@@ -4,6 +4,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
 import { PrismaService } from '../../prisma/prisma.service';
 import { calcOutstanding, dClose } from '../../utils/decimal.util';
 import { shopBaseUrl } from '../../utils/shop-base-url.util';
@@ -39,9 +40,22 @@ export function shopInstallmentAmountChangedMessage(amount: number): string {
  */
 export const SHOP_CONTRACT_NOT_PAYABLE_MESSAGE = 'สัญญานี้ชำระผ่านหน้าร้านไม่ได้ กรุณาติดต่อสาขา';
 
-/** หน้า `/contract` ของหน้าร้าน (SHOP_BASE_URL — ตัวเดียวกับ return URL ของออเดอร์หน้าร้าน) · dev = localhost:5174 */
+export const SHOP_PAYMENT_UNAVAILABLE_MESSAGE = 'ระบบชำระเงินหน้าร้านยังไม่พร้อม กรุณาติดต่อสาขา';
+
+/**
+ * หน้า `/contract` ของหน้าร้าน (SHOP_BASE_URL — ตัวเดียวกับ return URL ของออเดอร์หน้าร้าน) · dev = localhost:5174 ·
+ * production ที่ไม่มีค่า = Sentry + 500 (คำตัดสินเจ้าของ 1 ธ.ค. — ไม่ส่งลูกค้าที่จ่ายเงินไป localhost) · ต้องเรียกก่อนเขียนแถวหรือเรียก gateway
+ */
 export function shopContractReturnBase(): string {
-  return `${shopBaseUrl() ?? 'http://localhost:5174'}/contract`;
+  const base = shopBaseUrl();
+  if (!base && process.env.NODE_ENV === 'production') {
+    Sentry.captureMessage('[shop-account] SHOP_BASE_URL missing on production — payment refused', {
+      level: 'error',
+      tags: { subsystem: 'shop-account', action: 'pay-missing-shop-base-url' },
+    });
+    throw new InternalServerErrorException(SHOP_PAYMENT_UNAVAILABLE_MESSAGE);
+  }
+  return `${base ?? 'http://localhost:5174'}/contract`;
 }
 
 /**

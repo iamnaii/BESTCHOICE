@@ -272,7 +272,7 @@ describe('/api/shop/account (HTTP)', () => {
     portal.getPaymentHistory.mockResolvedValue({ customer: { name: 'นาย ก' }, payments: [] });
     portal.getProfile.mockResolvedValue({
       name: 'นาย ก',
-      phone: '081',
+      phone: '0812345678',
       lineDisplayName: '-',
       contractCount: 0,
       totalPoints: 0,
@@ -299,6 +299,7 @@ describe('/api/shop/account (HTTP)', () => {
         .set('Cookie', '__session=active-token')
         .expect(200);
       expect(ok.headers['cache-control']).toContain('no-store');
+      if (path === 'profile') expect(ok.body.data.phone).toBe('081-XXX-5678');
     }
     expect(portal.getContracts).toHaveBeenCalledWith('c-1');
     expect(portal.getPaymentHistory).toHaveBeenCalledWith('c-1');
@@ -340,7 +341,7 @@ describe('/api/shop/account (HTTP)', () => {
   });
 
   it('GET early-payoff-quote: สัญญาของคนอื่น = 404 · ตรวจเจ้าของก่อน — ไม่เรียกตรวจคืนเงินค้างธนาคารและไม่คำนวณยอดปิด', async () => {
-    portal.findContractForCustomer.mockResolvedValue(null);
+    portal.findContractForCustomer.mockResolvedValueOnce(null);
     const res = await request(app.getHttpServer())
       .get('/api/shop/account/early-payoff-quote?contractId=other-contract')
       .set('Cookie', '__session=active-token')

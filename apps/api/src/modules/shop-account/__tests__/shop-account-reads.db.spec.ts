@@ -244,7 +244,10 @@ it('คำตอบเท่า LINE ของลูกค้าคนเดี�
   const afterSales = await controller.getAfterSalesCases(req);
   expect(contracts).toEqual(await liff.findCustomerContractsFull(a.line!));
   expect(history).toEqual(await liff.findCustomerPaymentHistory(a.line!));
-  expect(profile).toEqual(await liff.findCustomerProfile(a.line!));
+  // หน้าร้านซ่อนเบอร์ที่ server · LINE ส่งเลขเต็มตามเดิม
+  const liffProfile = await liff.findCustomerProfile(a.line!);
+  expect(liffProfile?.phone).toBe('0811111111');
+  expect(profile).toEqual({ ...liffProfile, phone: '081-XXX-1111' });
   expect(receipts).toEqual(await liff.findCustomerReceipts(a.line!));
   expect(warranties.devices.length).toBeGreaterThan(0);
   expect(afterSales).toEqual({ linked: true, cases: [] });

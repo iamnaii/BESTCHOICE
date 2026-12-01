@@ -26,6 +26,7 @@ import {
   type LiffProfileResponse,
 } from '../line-oa/services/customer-portal.service';
 import { PAYOFF_ELIGIBLE_CONTRACT_STATUSES } from '../paysolutions/payoff-quote-snapshot';
+import { maskShopPhone } from './shop-account-phone';
 import { ShopAccountSessionService } from './shop-account-session.service';
 import {
   ShopAccountSessionGuard,
@@ -99,7 +100,8 @@ export class ShopAccountController {
   async getProfile(@Req() req: ShopAccountRequest): Promise<LiffProfileResponse> {
     const result = await this.portal.getProfile(principalOf(req).customerId);
     if (!result) throw new UnauthorizedException(SHOP_ACCOUNT_REVERIFY_MESSAGE);
-    return result;
+    // ซ่อนเบอร์ที่ชั้นหน้าร้านเท่านั้น — แกนร่วม/LINE ส่งเลขเต็มตามเดิม
+    return { ...result, phone: maskShopPhone(result.phone) };
   }
 
   @Get('receipts')

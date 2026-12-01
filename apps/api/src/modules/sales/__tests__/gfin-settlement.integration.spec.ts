@@ -18,8 +18,12 @@ import { ACCESS_BOUNDARIES } from '../../employee-access/access-policy.registry'
 import { currentDomainAccess } from '../../employee-access/access-execution-context';
 import { previewGfinSale } from '../services/gfin-sale-quote';
 
-// This suite can only run on the disposable database owned by tools/test-db-vitest.sh.
-if (!process.env.DATABASE_URL?.includes('/bc_vitest_test?host=/tmp/bc-vitest-db.')) throw new Error('Use tools/test-db-vitest.sh');
+// Only the disposable local harness or the workflow's disposable Postgres service.
+const isLocalTestDb = process.env.DATABASE_URL?.includes('/bc_vitest_test?host=/tmp/bc-vitest-db.');
+const isWorkflowTestDb = process.env.GITHUB_ACTIONS === 'true'
+  && process.env.NODE_ENV === 'test'
+  && process.env.DATABASE_URL === 'postgresql://test:test@localhost:5432/test_db?schema=public';
+if (!isLocalTestDb && !isWorkflowTestDb) throw new Error('Use tools/test-db-vitest.sh or the isolated CI database');
 const db = new PrismaClient();
 const journal = new JournalAutoService(db as never);
 const companies = new CompanyResolverService(db as never);

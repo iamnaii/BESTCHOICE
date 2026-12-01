@@ -76,6 +76,7 @@ export default function VerifyPage() {
   const session = useShopAccountSession();
   const alreadyVerified = session.isSuccess && !session.isFetching && verifyOtp.isIdle;
   const redirected = useRef(false);
+  const checkingSession = useRef(false);
   useEffect(() => {
     if (!alreadyVerified || redirected.current) return;
     redirected.current = true;
@@ -128,6 +129,7 @@ export default function VerifyPage() {
   }
 
   function sendCode(phone: string, where: Where) {
+    if (requestOtp.isPending) return;
     requestOtp.mutate(phone, {
       onSuccess: () => {
         setSentTo(phone);
@@ -142,8 +144,10 @@ export default function VerifyPage() {
     });
   }
 
-  function onSubmitPhone(event: FormEvent) {
+  async function onSubmitPhone(event: FormEvent) {
     event.preventDefault();
+    // กันกดซ้ำ (Enter สองครั้ง) — ปุ่ม loading ของ Button ไม่ได้ disabled จริง
+    if (requestOtp.isPending || checkingSession.current) return;
     const phone = normalizePhoneInput(phoneInput);
     if (!isValidPhoneInput(phone)) {
       setPhoneError(c.phoneInvalid);
@@ -151,11 +155,28 @@ export default function VerifyPage() {
       return;
     }
     setPhoneError(null);
+    // ผลเช็ค session ยังไม่กลับ — รอก่อน ถ้ามี session ใช้ได้แล้วอย่าขอรหัส (ขอ OTP ทับ cookie ที่ใช้ได้ = ยกเลิก session + เสียโควตา SMS)
+    if (session.isPending || session.isFetching) {
+      checkingSession.current = true;
+      try {
+        const result = await session.refetch();
+        if (result.isSuccess) {
+          if (!redirected.current) {
+            redirected.current = true;
+            goToPortal();
+          }
+          return;
+        }
+      } finally {
+        checkingSession.current = false;
+      }
+    }
     sendCode(phone, 'phone');
   }
 
   function onSubmitCode(event: FormEvent) {
     event.preventDefault();
+    if (verifyOtp.isPending) return;
     if (!/^\d{6}$/.test(code)) {
       setCodeError(c.codeInvalid);
       codeInputRef.current?.focus();
@@ -228,7 +249,7 @@ export default function VerifyPage() {
             <PanelHeading>{c.lockedTitle}</PanelHeading>
             <p className="text-sm text-muted-foreground">{c.lockedBody}</p>
             {lockLeft > 0 ? (
-              <p className="text-sm font-semibold text-foreground" aria-live="polite">
+              <p className="text-sm font-semibold text-foreground" aria-live="off">
                 {c.resendIn(formatCountdown(lockLeft))}
               </p>
             ) : (
@@ -274,7 +295,13 @@ export default function VerifyPage() {
                     </p>
                   )}
                 </div>
-                <Button type="submit" size="lg" fullWidth loading={requestOtp.isPending}>
+                <Button
+                  type="submit"
+                  size="lg"
+                  fullWidth
+                  loading={requestOtp.isPending}
+                  disabled={requestOtp.isPending}
+                >
                   {c.sendCta}
                 </Button>
                 <p className="text-xs text-muted-foreground">{c.sendNote}</p>
@@ -342,25 +369,38 @@ export default function VerifyPage() {
                   </p>
                 )}
               </div>
-              <div className="flex min-h-11 items-start gap-3">
+              <label
+                htmlFor={rememberId}
+                className="flex min-h-11 cursor-pointer items-start gap-3"
+              >
                 <input
                   id={rememberId}
                   type="checkbox"
                   checked={remember}
                   onChange={(e) => setRemember(e.target.checked)}
+                  aria-labelledby={`${rememberId}-text`}
                   aria-describedby={rememberHintId}
                   className="mt-0.5 size-5 shrink-0 accent-primary"
                 />
-                <div className="space-y-1">
-                  <label htmlFor={rememberId} className="text-sm font-semibold text-foreground">
+                <span className="block space-y-1">
+                  <span
+                    id={`${rememberId}-text`}
+                    className="block text-sm font-semibold text-foreground"
+                  >
                     {c.remember}
-                  </label>
-                  <p id={rememberHintId} className="text-xs text-muted-foreground">
+                  </span>
+                  <span id={rememberHintId} className="block text-xs text-muted-foreground">
                     {c.rememberHint}
-                  </p>
-                </div>
-              </div>
-              <Button type="submit" size="lg" fullWidth loading={verifyOtp.isPending}>
+                  </span>
+                </span>
+              </label>
+              <Button
+                type="submit"
+                size="lg"
+                fullWidth
+                loading={verifyOtp.isPending}
+                disabled={verifyOtp.isPending}
+              >
                 {c.verifyCta}
               </Button>
               {resendLeft > 0 ? (
@@ -374,6 +414,7 @@ export default function VerifyPage() {
                   size="lg"
                   fullWidth
                   loading={requestOtp.isPending}
+                  disabled={requestOtp.isPending}
                   onClick={() => sendCode(sentTo, 'code')}
                 >
                   {c.resendCta}

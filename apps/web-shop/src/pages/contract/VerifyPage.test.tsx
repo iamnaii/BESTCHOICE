@@ -82,6 +82,7 @@ describe('หน้า /contract/verify', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('ขั้นที่ 2 จาก 2')).toBeInTheDocument();
     expect(screen.getByText('ส่งรหัสไปที่ 081-XXX-5678 แล้ว')).toBeInTheDocument();
+    expect(screen.queryByText(/0812345678|081-234-5678/)).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'จำเครื่องนี้ 30 วัน' })).toBeChecked();
     expect(
       screen.getByText(
@@ -216,5 +217,63 @@ describe('หน้า /contract/verify', () => {
     expect(post).toHaveBeenLastCalledWith('/api/shop/account/otp/request', { phone: '0812345678' });
     await user.click(screen.getByRole('button', { name: 'เปลี่ยนเบอร์' }));
     expect(screen.getByLabelText('เบอร์โทรที่ให้ไว้กับร้าน')).toHaveValue('081-234-5678');
+  });
+
+  it('กด Enter ซ้ำที่ช่องเบอร์ = ขอรหัสครั้งเดียว (รีวิว 1)', async () => {
+    const user = userEvent.setup();
+    post.mockImplementation(() => new Promise(() => {}));
+    renderVerify();
+    await user.type(screen.getByLabelText('เบอร์โทรที่ให้ไว้กับร้าน'), '0812345678{Enter}{Enter}');
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('กด Enter ซ้ำที่ช่องรหัส = ยืนยันครั้งเดียว (รีวิว 1)', async () => {
+    const user = userEvent.setup();
+    post.mockImplementation(async (url: string) => {
+      if (url.endsWith('otp/request')) return { data: OTP_SENT };
+      return new Promise(() => {});
+    });
+    renderVerify();
+    await sendPhone(user);
+    await user.type(await screen.findByLabelText('รหัส OTP'), '123456{Enter}{Enter}');
+    expect(post.mock.calls.filter(([url]) => String(url).endsWith('otp/verify'))).toHaveLength(1);
+  });
+
+  it('ส่งฟอร์มขณะเช็ค session ยังไม่กลับ แล้ว session ใช้ได้ = ไม่ขอรหัส ไปหน้าสัญญา (รีวิว 2)', async () => {
+    const user = userEvent.setup();
+    let resolveSession: (v: unknown) => void = () => {};
+    get.mockReturnValue(new Promise((r) => (resolveSession = r)));
+    renderVerify();
+    await user.type(screen.getByLabelText('เบอร์โทรที่ให้ไว้กับร้าน'), '0812345678{Enter}');
+    resolveSession({ data: sessionView });
+    await waitFor(() => expect(location()).toBe('/contract|null'));
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('ช่อง "จำเครื่องนี้ 30 วัน" กดที่แถวข้อความแล้วสลับได้ (รีวิว 4)', async () => {
+    const user = userEvent.setup();
+    routePost(post, { 'otp/request': OTP_SENT });
+    renderVerify();
+    await sendPhone(user);
+    const box = await screen.findByRole('checkbox', { name: 'จำเครื่องนี้ 30 วัน' });
+    await user.click(screen.getByText(/^ถ้าไม่ติ๊ก ระบบจะออกจากระบบให้/));
+    expect(box).not.toBeChecked();
+    expect(box.closest('label')).toHaveClass('min-h-11');
+  });
+
+  it('นับถอยหลังล็อกไม่ประกาศทุกวินาที (รีวิว 3)', async () => {
+    const user = userEvent.setup();
+    routePost(post, {
+      'otp/request': OTP_SENT,
+      'otp/verify': httpError(400, {
+        message: 'ใส่ OTP ผิดครบ 3 ครั้งแล้ว — ขอรหัสใหม่ได้ในอีก 4 นาที',
+      }),
+    });
+    renderVerify();
+    await sendPhone(user);
+    await user.type(await screen.findByLabelText('รหัส OTP'), '999999');
+    await user.click(screen.getByRole('button', { name: 'ยืนยันรหัส' }));
+    const countdown = await screen.findByText(/^ขอรหัสใหม่ได้ในอีก [34]:\d\d$/);
+    expect(countdown).toHaveAttribute('aria-live', 'off');
   });
 });

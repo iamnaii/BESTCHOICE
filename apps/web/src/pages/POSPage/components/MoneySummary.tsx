@@ -3,6 +3,7 @@ import type { AvailableTradeInCredit, GfinSaleCalculation } from '@installment/s
 import { AlertCircle } from '@/lib/icons';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import type { PosPrice, PosSaleType } from '../posPrice';
+import { GFIN_CALCULATING_MESSAGE } from '../saveBlocker';
 
 export interface MoneySummaryProps {
   saleType: PosSaleType;
@@ -15,6 +16,8 @@ export interface MoneySummaryProps {
   cashDue: number;
   finance?: {
     isGfin: boolean;
+    /** GFIN can be quoted now (device chosen and net > 0). false = no GFIN section at all; the blocker says why. */
+    gfinQuotable: boolean;
     downPayment: number;
     transferAmount: number | null;
     gfinCalculation?: GfinSaleCalculation;
@@ -75,7 +78,7 @@ function GfinBlock({ finance }: { finance: NonNullable<MoneySummaryProps['financ
     );
   }
   if (!c) {
-    return <div className="text-sm leading-snug text-muted-foreground">กำลังคำนวณยอด GFIN…</div>;
+    return <div className="text-sm leading-snug text-muted-foreground">{GFIN_CALCULATING_MESSAGE}</div>;
   }
   const discounted = Number(c.downDiscountApplied) > 0;
   return (
@@ -115,6 +118,17 @@ export default function MoneySummary({
 }: MoneySummaryProps) {
   const isGfin = saleType === 'EXTERNAL_FINANCE' && !!finance?.isGfin;
   const netIsTotal = saleType === 'CASH';
+  // GFIN section on screen: only when it can be quoted (otherwise "calculating" would never end).
+  const showGfin = isGfin && !!finance?.gfinQuotable;
+  // The GFIN section already says it (calculating / error) — don't print it again under the button.
+  const blockerInGfin =
+    showGfin &&
+    blocker !== null &&
+    (finance?.gfinError
+      ? blocker === finance.gfinError
+      : !finance?.gfinCalculation && blocker === GFIN_CALCULATING_MESSAGE);
+  const showBlocker = blocker !== null && !isSubmitting && !blockerInGfin;
+  const showFinance = saleType === 'EXTERNAL_FINANCE' && !!finance && (!isGfin || showGfin);
 
   return (
     <Card className="border-border/60 shadow-md">
@@ -141,7 +155,7 @@ export default function MoneySummary({
             </>
           )}
 
-          {saleType === 'EXTERNAL_FINANCE' && finance && (
+          {showFinance && finance && (
             <div className="space-y-2 border-t border-border/50 pt-2">
               {isGfin ? (
                 <GfinBlock finance={finance} />
@@ -159,7 +173,7 @@ export default function MoneySummary({
         </div>
 
         <div className="mt-6 space-y-2">
-          {blocker !== null && !isSubmitting && (
+          {showBlocker && (
             <div
               role="status"
               className="flex items-start gap-2 text-sm leading-snug text-warning-strong"

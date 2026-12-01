@@ -1,5 +1,8 @@
 import { MISSING_PRICE_MESSAGE, type PosSaleType } from './posPrice';
 
+/** Shown while the GFIN quote for a quotable sale is on its way (summary body and blocker share it). */
+export const GFIN_CALCULATING_MESSAGE = 'กำลังคำนวณยอด GFIN…';
+
 export interface SaveBlockerInput {
   hasProduct: boolean;
   hasCustomer: boolean;
@@ -29,7 +32,7 @@ export function resolveSaveBlocker(input: SaveBlockerInput): string | null {
     if (input.financeCompany.trim() === '') return 'ยังไม่ได้เลือกบริษัทไฟแนนซ์';
     if (input.isGfin) {
       if (input.gfinError) return input.gfinError;
-      if (!input.gfinReady) return 'กำลังคำนวณยอด GFIN…';
+      if (!input.gfinReady) return GFIN_CALCULATING_MESSAGE;
     }
   }
   if (!input.tenderReady) return `ช่องรับเงินยังไม่ครบ — ${input.tenderLabel}`;

@@ -169,12 +169,14 @@ export default function POSPage() {
       .toNumber();
   }, [sellingPrice, discount, tradeInCredit]);
   const cashDue = new Decimal(netAmount).minus(tradeInCredit?.baseAmount ?? 0).toNumber();
+  // GFIN can be quoted only with a device and a positive net — the summary hides the GFIN part otherwise.
+  const gfinQuotable = !!selectedProduct && netAmount > 0;
   const gfinQuery = useQuery({
     queryKey: ['sales', 'gfin-quote', selectedProduct?.id, selectedProduct?.branchId, netAmount, gfinDownPct],
     queryFn: () => api.post<{ calculation: GfinSaleCalculation; downOptions: number[] }>('/sales/gfin-quote', {
       productId: selectedProduct!.id, branchId: selectedProduct!.branchId, netAmount, downPct: gfinDownPct,
     }).then(r => r.data),
-    enabled: isGfin && !!selectedProduct && netAmount > 0,
+    enabled: isGfin && gfinQuotable,
     retry: false,
   });
   const gfinCalculation = isGfin && !gfinQuery.isFetching && !gfinQuery.isError ? gfinQuery.data?.calculation : undefined;
@@ -497,6 +499,7 @@ export default function POSPage() {
               saleType === 'EXTERNAL_FINANCE'
                 ? {
                     isGfin,
+                    gfinQuotable,
                     downPayment: parseFloat(downPayment) || 0,
                     transferAmount,
                     gfinCalculation,

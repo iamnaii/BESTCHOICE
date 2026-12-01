@@ -16,7 +16,7 @@ export class PosPage {
   }
 
   heading(): Locator {
-    // Match the PageHeader "POS - ขายสินค้า" heading, not the sidebar nav link.
+    // Match the PageHeader "ขายสินค้า" heading (h1), not the sidebar nav link.
     return this.page.getByRole('heading', { name: /POS|ขายสินค้า/ }).first();
   }
 

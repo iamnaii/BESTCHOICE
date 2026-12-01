@@ -596,6 +596,17 @@ describe('POSPage — each fact once (spec 4.1 · 4.5 · 4.7 · 4.8)', () => {
     expect(screen.queryByText(/POS -/)).not.toBeInTheDocument();
   });
 
+  it('ไฟแนนซ์นอก before choosing a device: no endless GFIN "calculating", the blocker says why', async () => {
+    serveCompanies([{ id: 'f1', name: 'GFIN', isActive: true }]);
+    renderPOS();
+    await userEvent.click(await screen.findByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    await waitFor(() => expect(screen.getByLabelText('บริษัทไฟแนนซ์ *')).toHaveValue('GFIN'));
+    expect(screen.queryByText(/กำลังคำนวณยอด GFIN/)).not.toBeInTheDocument();
+    expect(summary().queryByText('GFIN โอนให้ร้าน')).not.toBeInTheDocument();
+    expect(summary().getByText('ยังบันทึกไม่ได้: ยังไม่ได้เลือกสินค้า')).toBeVisible();
+    expect(mocks.post).not.toHaveBeenCalledWith('/sales/gfin-quote', expect.anything());
+  });
+
   it('nothing chosen → the summary says what is missing first', async () => {
     renderPOS();
     expect(await summary().findByText('ยังบันทึกไม่ได้: ยังไม่ได้เลือกสินค้า')).toBeVisible();

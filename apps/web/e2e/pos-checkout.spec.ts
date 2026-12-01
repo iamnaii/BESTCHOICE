@@ -18,7 +18,7 @@ test.describe('POS Checkout Flow', () => {
     await page.waitForTimeout(2000);
 
     // POS heading should be visible
-    await expect(page.getByText('POS').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'ขายสินค้า' })).toBeVisible({ timeout: 15000 });
 
     // Sale type options should be present (CASH and EXTERNAL_FINANCE)
     await expect(page.getByText(/เงินสด|CASH/i).first()).toBeVisible({ timeout: 10000 });

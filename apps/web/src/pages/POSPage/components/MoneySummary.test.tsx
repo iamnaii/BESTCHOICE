@@ -27,7 +27,7 @@ const calc = (applied: string): GfinSaleCalculation =>
 const gfin = (over: Partial<NonNullable<MoneySummaryProps['finance']>>): MoneySummaryProps => ({
   ...base,
   saleType: 'EXTERNAL_FINANCE',
-  finance: { isGfin: true, downPayment: 1500, transferAmount: 7775, ...over },
+  finance: { isGfin: true, gfinQuotable: true, downPayment: 1500, transferAmount: 7775, ...over },
 });
 
 describe('MoneySummary', () => {
@@ -94,17 +94,57 @@ describe('MoneySummary', () => {
     expect(screen.getByText('เงินดาวน์ที่ต้องรับ')).toBeTruthy();
   });
 
-  it('GFIN กำลังคำนวณ', () => {
-    render(<MoneySummary {...gfin({})} />);
+  it('GFIN กำลังคำนวณ: ข้อความขึ้นครั้งเดียว (ไม่ซ้ำในบรรทัด "ยังบันทึกไม่ได้") · ปุ่มยังกดไม่ได้', () => {
+    const { container } = render(<MoneySummary {...gfin({})} blocker="กำลังคำนวณยอด GFIN…" />);
     expect(screen.getByText('กำลังคำนวณยอด GFIN…')).toBeTruthy();
+    expect(container.textContent?.split('กำลังคำนวณยอด GFIN…')).toHaveLength(2);
+    expect(screen.queryByText(/ยังบันทึกไม่ได้/)).toBeNull();
+    expect((screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('GFIN error + ลองใหม่', () => {
+  it('GFIN กำลังคำนวณ แต่ติดเรื่องอื่นก่อน → บรรทัด "ยังบันทึกไม่ได้" ยังบอกเรื่องนั้น', () => {
+    render(<MoneySummary {...gfin({})} blocker="ยังไม่ได้เลือกลูกค้า" />);
+    expect(screen.getByText('กำลังคำนวณยอด GFIN…')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('ยังบันทึกไม่ได้: ยังไม่ได้เลือกลูกค้า');
+  });
+
+  it('GFIN error: ข้อความขึ้นครั้งเดียว · "ลองใหม่" ยังเรียก onGfinRetry · ปุ่มยังกดไม่ได้', () => {
     const retry = vi.fn();
-    render(<MoneySummary {...gfin({ gfinError: 'คำนวณไม่ได้', onGfinRetry: retry })} />);
+    const { container } = render(
+      <MoneySummary {...gfin({ gfinError: 'คำนวณไม่ได้', onGfinRetry: retry })} blocker="คำนวณไม่ได้" />,
+    );
     expect(screen.getByRole('alert').textContent).toContain('คำนวณไม่ได้');
+    expect(container.textContent?.split('คำนวณไม่ได้')).toHaveLength(2);
+    expect(screen.queryByText(/ยังบันทึกไม่ได้/)).toBeNull();
+    expect((screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }));
     expect(retry).toHaveBeenCalled();
+  });
+
+  it('GFIN ยังคำนวณไม่ได้ (ไม่มีเครื่อง / ส่วนลดเต็มราคา) → ไม่มีส่วน GFIN · บรรทัด "ยังบันทึกไม่ได้" บอกเหตุผล', () => {
+    render(
+      <MoneySummary
+        {...gfin({ gfinQuotable: false })}
+        netAmount={0}
+        blocker="ส่วนลดต้องน้อยกว่าราคาขาย"
+      />,
+    );
+    for (const t of ['กำลังคำนวณยอด GFIN…', 'ลูกค้าจ่ายที่ร้านวันนี้', 'GFIN โอนให้ร้าน', 'ยอดโอนสุทธิจาก GFIN']) {
+      expect(screen.queryByText(t)).toBeNull();
+    }
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('ยังบันทึกไม่ได้: ส่วนลดต้องน้อยกว่าราคาขาย');
+  });
+
+  it('GFIN error ที่ยังคำนวณไม่ได้ → ไม่แสดงข้อความ error ค้าง', () => {
+    render(
+      <MoneySummary
+        {...gfin({ gfinQuotable: false, gfinError: 'คำนวณไม่ได้' })}
+        blocker="ยังไม่ได้เลือกสินค้า"
+      />,
+    );
+    expect(screen.queryByText('คำนวณไม่ได้')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('ยังบันทึกไม่ได้: ยังไม่ได้เลือกสินค้า');
   });
 
   it('ไฟแนนซ์บริษัทอื่น', () => {

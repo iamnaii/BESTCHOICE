@@ -43,7 +43,24 @@ export interface OwnerProfitMonth {
   };
 }
 
+export interface OwnerProfitWindow {
+  start: string;
+  end: string;
+  status: 'ready' | 'review' | 'unavailable';
+  amount: number | null;
+}
+
+export interface OwnerProfitComparison {
+  today: OwnerProfitWindow;
+  monthToDate: OwnerProfitWindow;
+  previousMonth: OwnerProfitWindow;
+  previousToDate: OwnerProfitWindow;
+  changeAmount: number | null;
+  changePercent: number | null;
+}
+
 export interface OwnerHomeProfit {
+  comparison?: OwnerProfitComparison;
   current: OwnerProfitMonth;
   trend: OwnerProfitMonth[];
 }

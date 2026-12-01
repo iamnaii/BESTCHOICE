@@ -25,6 +25,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import QueryBoundary from '@/components/QueryBoundary';
 import { DashboardSkeleton } from '@/components/ui/page-skeletons';
 import { thaiDateLong, thaiDateShort, timeHHMM } from '@/pages/ShopHomePage/format';
+import { ProfitComparison } from './ProfitComparison';
 import { IntakeList } from './IntakeList';
 import WorkQueue from './WorkQueue';
 import OwnerDetails, { Unavailable, detailTitles, type Detail } from './OwnerDetails';
@@ -129,13 +130,10 @@ function Overview({
   const sales = ready(shopData?.sales);
   const intake = shop ? ready(home.intake) : undefined;
   const payables = ready(shopData?.payables);
-  const profit = ready(home.profit)?.current;
   const combined = companies.length === 2;
   const date = toBangkokDateString(new Date(home.asOf));
   const time = timeHHMM(home.asOf) + ' น.';
   const dayPeriod = thaiDateShort(home.asOf) + ' · 00:00–' + time;
-  const monthPeriod = (date.endsWith('-01') ? '' : '1–') + thaiDateShort(home.asOf) + ' · ' + time;
-  const profitLabel = combined ? 'กำไรสุทธิรวมตามบัญชี' : 'กำไรสุทธิ ' + companies[0] + ' ตามบัญชี';
 
   return (
     <div className="space-y-5 pb-6">
@@ -157,11 +155,16 @@ function Overview({
         }
       />
       <WorkQueue home={home} shop={shop} finance={finance} retry={retry} />
+      <ProfitComparison
+        report={ready(home.profit)}
+        companies={companies}
+        open={() => setDetail('profit')}
+      />
       <section
         aria-label="ตัวเลขหลัก"
         className={
-          'grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border ' +
-          (combined ? 'xl:grid-cols-4' : finance ? 'md:grid-cols-3' : '')
+          'grid gap-px overflow-hidden rounded-xl border border-border bg-border ' +
+          (combined ? 'grid-cols-2 md:grid-cols-3' : shop ? 'grid-cols-1' : 'grid-cols-2')
         }
       >
         {shop && (
@@ -187,26 +190,6 @@ function Overview({
             onClick={() => setDetail('receipts')}
           />
         )}
-        <Metric
-          icon={BarChart3}
-          title={profitLabel + ' เดือนนี้'}
-          period={monthPeriod}
-          value={
-            combined
-              ? profit?.consolidated?.status === 'ready'
-                ? profit.consolidated.amount
-                : null
-              : profit?.perCompany[companies[0]]
-          }
-          message={
-            combined && profit?.consolidated?.status === 'review'
-              ? 'รอตรวจยอดระหว่าง SHOP กับ FINANCE'
-              : combined
-                ? 'ข้อมูลกำไรรวมยังไม่พร้อม'
-                : 'ข้อมูลกำไรยังไม่พร้อม'
-          }
-          onClick={() => setDetail('profit')}
-        />
         {finance && (
           <Metric
             icon={Wallet}
@@ -218,6 +201,7 @@ function Overview({
           />
         )}
       </section>
+
       {shop &&
         (intake ? (
           <IntakeList data={intake} retry={retry} />

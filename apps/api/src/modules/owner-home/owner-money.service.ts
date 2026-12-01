@@ -6,13 +6,19 @@ import type {
   OwnerHomeProfit,
   OwnerMoneyCompany,
   OwnerProfitMonth,
+  OwnerProfitWindow,
 } from '@installment/shared';
 import { PrismaService } from '../../prisma/prisma.service';
-import { bangkokCalendarParts, bangkokDateString, bangkokMidnight } from '../../utils/date.util';
+import {
+  bangkokCalendarParts,
+  bangkokDateString,
+  bangkokMidnight,
+  bangkokStartOfDay,
+} from '../../utils/date.util';
 import { GeneralLedgerReportService } from '../accounting/general-ledger-report.service';
 import { CompanyResolverService } from '../journal/company-resolver.service';
 import { installmentCash, installmentPortfolio } from './owner-money-receivables';
-import { reconcilePeriods } from './owner-money-reconciliation';
+import { outstandingDifferences, reconcilePeriod } from './owner-money-reconciliation';
 
 @Injectable()
 export class OwnerMoneyService {
@@ -51,14 +57,38 @@ export class OwnerMoneyService {
     months: 1 | 6 = 6,
   ): Promise<OwnerHomeProfit> {
     const { year, month } = bangkokCalendarParts(now);
-    const ranges = Array.from({ length: months }, (_, index) => {
-      const start = bangkokMidnight(year, month - months + 1 + index, 1);
+    // The summary also needs last month's closing balance. The detail still loads six months.
+    const monthCount = months === 1 ? 2 : months;
+    const monthly = Array.from({ length: monthCount }, (_, index) => {
+      const start = bangkokMidnight(year, month - monthCount + 1 + index, 1);
       const end =
-        index === months - 1
+        index === monthCount - 1
           ? now
-          : new Date(bangkokMidnight(year, month - months + 2 + index, 1).getTime() - 1);
+          : new Date(bangkokMidnight(year, month - monthCount + 2 + index, 1).getTime() - 1);
       return { start, end };
     });
+    const currentIndex = monthCount - 1;
+    const currentMonth = monthly[currentIndex];
+    const previousMonth = monthly[currentIndex - 1];
+    const ranges = [...monthly];
+    // On the first of the month, today and month-to-date are the same read.
+    function rangeIndex(start: Date, end: Date) {
+      const existing = ranges.findIndex((range) => +range.start === +start && +range.end === +end);
+      return existing >= 0 ? existing : ranges.push({ start, end }) - 1;
+    }
+    const comparison =
+      months === 1
+        ? {
+            today: rangeIndex(bangkokStartOfDay(now), now),
+            previousToDate: rangeIndex(
+              previousMonth.start,
+              new Date(
+                Math.min(+previousMonth.end, +previousMonth.start + (+now - +currentMonth.start)),
+              ),
+            ),
+          }
+        : undefined;
+
     const scope = (['SHOP', 'FINANCE'] as const).filter((company) => companies.includes(company));
     const ids = new Map<OwnerMoneyCompany, string>();
     await Promise.all(
@@ -77,7 +107,7 @@ export class OwnerMoneyService {
         ranges.map(async ({ start, end }, i) => {
           const result: OwnerProfitMonth = {
             month: bangkokDateString(start).slice(0, 7),
-            partial: i === months - 1,
+            partial: i === currentIndex || i >= monthCount,
             perCompany: {},
           };
           await Promise.all(
@@ -108,39 +138,96 @@ export class OwnerMoneyService {
       );
 
     const snapshot =
-      scope.length === 2 && ids.size === 2
+      ids.size === scope.length && scope.length > 0
         ? await this.read(
-            'consolidation',
+            'profit periods',
             this.prisma.$transaction(
               async (tx) => {
-                const [trend, checks] = await Promise.all([
-                  books(tx),
-                  reconcilePeriods(tx, ranges[0].start, now, ids.get('SHOP')!, ids.get('FINANCE')!),
-                ]);
-                return { trend, checks };
+                const periods = await books(tx);
+                if (scope.length !== 2) return periods;
+                const shop = ids.get('SHOP')!;
+                const finance = ids.get('FINANCE')!;
+                const balances = await outstandingDifferences(
+                  tx,
+                  ranges.map((range) => range.end),
+                  shop,
+                  finance,
+                );
+                for (const [i, period] of periods.entries()) {
+                  const { start, end } = ranges[i];
+                  const check = await reconcilePeriod(tx, start, end, shop, finance);
+                  for (const row of balances) {
+                    if (row.cutoffKey === end.toISOString())
+                      check.issues.add('ตรวจยอดคงค้างของเอกสาร ' + row.reference);
+                  }
+                  const issues = [...check.issues];
+                  period.consolidated = {
+                    status: issues.length ? 'review' : 'ready',
+                    amount: issues.length
+                      ? null
+                      : new Prisma.Decimal(period.perCompany.SHOP!)
+                          .plus(period.perCompany.FINANCE!)
+                          .toNumber(),
+                    count: issues.length ? null : check.count,
+                    eliminated: issues.length ? null : check.eliminated.toNumber(),
+                    issues,
+                  };
+                }
+                return periods;
               },
               { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 15000 },
             ),
           )
         : null;
-    const trend = snapshot?.trend ?? (await books());
-    if (scope.length === 2)
-      for (const m of trend) {
-        const check = snapshot?.checks.get(m.month);
-        const issues = Array.from(check?.issues ?? []);
-        const status = !snapshot ? 'unavailable' : issues.length ? 'review' : 'ready';
-        m.consolidated = {
-          status,
-          amount:
-            status === 'ready'
-              ? new Prisma.Decimal(m.perCompany.SHOP!).plus(m.perCompany.FINANCE!).toNumber()
-              : null,
-          count: status === 'ready' ? (check?.count ?? 0) : null,
-          eliminated: status === 'ready' ? (check?.eliminated.toNumber() ?? 0) : null,
-          issues,
+    // Keep the existing per-company diagnostic figures if reconciliation or the snapshot fails.
+    const periods = snapshot ?? (await books());
+    if (!snapshot && scope.length === 2) {
+      for (const period of periods) {
+        period.consolidated = {
+          status: 'unavailable',
+          amount: null,
+          count: null,
+          eliminated: null,
+          issues: [],
         };
       }
-    return { current: trend[months - 1], trend };
+    }
+    const current = periods[currentIndex];
+    const result: OwnerHomeProfit = { current, trend: months === 1 ? [current] : periods };
+    if (comparison) {
+      function window(index: number): OwnerProfitWindow {
+        const period = periods[index];
+        const range = ranges[index];
+        const amount =
+          scope.length === 2 ? period.consolidated?.amount : period.perCompany[scope[0]];
+        return {
+          start: range.start.toISOString(),
+          end: range.end.toISOString(),
+          status: !snapshot
+            ? 'unavailable'
+            : (period.consolidated?.status ?? (amount == null ? 'unavailable' : 'ready')),
+          amount: snapshot ? (amount ?? null) : null,
+        };
+      }
+      const monthToDate = window(currentIndex);
+      const previousToDate = window(comparison.previousToDate);
+      const delta =
+        monthToDate.amount == null || previousToDate.amount == null
+          ? null
+          : new Prisma.Decimal(monthToDate.amount).minus(previousToDate.amount);
+      result.comparison = {
+        today: window(comparison.today),
+        monthToDate,
+        previousMonth: window(currentIndex - 1),
+        previousToDate,
+        changeAmount: delta?.toNumber() ?? null,
+        changePercent:
+          delta && previousToDate.amount != null && previousToDate.amount > 0
+            ? delta.times(100).div(previousToDate.amount).toDecimalPlaces(2).toNumber()
+            : null,
+      };
+    }
+    return result;
   }
 
   async banks(now: Date, companies: readonly string[]): Promise<OwnerHomeBanks> {

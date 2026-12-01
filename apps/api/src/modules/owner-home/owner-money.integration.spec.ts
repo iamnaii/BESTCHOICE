@@ -239,6 +239,53 @@ describe.sequential('Owner financial sources in PostgreSQL', () => {
     expect((await service.finance(noon, 'another-branch')).portfolio?.outstanding).toBe(0);
   });
 
+  it('compares posted net income through the same Bangkok cutoff, across New Year and by authorized company', async () => {
+    const income = (company: string, when: string, amount: number) =>
+      journal(company, at(when), {}, [
+        [company === shop ? 'S11-1101' : '11-1101', amount, 0],
+        [company === shop ? 'S41-1101' : '41-1101', 0, amount],
+      ]);
+    await income(shop, '2027-12-10T12:00:00', 200);
+    await income(shop, '2027-12-10T12:00:01', 300);
+    await income(shop, '2028-01-09T23:59:59', 150);
+    await income(shop, '2028-01-10T00:00:00', 350);
+    await income(finance, '2028-01-10T12:00:00', 50);
+    await journal(shop, at('2028-01-10T10:00:00'), {}, [
+      ['S50-1101', 25, 0],
+      ['S11-1101', 0, 25],
+    ]);
+    await income(shop, '2028-01-10T12:00:01', 1000);
+    const cutoff = at('2028-01-10T12:00:00');
+    const combined = await service.profit(cutoff, both, 1);
+    expect(combined.comparison).toMatchObject({
+      today: { status: 'ready', amount: 375 },
+      monthToDate: { amount: 525 },
+      previousMonth: { amount: 500 },
+      previousToDate: { amount: 200, end: at('2027-12-10T12:00:00').toISOString() },
+      changeAmount: 325,
+      changePercent: 162.5,
+    });
+    const restricted = await service.profit(cutoff, ['FINANCE'], 1);
+    expect(restricted.current.perCompany).toEqual({ FINANCE: 50 });
+    expect(restricted.comparison).toMatchObject({
+      today: { amount: 50 },
+      previousMonth: { amount: 0 },
+      changeAmount: 50,
+      changePercent: null,
+    });
+    await journal(shop, at('2028-02-29T23:59:59'), {}, [
+      ['S50-1101', 20, 0],
+      ['S11-1101', 0, 20],
+    ]);
+    const shorter = await service.profit(at('2028-03-31T08:30:00'), ['SHOP'], 1);
+    expect(shorter.comparison?.previousToDate).toEqual(shorter.comparison?.previousMonth);
+    expect(shorter.comparison).toMatchObject({
+      previousMonth: { amount: -20 },
+      changeAmount: 20,
+      changePercent: null,
+    });
+  });
+
   it('derives consolidated income from actual activation books and checks a separately posted settlement month', async () => {
     const idle = (await service.profit(march, both)).current;
     expect(idle.consolidated).toMatchObject({ status: 'ready', amount: 0, count: 0 });
@@ -321,6 +368,21 @@ describe.sequential('Owner financial sources in PostgreSQL', () => {
       amount: earned,
       eliminated: 1100,
       count: 1,
+    });
+    // March journals cannot substantiate the previous month's closing figure.
+    await prisma.interCompanyTransaction.update({
+      where: { id: doc.id },
+      data: { createdAt: at('2030-02-28T12:00:00') },
+    });
+    const delayed = await service.profit(march, both, 1);
+    expect(delayed.comparison).toMatchObject({
+      previousMonth: { status: 'review', amount: null },
+      changeAmount: null,
+      changePercent: null,
+    });
+    await prisma.interCompanyTransaction.update({
+      where: { id: doc.id },
+      data: { createdAt: start },
     });
     await prisma.interCompanyTransaction.update({
       where: { id: doc.id },

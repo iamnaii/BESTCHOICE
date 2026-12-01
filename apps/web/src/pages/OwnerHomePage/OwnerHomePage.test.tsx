@@ -154,6 +154,41 @@ describe('ภาพรวมเจ้าของ', () => {
     );
   });
 
+  it('shows daily, month-to-date and last full month with the same-cutoff comparison on the owner page', async () => {
+    if (home.profit.status !== 'ready') throw new Error('profit fixture');
+    const figure = (amount: number, start: string, end: string) => ({
+      status: 'ready' as const,
+      amount,
+      start,
+      end,
+    });
+    mocks.get.mockResolvedValue({
+      data: {
+        ...home,
+        profit: ok({
+          ...home.profit.data,
+          comparison: {
+            today: figure(375, '2026-12-09T17:00:00Z', '2026-12-10T05:00:00Z'),
+            monthToDate: figure(525, '2026-11-30T17:00:00Z', '2026-12-10T05:00:00Z'),
+            previousMonth: figure(500, '2026-10-31T17:00:00Z', '2026-11-30T16:59:59.999Z'),
+            previousToDate: figure(200, '2026-10-31T17:00:00Z', '2026-11-10T05:00:00Z'),
+            changeAmount: 325,
+            changePercent: 162.5,
+          },
+        }),
+      },
+    });
+    show(<OwnerHomePage />);
+    const panel = within(await screen.findByRole('region', { name: 'กำไรสุทธิรวมตามบัญชี' }));
+    expect(panel.getByText('วันนี้').parentElement).toHaveTextContent('375 บาท');
+    expect(panel.getByText('เดือนนี้ถึงวันนี้').parentElement).toHaveTextContent('525 บาท');
+    expect(panel.getByText('เดือนที่แล้วเต็มเดือน').parentElement).toHaveTextContent('500 บาท');
+    expect(panel.getByText('เพิ่มขึ้น 325 บาท (162.5%)')).toBeVisible();
+    expect(panel.getByText(/ฐานเปรียบเทียบ/).parentElement).toHaveTextContent(
+      /10 พ.ย. ถึง 12:00 น.\s*200 บาท/,
+    );
+  });
+
   it('fetches the bank detail only on open and retries just that report at the original cutoff', async () => {
     mocks.get
       .mockResolvedValueOnce({ data: home })
@@ -194,7 +229,7 @@ describe('ภาพรวมเจ้าของ', () => {
     };
     mocks.get.mockResolvedValueOnce({ data: home }).mockResolvedValueOnce({ data: ok(report) });
     show(<OwnerHomePage />);
-    fireEvent.click(await screen.findByRole('button', { name: /กำไรสุทธิรวมตามบัญชี เดือนนี้/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ดูรายละเอียดกำไร' }));
     const modal = within(await screen.findByRole('dialog'));
     expect(await modal.findByText(/พฤศจิกายน/)).toBeInTheDocument();
     expect(mocks.get).toHaveBeenLastCalledWith(
@@ -264,7 +299,7 @@ describe('ภาพรวมเจ้าของ', () => {
     mocks.zone = 'fin';
     view.refresh(<OwnerHomePage />);
     expect(screen.queryByText('รวม 6 เครื่อง')).not.toBeInTheDocument();
-    expect(await screen.findByText('กำไรสุทธิ FINANCE ตามบัญชี เดือนนี้')).toBeInTheDocument();
+    expect(await screen.findByText('กำไรสุทธิ FINANCE ตามบัญชี')).toBeInTheDocument();
     expect(screen.queryByText(/SHOP/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /เครื่อง|หน้าร้าน/ })).not.toBeInTheDocument();
     expect(mocks.get).toHaveBeenCalledTimes(2);

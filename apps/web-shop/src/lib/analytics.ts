@@ -338,14 +338,18 @@ function syncTracker(tracker: Tracker, consent: ConsentState): boolean {
   return false;
 }
 
-function syncTrackers(): void {
+/** คืน `true` เมื่อสั่ง reload หน้า */
+function syncTrackers(): boolean {
   const consent = getConsentState();
   if (portalSeen && wouldLoadTracker(consent)) {
     // CRM ก้อน 3 (review M1) — ไม่โหลดตัวติดตามเข้า document ที่มีหน้าสัญญาในประวัติ · อยู่หน้าร้านแล้ว = โหลดหน้าใหม่ทั้งหน้า
     // (document ใหม่ไม่มีหน้าสัญญาในประวัติของตัวเอง · กดย้อนกลับไปหน้าสัญญา = โหลดหน้าสัญญาใหม่ทั้งหน้า ไม่มีตัวติดตาม)
     // อยู่บนหน้าสัญญา (ยินยอมจากแบนเนอร์บนหน้าสัญญา / config มาถึงทีหลัง) = รอจนออกจากหน้าสัญญา
-    if (!onPortalPage()) analyticsRuntime.reload();
-    return;
+    if (!onPortalPage()) {
+      analyticsRuntime.reload();
+      return true;
+    }
+    return false;
   }
   let withdrew = false;
   for (const tracker of TRACKERS) {
@@ -357,6 +361,7 @@ function syncTrackers(): void {
     // script is never loaded again on this page.
     analyticsRuntime.reload();
   }
+  return withdrew;
 }
 
 async function fetchRuntimeConfig(): Promise<AnalyticsConfig | null> {
@@ -428,17 +433,19 @@ export function initAnalytics(): void {
  * เข้า = `Link reloadDocument` + ตาข่ายที่นี่ (เข้าหน้าสัญญาขณะตัวติดตามโหลดอยู่ เช่นกดย้อนกลับ = reload — สคริปต์ที่โหลดแล้วถอดออกไม่ได้) ·
  * ออก = ลิงก์ธรรมดาของหัว/ท้ายเว็บก็ได้ — `syncTrackers` เห็น `portalSeen` แล้ว reload แทนการโหลดตัวติดตามเข้า document เดิม
  * (review M1) · ก่อน `initAnalytics` = ไม่ทำอะไร
+ * คืน `true` เมื่อเรียก `location.reload()` (ผู้เรียกไม่ควรนับ page view ใน document ที่กำลังจะหาย) · ไม่ reload = `false`
  */
-export function syncAnalyticsForRoute(pathname: string): void {
-  if (typeof window === 'undefined' || !initialized) return;
+export function syncAnalyticsForRoute(pathname: string): boolean {
+  if (typeof window === 'undefined' || !initialized) return false;
   if (isPortalPagePath(pathname)) {
     portalSeen = true;
     if (TRACKERS.some((tracker) => tracker.loadedId !== null && !tracker.withdrawn)) {
       analyticsRuntime.reload();
+      return true;
     }
-    return;
+    return false;
   }
-  syncTrackers();
+  return syncTrackers();
 }
 
 /** The only exit to third-party trackers. Sends to each installed tracker whose category is consented. Never throws. */

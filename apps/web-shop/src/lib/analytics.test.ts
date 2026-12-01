@@ -614,6 +614,7 @@ describe('หน้า "สัญญาของฉัน" (CRM ก้อน 3 �
     analytics.track({ name: 'contact', channel: 'phone' });
     const link = document.createElement('a');
     link.href = 'tel:0631346356';
+    link.addEventListener('click', (event) => event.preventDefault()); // กัน jsdom "Not implemented: navigation"
     document.body.appendChild(link);
     link.click();
 
@@ -645,6 +646,24 @@ describe('หน้า "สัญญาของฉัน" (CRM ก้อน 3 �
     // ประวัติของ document นี้มี /contract — โหลด GA/Meta ที่นี่ = กดย้อนกลับแล้วตัวติดตามส่ง page view ของ /contract (review M1)
     expect(reload).toHaveBeenCalledTimes(1);
     expect(gaScripts()).toHaveLength(0);
+  });
+
+  test('เปิดที่หน้าสัญญา (init เห็น portalSeen) แล้วไปหน้าร้านโดยไม่เคย sync หน้าสัญญา → reload และคืน true', async () => {
+    window.history.pushState({}, '', '/contract');
+    storeConsent(true, true);
+    const { analytics } = await start();
+    window.history.pushState({}, '', '/products');
+
+    expect(analytics.syncAnalyticsForRoute('/products')).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  test('syncAnalyticsForRoute คืน true เฉพาะเมื่อ reload', async () => {
+    storeConsent(true, false);
+    const { analytics } = await start();
+    expect(analytics.syncAnalyticsForRoute('/products')).toBe(false);
+    window.history.pushState({}, '', '/contract');
+    expect(analytics.syncAnalyticsForRoute('/contract')).toBe(true);
   });
 
   test('ออกจากหน้าสัญญาโดยยังไม่ยินยอม → ไม่ reload · ยินยอมทีหลังบนหน้าร้าน → reload แทนการโหลดเข้า document เดิม', async () => {

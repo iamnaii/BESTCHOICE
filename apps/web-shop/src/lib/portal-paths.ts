@@ -5,18 +5,16 @@
 export const PORTAL_PAGE_PREFIX = '/contract';
 export const PORTAL_API_PREFIX = '/api/shop/account';
 
-/** เหลือเฉพาะ path — ตัด origin / query / hash */
+/**
+ * เหลือเฉพาะ path แบบ normalise — ผ่าน URL parser (ตัด origin / query / hash · คลี่ `..` · รองรับ `//host/…`)
+ * แล้วทำเป็นตัวพิมพ์เล็ก เพราะ react-router และ Express จับคู่ path แบบไม่สนตัวพิมพ์ (`/Contract` = หน้าสัญญา)
+ */
 function pathOnly(value: string): string {
-  let path = value;
-  if (/^https?:\/\//i.test(value)) {
-    try {
-      path = new URL(value).pathname;
-    } catch {
-      return '';
-    }
+  try {
+    return new URL(value, 'https://placeholder.invalid').pathname.toLowerCase();
+  } catch {
+    return '';
   }
-  const cut = path.search(/[?#]/);
-  return cut >= 0 ? path.slice(0, cut) : path;
 }
 
 function underPrefix(path: string, prefix: string): boolean {

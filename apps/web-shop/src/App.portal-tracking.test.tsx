@@ -26,12 +26,20 @@ describe('RouteTracker — หน้าสัญญาไม่นับสถ�
   beforeEach(() => {
     mocks.trackPageView.mockReset();
     mocks.sync.mockReset();
+    mocks.sync.mockReturnValue(false);
   });
 
   it('หน้าร้าน = นับสถิติ + sync ตัวติดตาม', () => {
     renderAt('/products');
     expect(mocks.trackPageView).toHaveBeenCalledWith('/products');
     expect(mocks.sync).toHaveBeenCalledWith('/products');
+  });
+
+  it('ออกจากหน้าสัญญาแล้ว sync สั่ง reload (คืน true) = ไม่นับ page view ใน document ที่กำลังจะหาย', () => {
+    mocks.sync.mockReturnValue(true);
+    renderAt('/products');
+    expect(mocks.sync).toHaveBeenCalledWith('/products');
+    expect(mocks.trackPageView).not.toHaveBeenCalled();
   });
 
   it('หน้าสัญญา = ไม่นับสถิติ แต่ยัง sync ตัวติดตาม (เพื่อ reload ถ้าโหลดค้าง)', () => {

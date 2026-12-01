@@ -44,9 +44,10 @@ function RedirectWithId({ base }: { base: string }) {
 function RouteTracker() {
   const location = useLocation();
   useEffect(() => {
-    syncAnalyticsForRoute(location.pathname);
+    const reloading = syncAnalyticsForRoute(location.pathname);
     // CRM ก้อน 3 — หน้า "สัญญาของฉัน" ไม่นับสถิติหน้าร้าน (คำตัดสินเจ้าของ 30 พ.ย. 2026)
-    if (!isPortalPagePath(location.pathname)) trackPageView(location.pathname);
+    // กำลัง reload (ออกจากหน้าสัญญา) = ไม่นับใน document เดิม — document ใหม่นับเอง
+    if (!reloading && !isPortalPagePath(location.pathname)) trackPageView(location.pathname);
   }, [location.pathname]);
   return null;
 }

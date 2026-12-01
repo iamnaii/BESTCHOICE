@@ -294,7 +294,7 @@ export default function SaleDetailsForm({
                       {([
                         ['ราคาส่ง GFIN', gfinCalculation.gfinSubmitPrice],
                         ['ดาวน์ตามสัญญา', gfinCalculation.downAmountByFormula],
-                        ['ส่วนลดดาวน์', gfinCalculation.downDiscount],
+                        ['ส่วนลดดาวน์ที่ใช้', gfinCalculation.downDiscountApplied],
                         ['ยอดจัด GFIN', gfinCalculation.financedAmount],
                         [`ค่าคอมร้าน ${gfinCalculation.shopCommissionPct}%`, gfinCalculation.shopCommissionAmount],
                         ['หักค่าทำสัญญา', gfinCalculation.contractFee],

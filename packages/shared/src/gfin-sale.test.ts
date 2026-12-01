@@ -25,4 +25,15 @@ describe('GFIN POS settlement', () => {
     expect(quoteGfinSale(tables, product, 26000).available).toBe(false);
     for (const down of [0, 24, 26, 85]) expect(quoteGfinSale(tables, product, 19400, down).available).toBe(false);
   });
+  it('caps the applied subsidy at the minimum plan like stock and product detail', () => {
+    const freeDownTables = {
+      ...tables,
+      mappings: tables.mappings.map(m => ({ ...m, maxPrice: '20500' })),
+      rules: tables.rules.map(r => ({ ...r, minDownPct: 30 })),
+    };
+    expect(quoteGfinSale(freeDownTables, product, 15000, 40)).toMatchObject({
+      available: true,
+      calculation: { downDiscount: '7500.00', downDiscountApplied: '6750.00', downAmountActual: '2300.00', financedAmount: '13500.00', netTransferToShop: '15425.00' },
+    });
+  });
 });

@@ -20,6 +20,7 @@ export interface GfinSaleCalculation {
   shopCommissionPct: number;
   gfinSubmitPrice: string;
   downDiscount: string;
+  downDiscountApplied: string;
   downAmountByFormula: string;
   downAmountActual: string;
   financedAmount: string;
@@ -60,6 +61,7 @@ export function quoteGfinSale(
   const result = calcGfinInstallment({
     product: device, installmentPrice: new Decimal(saleNetAmount), months: factor.months,
     downPct: new Decimal(downPct).div(100), shopCommissionPct: new Decimal(commission), contractFee: new Decimal(settings.contractFee),
+    minDownPct: new Decimal(minDown).div(100),
     mapping, overpriceRule: rule, deviceOrigin: product.deviceOrigin ?? null,
     rateFactor: { ...factor, factor: new Decimal(factor.factor), feePerInstallment: new Decimal(factor.feePerInstallment) },
   });
@@ -68,6 +70,7 @@ export function quoteGfinSale(
     version: 1, mappingId: mapping.id, ruleId: rule.id, deviceOrigin: product.deviceOrigin ?? null,
     saleNetAmount: new Decimal(saleNetAmount).toFixed(2), downPct, shopCommissionPct: commission,
     gfinSubmitPrice: result.gfinSubmitPrice.toFixed(2), downDiscount: result.downDiscount.toFixed(2),
+    downDiscountApplied: result.downDiscountApplied.toFixed(2),
     downAmountByFormula: result.downAmountByFormula.toFixed(2), downAmountActual: result.downAmountActual.toFixed(2),
     financedAmount: result.financedAmount.toFixed(2), shopCommissionAmount: result.shopCommissionAmount.toFixed(2),
     contractFee: result.contractFee.toFixed(2), grossTransferToShop: result.financedAmount.plus(result.shopCommissionAmount).toFixed(2),

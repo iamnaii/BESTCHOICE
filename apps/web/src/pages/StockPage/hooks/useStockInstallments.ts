@@ -1,6 +1,6 @@
 import { useQueries } from '@tanstack/react-query';
 import api from '@/lib/api';
-import { getPositiveDisplayPrices, normalizePositive } from '@/utils/getDisplayPrices';
+import { getGfinSalePrice, getPositiveDisplayPrices, normalizePositive } from '@/utils/getDisplayPrices';
 import {
   computeDefaultBcInstallment,
   type BcConfigJson,
@@ -68,8 +68,7 @@ export function useStockInstallments(products: StockProduct[]) {
   const eligible = products.filter(
     (product) =>
       ['PHONE_NEW', 'PHONE_USED', 'TABLET'].includes(product.category) &&
-      (normalizePositive(product.financePrice) ??
-        normalizePositive(getPositiveDisplayPrices(product).installment)) != null,
+      getGfinSalePrice(product) != null,
   );
   const gfin = useGfinTables(eligible.length > 0);
   const gfinInstallments = new Map<
@@ -83,9 +82,7 @@ export function useStockInstallments(products: StockProduct[]) {
   >(
     products.map((product) => {
       const enabled = eligible.includes(product);
-      const price =
-        normalizePositive(product.financePrice) ??
-        normalizePositive(getPositiveDisplayPrices(product).installment);
+      const price = getGfinSalePrice(product);
       const result =
         enabled && price != null && gfin.tables && !gfin.isError
           ? resolveGfinQuote(

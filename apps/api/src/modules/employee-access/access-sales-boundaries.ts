@@ -16,6 +16,7 @@ import { AccessSalesProjectionService } from './access-sales-projection.service'
 import { currentDomainAccess } from './access-execution-context';
 
 export const SALES_BOUNDARY_ROUTES = [
+  'gfinQuote',
   'findAll',
   'exportRows',
   'getSalespersons',

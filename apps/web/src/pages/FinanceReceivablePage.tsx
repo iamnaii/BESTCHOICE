@@ -559,7 +559,7 @@ export default function FinanceReceivablePage() {
               <div className="flex justify-between"><span className="text-muted-foreground">ไฟแนนซ์</span><span className="font-medium">{selectedRecord.financeCompany}</span></div>
               {selectedRecord.financeRefNumber && <div className="flex justify-between"><span className="text-muted-foreground">อ้างอิง</span><span>{selectedRecord.financeRefNumber}</span></div>}
               <div className="flex justify-between"><span className="text-muted-foreground">ยอดเต็ม</span><span>{fmt(selectedRecord.expectedAmount)}</span></div>
-              {selectedRecord.commissionRate && <div className="flex justify-between"><span className="text-muted-foreground">ค่าคอม ({(Number(selectedRecord.commissionRate)*100).toFixed(1)}%)</span><span className="text-destructive">-{fmt(selectedRecord.commissionAmount)}</span></div>}
+              {Number(selectedRecord.commissionAmount) > 0 && <div className="flex justify-between"><span className="text-muted-foreground">{selectedRecord.commissionRate ? `ค่าธรรมเนียมหัก (${(Number(selectedRecord.commissionRate)*100).toFixed(1)}%)` : 'ค่าธรรมเนียมหัก'}</span><span className="text-destructive">-{fmt(selectedRecord.commissionAmount)}</span></div>}
               <div className="flex justify-between font-semibold"><span>ยอดสุทธิ</span><span>{fmt(selectedRecord.netExpectedAmount)}</span></div>
               {selectedRecord.receivedAmount && <div className="flex justify-between text-success"><span>ได้รับแล้ว</span><span>{fmt(selectedRecord.receivedAmount)}</span></div>}
             </div>

@@ -3,12 +3,12 @@ import { contractReturnUrl } from '@/lib/contract-return';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import Decimal from 'decimal.js';
-import { isAccessoryCompatible, type AvailableTradeInCredit } from '@installment/shared';
+import { isAccessoryCompatible, isGfinCompany, type GfinSaleCalculation, type AvailableTradeInCredit } from '@installment/shared';
 import TradeInCreditPicker from '@/components/trade-in/TradeInCreditPicker';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import api, { getErrorMessage } from '@/lib/api';
@@ -27,6 +27,7 @@ import {
   FINANCE_LABEL,
   INSTALLMENT_LABEL,
   getPositiveDisplayPrices,
+  getGfinSalePrice,
   normalizePositive,
 } from '@/utils/getDisplayPrices';
 
@@ -122,6 +123,18 @@ export default function POSPage() {
   const downPayment = String(saleForm.watch('downPayment') || 0);
   const contractNumber = saleForm.watch('contractNumber') ?? '';
   const financeCompany = saleForm.watch('financeCompany') ?? '';
+  const isGfin = saleType === 'EXTERNAL_FINANCE' && isGfinCompany(financeCompany);
+  const [gfinDownPct, setGfinDownPct] = useState<number | undefined>();
+  useEffect(() => {
+    setGfinDownPct(undefined);
+    if (isGfin && selectedProduct) {
+      const amount = getGfinSalePrice(selectedProduct);
+      const label = normalizePositive(selectedProduct.financePrice) !== null ? FINANCE_LABEL : INSTALLMENT_LABEL;
+      const price = selectedProduct.prices.find(p => p.label === label && normalizePositive(p.amount) === amount);
+      setSelectedPriceId(price?.id ?? '');
+      saleForm.setValue('sellingPrice', amount ?? 0);
+    }
+  }, [isGfin, selectedProduct?.id]);
 
   // Calculations
   const netAmount = useMemo(() => {
@@ -133,6 +146,19 @@ export default function POSPage() {
       .toNumber();
   }, [sellingPrice, discount, tradeInCredit]);
   const cashDue = new Decimal(netAmount).minus(tradeInCredit?.baseAmount ?? 0).toNumber();
+  const gfinQuery = useQuery({
+    queryKey: ['sales', 'gfin-quote', selectedProduct?.id, selectedProduct?.branchId, netAmount, gfinDownPct],
+    queryFn: () => api.post<{ calculation: GfinSaleCalculation; downOptions: number[] }>('/sales/gfin-quote', {
+      productId: selectedProduct!.id, branchId: selectedProduct!.branchId, netAmount, downPct: gfinDownPct,
+    }).then(r => r.data),
+    enabled: isGfin && !!selectedProduct && netAmount > 0,
+    retry: false,
+  });
+  const gfinCalculation = isGfin && !gfinQuery.isFetching && !gfinQuery.isError ? gfinQuery.data?.calculation : undefined;
+  const gfinError = isGfin && gfinQuery.isError ? getErrorMessage(gfinQuery.error) : undefined;
+  useEffect(() => {
+    if (gfinCalculation) saleForm.setValue('downPayment', Number(gfinCalculation.downAmountActual), { shouldValidate: true });
+  }, [gfinCalculation?.downAmountActual]);
   const creditReady = !tradeInCreditId || (tradeInCredit?.id === tradeInCreditId && cashDue >= 0);
 
   // ช่องรับเงิน: ขายสด = ยอดชำระเพิ่มหลังหักเครื่องเทิร์น · ไฟแนนซ์นอก = เงินดาวน์ (จ่ายผสมได้ โอน/QR บังคับเลขอ้างอิง)
@@ -146,9 +172,10 @@ export default function POSPage() {
   }, [amountReceived, cashDue]);
 
   const transferAmount = useMemo(() => {
+    if (isGfin) return gfinCalculation ? Number(gfinCalculation.netTransferToShop) : null;
     const down = parseFloat(downPayment) || 0;
-    return netAmount - down;
-  }, [netAmount, downPayment]);
+    return new Decimal(netAmount).minus(down).toNumber();
+  }, [isGfin, gfinCalculation, netAmount, downPayment]);
 
   // Exclude IDs for bundle search (already-selected products)
   const excludeIds = useMemo(() => {
@@ -166,15 +193,27 @@ export default function POSPage() {
   // Only intentional product/type selections reset the price, not re-renders
   // or customer changes after the salesperson chose another system price.
   const handleSelectProduct = (product: Product) => {
+    // The finance chip mirrors the product column, just like the stock quote.
+    // Rebuild it so a stale/missing price row cannot restore a different down payment.
+    const financePrice = normalizePositive(product.financePrice);
+    const financeRow = product.prices.find(p => p.label === FINANCE_LABEL);
+    const prices = product.prices.filter(p => p.label !== FINANCE_LABEL);
+    if (financePrice !== null) prices.push({
+      id: financeRow?.id ?? `finance-${product.id}`,
+      label: FINANCE_LABEL,
+      amount: String(financePrice),
+      isDefault: financeRow?.isDefault ?? false,
+    });
+    const pricedProduct = { ...product, prices };
     setBundleProducts((prev) =>
       prev.filter(
         (gift) => gift.branchId === product.branchId && isAccessoryCompatible(gift, product),
       ),
     );
     setBundleSearch('');
-    setSelectedProduct(product);
+    setSelectedProduct(pricedProduct);
     setProductSearch('');
-    applyDefaultPrice(product, saleType);
+    applyDefaultPrice(pricedProduct, saleType);
   };
 
   // Handle price selection from product prices
@@ -239,6 +278,11 @@ export default function POSPage() {
         payload.contractNumber = formValues.contractNumber || undefined;
         payload.downPayment = down;
         payload.financeAmount = netAmount - down;
+        if (isGfin) {
+          if (!gfinCalculation || !new Decimal(gfinCalculation.downAmountActual).eq(down)) throw new Error('กรุณารอคำนวณยอด GFIN และตรวจเงินดาวน์ก่อนบันทึก');
+          payload.gfinDownPct = gfinCalculation.downPct;
+          payload.gfinExpectedTransfer = Number(gfinCalculation.netTransferToShop);
+        }
         payload.tenders = tenders.payload;
         payload.paymentMethod = tenders.payload[0]?.method ?? formValues.paymentMethod;
       }
@@ -290,6 +334,7 @@ export default function POSPage() {
     !!selectedCustomer &&
     Number(sellingPrice) > 0 &&
     creditReady &&
+    (!isGfin || (!!gfinCalculation && !gfinError && new Decimal(gfinCalculation.downAmountActual).eq(Number(downPayment)))) &&
     tenders.status.ready;
   const reviewSale = async () => {
     if (!canSubmit || createSaleMutation.isPending) return;
@@ -401,6 +446,12 @@ export default function POSPage() {
             netAmount={netAmount}
             cashDue={cashDue}
             transferAmount={transferAmount}
+            isGfin={isGfin}
+            gfinCalculation={gfinCalculation}
+            gfinDownOptions={gfinQuery.data?.downOptions ?? []}
+            onGfinDownChange={setGfinDownPct}
+            gfinError={gfinError}
+            onGfinRetry={() => { setGfinDownPct(undefined); void gfinQuery.refetch(); }}
             sellingPrice={sellingPrice}
             discount={discount}
             tenderDue={tenderDue}
@@ -519,7 +570,7 @@ export default function POSPage() {
           </p>
           {saleType === 'EXTERNAL_FINANCE' && (
             <p>
-              {financeCompany} · ยอดค้างรับจากไฟแนนซ์ {transferAmount.toLocaleString()} บาท
+              {financeCompany} · ยอดค้างรับจากไฟแนนซ์ {transferAmount?.toLocaleString() ?? '—'} บาท
             </p>
           )}
         </div>

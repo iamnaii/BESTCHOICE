@@ -596,7 +596,9 @@ describe('SalesService', () => {
       paymentMethod: 'BANK_TRANSFER',
       // โอน/QR บังคับเลขอ้างอิงจากสลิป (กติกาช่องรับเงิน 2026-09-20) — caller แบบเดิมส่งผ่าน downPaymentReference
       downPaymentReference: 'TEST-REF-0001',
-      financeCompany: 'GFIN',
+      // Generic provider keeps price minus down; GFIN's quoted settlement is
+      // covered against real tables in gfin-settlement.integration.spec.ts.
+      financeCompany: 'OTHER FINANCE',
       financeAmount: 20000,
       downPayment: 5000,
     };
@@ -666,7 +668,7 @@ describe('SalesService', () => {
       await service.create(extFinanceDto, 'user-1', 'SALES', 'branch-1');
 
       expect(financeReceivableArgs).toBeDefined();
-      expect(financeReceivableArgs?.financeCompany).toBe('GFIN');
+      expect(financeReceivableArgs?.financeCompany).toBe('OTHER FINANCE');
       expect(Number(financeReceivableArgs?.expectedAmount)).toBe(20000);
     });
 

@@ -1,0 +1,79 @@
+import Decimal from 'decimal.js';
+import { calcGfinInstallment, findGfinMapping, findGfinOverpriceRule, resolveGfinDownPct } from './installment-calc';
+import type { GfinDeviceOrigin, GfinModelMappingRow, GfinOverpriceRuleRow, GfinRateFactorRow, ProductCategoryForGfin } from './installment-calc.types';
+
+export interface GfinSaleTables {
+  mappings: Array<Omit<GfinModelMappingRow, 'maxPrice'> & { maxPrice: string }>;
+  rules: Array<Omit<GfinOverpriceRuleRow, 'allowance' | 'minDownPct' | 'maxMonths'> & { allowance: string; minDownPct?: number | null; maxMonths?: number | null }>;
+  factors: Array<Omit<GfinRateFactorRow, 'factor' | 'feePerInstallment'> & { factor: string; feePerInstallment: string }>;
+  settings: { minDownPct: number; maxDownPct: number; downStepPct: number; contractFee: number; commissionPctByCategory: { PHONE: number; TABLET: number } };
+}
+
+/** Immutable monetary snapshot. Amounts retain satang; display rounding never changes the receivable. */
+export interface GfinSaleCalculation {
+  version: 1;
+  mappingId: string;
+  ruleId: string;
+  deviceOrigin: GfinDeviceOrigin | null;
+  saleNetAmount: string;
+  downPct: number;
+  shopCommissionPct: number;
+  gfinSubmitPrice: string;
+  downDiscount: string;
+  downDiscountApplied: string;
+  downAmountByFormula: string;
+  downAmountActual: string;
+  financedAmount: string;
+  shopCommissionAmount: string;
+  contractFee: string;
+  grossTransferToShop: string;
+  netTransferToShop: string;
+}
+
+export function isGfinCompany(name: string | undefined): boolean {
+  return name?.trim().toUpperCase() === 'GFIN';
+}
+
+/** Uses the same calculator as the product quote; settlement does not depend on the term. */
+export function quoteGfinSale(
+  tables: GfinSaleTables,
+  product: { brand: string; model: string; storage?: string | null; category: string; deviceOrigin?: GfinDeviceOrigin | null },
+  saleNetAmount: number,
+  selectedDownPct?: number,
+): { available: false; reason: string } | { available: true; calculation: GfinSaleCalculation; downOptions: number[] } {
+  const unavailable = (reason: string) => ({ available: false as const, reason });
+  if (!['PHONE_NEW', 'PHONE_USED', 'TABLET'].includes(product.category)) return unavailable('สินค้าหมวดนี้ไม่รองรับ GFIN');
+  if (!Number.isFinite(saleNetAmount) || saleNetAmount <= 0) return unavailable('กรุณาระบุราคาขายให้ถูกต้อง');
+  const device = { ...product, storage: product.storage ?? '', category: product.category as ProductCategoryForGfin };
+  const mapping = findGfinMapping(device, tables.mappings.map(m => ({ ...m, maxPrice: new Decimal(m.maxPrice) })));
+  if (!mapping) return unavailable('ยังไม่มีราคากลาง GFIN สำหรับรุ่นนี้');
+  const rule = findGfinOverpriceRule(mapping, tables.rules.map(r => ({ ...r, minDownPct: r.minDownPct ?? null, maxMonths: r.maxMonths ?? null, allowance: new Decimal(r.allowance) })));
+  if (!rule) return unavailable('ยังไม่มีเงื่อนไข GFIN สำหรับรุ่นนี้');
+  const settings = tables.settings;
+  const minDown = resolveGfinDownPct(rule, new Decimal(settings.minDownPct).div(100)).mul(100).toNumber();
+  const downOptions: number[] = [];
+  for (let pct = minDown; pct <= settings.maxDownPct; pct += Math.max(1, settings.downStepPct)) downOptions.push(pct);
+  const downPct = selectedDownPct ?? minDown;
+  if (!downOptions.includes(downPct)) return unavailable('เปอร์เซ็นต์ดาวน์ไม่ตรงเงื่อนไข GFIN กรุณาเลือกใหม่');
+  const commission = product.category === 'TABLET' ? settings.commissionPctByCategory.TABLET : settings.commissionPctByCategory.PHONE;
+  const factor = tables.factors.find(f => f.isActive && f.shopCommissionPct === commission && (rule.maxMonths == null || f.months <= rule.maxMonths));
+  if (!factor) return unavailable('ยังไม่มีเรท GFIN ที่ใช้งานได้สำหรับรุ่นนี้');
+  const result = calcGfinInstallment({
+    product: device, installmentPrice: new Decimal(saleNetAmount), months: factor.months,
+    downPct: new Decimal(downPct).div(100), shopCommissionPct: new Decimal(commission), contractFee: new Decimal(settings.contractFee),
+    minDownPct: new Decimal(minDown).div(100),
+    mapping, overpriceRule: rule, deviceOrigin: product.deviceOrigin ?? null,
+    rateFactor: { ...factor, factor: new Decimal(factor.factor), feePerInstallment: new Decimal(factor.feePerInstallment) },
+  });
+  if (!result.isValid || result.priceAboveSubmit || result.netTransferToShop.lt(0)) return unavailable('ราคาหรือเงื่อนไขไม่รองรับการขาย GFIN กรุณาตรวจสอบราคาขาย');
+  return { available: true, downOptions, calculation: {
+    version: 1, mappingId: mapping.id, ruleId: rule.id, deviceOrigin: product.deviceOrigin ?? null,
+    saleNetAmount: new Decimal(saleNetAmount).toFixed(2), downPct, shopCommissionPct: commission,
+    gfinSubmitPrice: result.gfinSubmitPrice.toFixed(2), downDiscount: result.downDiscount.toFixed(2),
+    downDiscountApplied: result.downDiscountApplied.toFixed(2),
+    downAmountByFormula: result.downAmountByFormula.toFixed(2), downAmountActual: result.downAmountActual.toFixed(2),
+    financedAmount: result.financedAmount.toFixed(2), shopCommissionAmount: result.shopCommissionAmount.toFixed(2),
+    contractFee: result.contractFee.toFixed(2), grossTransferToShop: result.financedAmount.plus(result.shopCommissionAmount).toFixed(2),
+    netTransferToShop: result.netTransferToShop.toFixed(2),
+  } };
+}

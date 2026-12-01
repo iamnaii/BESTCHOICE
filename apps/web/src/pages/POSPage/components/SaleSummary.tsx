@@ -21,7 +21,7 @@ interface SaleSummaryProps {
   netAmount: number;
   amountReceived: string;
   changeAmount: number;
-  transferAmount: number;
+  transferAmount: number | null;
   downPayment: string;
   financeCompany: string;
   contractNumber: string;
@@ -232,7 +232,7 @@ export default function SaleSummary({
             <div className="flex justify-between items-center gap-2 pt-2 border-t border-border/50">
               <span className="text-sm font-semibold text-foreground">ยอดที่ไฟแนนซ์ต้องโอน</span>
               <span className="text-base font-bold text-primary tabular-nums">
-                {transferAmount.toLocaleString()} ฿
+                {transferAmount?.toLocaleString() ?? '—'} ฿
               </span>
             </div>
           </div>

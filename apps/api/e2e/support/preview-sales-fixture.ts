@@ -17,6 +17,24 @@ import { SaleWarrantyNotifierService } from '../../src/modules/sales/services/sa
 import { InterCompanyService } from '../../src/modules/inter-company/inter-company.service';
 import { ShopExternalFinanceSaleTemplate } from '../../src/modules/journal/cpa-templates/shop-external-finance-sale.template';
 
+export async function seedPreviewGfinPos(db: PrismaService) {
+  if (!isDisposablePreviewDatabase()) throw new Error('GFIN fixtures require disposable PostgreSQL');
+  const branch = await db.branch.findFirstOrThrow({ where: { name: 'LOCAL PREVIEW BRANCH', deletedAt: null } });
+  await db.externalFinanceCompany.upsert({ where: { name: 'GFIN' }, create: { name: 'GFIN' }, update: {} });
+  if (!await db.gfinModelMapping.findFirst({ where: { modelMatchPattern: 'iPhone 15 Pro', storage: '256GB', condition: 'HAND_2', deletedAt: null } }))
+    await db.gfinModelMapping.create({ data: { gfinSeries: 'iPhone 15 Pro', modelMatchPattern: 'iPhone 15 Pro', storage: '256GB', condition: 'HAND_2', maxPrice: 23900 } });
+  if (!await db.gfinOverpriceRule.findFirst({ where: { seriesPattern: 'iPhone 15 Pro', condition: 'HAND_2', deletedAt: null } }))
+    await db.gfinOverpriceRule.create({ data: { label: 'LOCAL GFIN 15 Pro', seriesPattern: 'iPhone 15 Pro', condition: 'HAND_2', allowance: 2000, maxMonths: 12, minDownPct: 25 } });
+  if (!await db.gfinRateFactor.findFirst({ where: { months: 12, shopCommissionPct: 15, deletedAt: null } }))
+    await db.gfinRateFactor.create({ data: { months: 12, shopCommissionPct: 15, factor: '.17', feePerInstallment: 100 } });
+  for (const suffix of ['021', '022']) await db.product.upsert({
+    where: { id: `53000000-0000-4000-8000-000000000${suffix}` }, update: {},
+    create: { id: `53000000-0000-4000-8000-000000000${suffix}`, name: `${TEST_NAME_PREFIX} — GFIN iPhone 15 Pro ${suffix}`, brand: 'Apple', model: 'iPhone 15 Pro', storage: '256GB', category: 'PHONE_USED', deviceOrigin: 'THAI', imeiSerial: `${TEST_DOC_PREFIX}LOCAL-GFIN-${suffix}`, costPrice: 15000, cashPrice: 24900, installmentPrice: 21200, financePrice: 19400, branchId: branch.id, ownedByCompanyId: branch.companyId, status: 'IN_STOCK', prices: { create: [
+      { label: 'ราคาเงินสด', amount: 24900, isDefault: true }, { label: 'ราคาผ่อน BESTCHOICE', amount: 21200 }, { label: 'ราคาผ่อนไฟแนนซ์', amount: 19400 },
+    ] } },
+  });
+}
+
 /** Real local POS writes; only outbound warranty notifications are disabled. */
 export function previewPos(db: PrismaService) {
   if (!isDisposablePreviewDatabase()) throw new Error('POS preview requires disposable PostgreSQL');

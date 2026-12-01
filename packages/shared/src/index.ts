@@ -78,3 +78,4 @@ export type * from './owner-home';
 export type * from './owner-home-money';
 export * from './owner-home-intake';
 export * from './product-catalog';
+export * from './gfin-sale';

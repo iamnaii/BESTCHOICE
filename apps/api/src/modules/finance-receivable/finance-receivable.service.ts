@@ -214,6 +214,8 @@ export class FinanceReceivableService {
     if (dto.note !== undefined) data.note = dto.note;
 
     if (dto.commissionRate !== undefined) {
+      const sale = await this.prisma.sale.findUnique({ where: { id: record.saleId }, select: { gfinCalculation: true } });
+      if (sale?.gfinCalculation) throw new BadRequestException('ค่าธรรมเนียมและยอดโอน GFIN คำนวณไว้ตอนขายแล้ว ไม่สามารถเปลี่ยนด้วยอัตราหักค่าธรรมเนียมทั่วไป');
       const rate = new Prisma.Decimal(dto.commissionRate);
       const commissionAmount = record.expectedAmount.mul(rate);
       const netExpected = record.expectedAmount.sub(commissionAmount);

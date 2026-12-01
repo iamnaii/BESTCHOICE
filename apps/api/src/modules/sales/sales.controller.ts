@@ -10,6 +10,7 @@ import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { SalesService } from './sales.service';
 import { SaleVoidService } from './services/sale-void.service';
 import { CreateSaleDto } from './dto/sale.dto';
+import { GfinSaleQuoteDto } from './dto/gfin-sale-quote.dto';
 import { VoidSaleDto } from './dto/void-sale.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -23,6 +24,11 @@ import type { SalesReadActor } from './sales-read.types';
 @Controller('sales')
 @UseGuards(JwtAuthGuard, RolesGuard, BranchGuard)
 export class SalesController {
+  @Post('gfin-quote')
+  @Roles('OWNER', 'BRANCH_MANAGER', 'SALES')
+  gfinQuote(@Body() dto: GfinSaleQuoteDto, @CurrentUser() user: SalesReadActor) {
+    return this.salesService.gfinQuote(dto, user);
+  }
   constructor(
     private salesService: SalesService,
     private saleVoidService: SaleVoidService,

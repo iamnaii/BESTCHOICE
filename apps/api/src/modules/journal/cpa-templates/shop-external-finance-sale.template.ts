@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { JournalAutoService, JeLineInput } from '../journal-auto.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CompanyResolverService } from '../company-resolver.service';
+import type { GfinSaleCalculation } from '@installment/shared';
 import {
   EXTERNAL_FINANCE_RECEIVABLE_CODE,
   externalFinanceAccountsReady,
@@ -50,6 +51,7 @@ import {
  * ของขายสด (บทเรียนบั๊ก F1 เรื่อง partial unique index `journal_entries_ref_unique`)
  */
 export interface ShopExternalFinanceSaleInput {
+  gfinCalculation?: GfinSaleCalculation;
   /** กันโพสต์ซ้ำ — ใช้ `shop-ext-finance-sale:<saleId>` */
   idempotencyKey: string;
   saleId: string;
@@ -101,6 +103,8 @@ export class ShopExternalFinanceSaleTemplate {
     const financed = new Decimal(input.financeAmount.toString());
     const net = new Decimal(input.netAmount.toString());
     const cost = new Decimal(input.inventoryCost.toString());
+    const grossReceivable = input.gfinCalculation ? new Decimal(input.gfinCalculation.grossTransferToShop) : financed;
+    const settlementAdjustment = grossReceivable.minus(financed);
 
     if (down.lt(zero) || financed.lt(zero) || cost.lt(zero)) {
       throw new BadRequestException('ShopExternalFinanceSale: จำนวนเงินติดลบไม่ได้');
@@ -114,6 +118,13 @@ export class ShopExternalFinanceSaleTemplate {
           `(${financed.toFixed(2)}) ต้องเท่ากับ netAmount (${net.toFixed(2)})`,
       );
     }
+    if (input.gfinCalculation && (
+      !new Decimal(input.gfinCalculation.saleNetAmount).eq(net) ||
+      !new Decimal(input.gfinCalculation.downAmountActual).eq(down) ||
+      !new Decimal(input.gfinCalculation.financedAmount).plus(input.gfinCalculation.shopCommissionAmount).eq(grossReceivable) ||
+      !grossReceivable.minus(input.gfinCalculation.contractFee).eq(input.gfinCalculation.netTransferToShop) ||
+      grossReceivable.lt(0)
+    )) throw new BadRequestException('ยอดตั้งลูกหนี้ GFIN ไม่ตรงกับรายละเอียดการคำนวณ');
     for (const code of [
       input.cashAccountCode,
       input.inventoryAccountCode,
@@ -167,7 +178,7 @@ export class ShopExternalFinanceSaleTemplate {
       }
       lines.push({
         accountCode: EXTERNAL_FINANCE_RECEIVABLE_CODE,
-        dr: financed,
+        dr: grossReceivable,
         cr: zero,
         description: `ลูกหนี้ ${input.financeCompany ?? 'บริษัทไฟแนนซ์'} — ใบขาย ${label}`,
       });
@@ -176,6 +187,14 @@ export class ShopExternalFinanceSaleTemplate {
         dr: zero,
         cr: net,
         description: `รายได้ขายผ่านไฟแนนซ์ภายนอก — ใบขาย ${label}`,
+      });
+      // GFIN merchant consideration differs from the base merchandise price.
+      // Keep the existing SHOP product-revenue account; S41-1201 is inter-company only.
+      if (!settlementAdjustment.isZero()) lines.push({
+        accountCode: input.revenueAccountCode,
+        dr: settlementAdjustment.lt(0) ? settlementAdjustment.abs() : zero,
+        cr: settlementAdjustment.gt(0) ? settlementAdjustment : zero,
+        description: `ปรับรายได้ตามยอดจัดและค่าคอม GFIN — ใบขาย ${label}`,
       });
       // ตัดสต็อกออกเฉพาะเมื่อมีต้นทุน — ของที่ต้นทุน 0 ไม่มีอะไรให้ตัด
       if (cost.gt(zero)) {
@@ -230,6 +249,7 @@ export class ShopExternalFinanceSaleTemplate {
             netAmount: net.toFixed(2),
             inventoryCost: cost.toFixed(2),
             financeCompany: input.financeCompany ?? null,
+            ...(input.gfinCalculation ? { gfinCalculation: { ...input.gfinCalculation }, settlementAdjustment: settlementAdjustment.toFixed(2) } : {}),
           },
           postedAt: input.postedAt ?? new Date(),
           companyId: shopCompanyId,

@@ -9,8 +9,15 @@ const get = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api', () => ({ default: { get } }));
 
 /** One grouped row per kind, as `GET /products?groupCompatible=true` returns it. */
-function kindRow(id: string, name: string, available: number, unitCount = available): BundleProduct {
-  const unitIds = Array.from({ length: Math.min(unitCount, 20) }, (_, i) => (i === 0 ? id : `${id}-${i}`));
+function kindRow(
+  id: string,
+  name: string,
+  available: number,
+  unitCount = available,
+): BundleProduct {
+  const unitIds = Array.from({ length: Math.min(unitCount, 20) }, (_, i) =>
+    i === 0 ? id : `${id}-${i}`,
+  );
   return {
     id,
     name,
@@ -89,7 +96,9 @@ describe('POS quick freebies', () => {
   });
   it('tells the salesperson one tap gives one matching unit', () => {
     renderPicks();
-    expect(screen.getByText('กดแล้วได้ของตรงรุ่น 1 ชิ้นทันที ไม่ต้องเลือกชิ้น')).toBeInTheDocument();
+    expect(
+      screen.getByText('กดแล้วได้ของตรงรุ่น 1 ชิ้นทันที ไม่ต้องเลือกชิ้น'),
+    ).toBeInTheDocument();
   });
   it('adds the last in-stock unit in one click, blocks duplicate selection, and allows removal/re-add', async () => {
     renderPicks();
@@ -123,8 +132,12 @@ describe('POS quick freebies', () => {
     fireEvent.click(pick);
     expect(onAddSpy).not.toHaveBeenCalled();
     expect(screen.getByText('เคสสำหรับรุ่นนี้มี 2 แบบ เลือกแบบที่จะแถม')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /เคส iPhone 15.*เหลือ 12 ชิ้น/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /เคสกันกระแทก iPhone 15.*เหลือ 3 ชิ้น/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /เคส iPhone 15.*เหลือ 12 ชิ้น/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /เคสกันกระแทก iPhone 15.*เหลือ 3 ชิ้น/ }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /ค้นหาเคสเพิ่มเติม/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /เคส iPhone 15.*เหลือ 12 ชิ้น/ }));
     expect(onAddSpy).toHaveBeenCalledTimes(1);
@@ -189,6 +202,8 @@ describe('POS quick freebies', () => {
     const pick = screen.getByRole('button', { name: 'เคส' });
     await waitFor(() => expect(pick).toBeEnabled());
     fireEvent.click(pick);
-    expect(screen.getByRole('button', { name: 'ค้นหาเคสเพิ่มเติมสำหรับรุ่นนี้' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'ค้นหาเคสเพิ่มเติมสำหรับรุ่นนี้' }),
+    ).toBeInTheDocument();
   });
 });

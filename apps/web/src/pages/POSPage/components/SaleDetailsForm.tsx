@@ -72,7 +72,9 @@ export default function SaleDetailsForm({
   return (
     <Card className="border-border/60 shadow-sm">
       <CardHeader>
-        <div className="text-sm font-semibold leading-snug text-foreground">4. ส่วนลดและรับเงิน</div>
+        <div className="text-sm font-semibold leading-snug text-foreground">
+          4. ส่วนลดและรับเงิน
+        </div>
       </CardHeader>
       <CardContent>
         <Form {...saleForm}>
@@ -105,7 +107,9 @@ export default function SaleDetailsForm({
                             key={pct}
                             type="button"
                             aria-pressed={pct > 0 ? active : undefined}
-                            onClick={() => saleForm.setValue('discount', amount, { shouldValidate: true })}
+                            onClick={() =>
+                              saleForm.setValue('discount', amount, { shouldValidate: true })
+                            }
                             className={cn(
                               'min-h-11 min-w-[52px] shrink-0 rounded-lg border px-2 text-sm font-medium leading-snug tabular-nums focus-visible:outline-2 focus-visible:outline-ring',
                               active
@@ -141,7 +145,10 @@ export default function SaleDetailsForm({
                             value={field.value ?? ''}
                             onChange={(value) => field.onChange(value)}
                             onBlur={field.onBlur}
-                            options={activeFinanceCompanies.map((c) => ({ value: c.name, label: c.name }))}
+                            options={activeFinanceCompanies.map((c) => ({
+                              value: c.name,
+                              label: c.name,
+                            }))}
                             selectedOption={
                               field.value ? { value: field.value, label: field.value } : null
                             }

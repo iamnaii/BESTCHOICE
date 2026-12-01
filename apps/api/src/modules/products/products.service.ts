@@ -211,9 +211,16 @@ export class ProductsService {
         const candidates = await this.prisma.product.findMany({
           where,
           select: {
-            id: true, brand: true, model: true, category: true,
+            id: true,
+            brand: true,
+            model: true,
+            category: true,
             // kind identity (accessoryGroupWhere) + received order — used only by groupCompatible
-            name: true, accessoryType: true, accessoryBrand: true, color: true, createdAt: true,
+            name: true,
+            accessoryType: true,
+            accessoryBrand: true,
+            color: true,
+            createdAt: true,
           },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 500,
@@ -254,7 +261,15 @@ export class ProductsService {
     const rows: Array<(typeof data)[number] & { compatibleGroup?: CompatibleGroup }> =
       compatibleKinds ? attachCompatibleGroups(data, compatibleKinds) : data;
     const defaults = await readStringFlag(this.prisma, SHOP_WARRANTY_DAYS_CONFIG_KEY, '');
-    return paginatedResponse(rows.map((p) => ({ ...p, effectiveShopWarrantyDays: resolveShopWarrantyDays(p, defaults) ?? 0 })), total, page, limit);
+    return paginatedResponse(
+      rows.map((p) => ({
+        ...p,
+        effectiveShopWarrantyDays: resolveShopWarrantyDays(p, defaults) ?? 0,
+      })),
+      total,
+      page,
+      limit,
+    );
   }
 
   async findOne(id: string) {

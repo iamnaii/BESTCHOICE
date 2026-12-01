@@ -25,7 +25,9 @@ describe('formatDeviceCode', () => {
     expect(formatDeviceCode({ imeiSerial: '356789104523871' })).toBe('IMEI: 356789104523871');
   });
   it('falls back to legacy code', () => {
-    expect(formatDeviceCode({ imeiSerial: null, legacyProductCode: 'G-0012' })).toBe('รหัส: G-0012');
+    expect(formatDeviceCode({ imeiSerial: null, legacyProductCode: 'G-0012' })).toBe(
+      'รหัส: G-0012',
+    );
   });
   it('IMEI wins over legacy code', () => {
     expect(formatDeviceCode({ imeiSerial: '1', legacyProductCode: 'G-1' })).toBe('IMEI: 1');

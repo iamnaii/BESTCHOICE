@@ -154,7 +154,11 @@ export default function POSPage() {
   useEffect(() => {
     if (!gfinPreselectPendingRef.current || !financeCompaniesQuery.data) return;
     gfinPreselectPendingRef.current = false;
-    if (saleType === 'EXTERNAL_FINANCE' && !saleForm.getValues('financeCompany') && activeGfinCompany) {
+    if (
+      saleType === 'EXTERNAL_FINANCE' &&
+      !saleForm.getValues('financeCompany') &&
+      activeGfinCompany
+    ) {
       saleForm.setValue('financeCompany', activeGfinCompany, { shouldValidate: true });
     }
   }, [financeCompaniesQuery.data]);
@@ -393,7 +397,8 @@ export default function POSPage() {
           {saleType === 'CASH' ? 'รับเงินสด / โอน / QR หรือจ่ายผสม' : 'GFIN และบริษัทไฟแนนซ์ภายนอก'}
         </span>
         {/* ผ่อนในเครือไม่บันทึกที่นี่ — ทางไปหน้าสัญญาอยู่แถวเดียวกับประเภทการขาย (spec 4.1) */}
-        <button data-ui-control="button"
+        <button
+          data-ui-control="button"
           type="button"
           onClick={() => setHandoffOpen(true)}
           className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium leading-snug text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
@@ -564,7 +569,9 @@ export default function POSPage() {
           {selectedProduct && (
             <div>
               <p className="font-semibold">{formatDeviceTitle(selectedProduct)}</p>
-              {reviewCode && <p className="text-xs text-muted-foreground tabular-nums">{reviewCode}</p>}
+              {reviewCode && (
+                <p className="text-xs text-muted-foreground tabular-nums">{reviewCode}</p>
+              )}
               <p className="text-xs text-muted-foreground">
                 {deviceDisclosureHeadline(selectedProduct)}
               </p>

@@ -18,7 +18,9 @@ test.describe('POS Checkout Flow', () => {
     await page.waitForTimeout(2000);
 
     // POS heading should be visible
-    await expect(page.getByRole('heading', { level: 1, name: 'ขายสินค้า' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'ขายสินค้า' })).toBeVisible({
+      timeout: 15000,
+    });
 
     // Sale type options should be present (CASH and EXTERNAL_FINANCE)
     await expect(page.getByText(/เงินสด|CASH/i).first()).toBeVisible({ timeout: 10000 });
@@ -168,7 +170,9 @@ test.describe('POS Checkout Flow', () => {
   test('should validate checkout requires product selection', async ({ page }) => {
     await page.goto('/pos', { waitUntil: 'domcontentloaded' });
     const main = page.getByRole('main');
-    await expect(main.getByText('ยังบันทึกไม่ได้: ยังไม่ได้เลือกสินค้า', { exact: true })).toBeVisible();
+    await expect(
+      main.getByText('ยังบันทึกไม่ได้: ยังไม่ได้เลือกสินค้า', { exact: true }),
+    ).toBeVisible();
     const submitBtn = main.getByRole('button', { name: 'บันทึกการขาย', exact: true });
     await expect(submitBtn).toBeVisible();
     await expect(submitBtn).toBeDisabled();

@@ -94,15 +94,35 @@ describe('BundleSearch — หน้า POS ส่งเครื่องหล
   const DEVICE = { id: 'phone-15', brand: 'Apple', model: 'iPhone 15', category: 'PHONE_NEW' };
   // หนึ่งแถวต่อแบบ — ชิ้นตัวแทน = ชิ้นที่รับเข้าก่อน (unitIds[0])
   const FILM_KIND: BundleProduct = {
-    id: 'film-u0', name: 'ฟิล์มกระจก iPhone 15', brand: 'Apple', model: 'iPhone 15', imeiSerial: 'SN-F0', category: 'ACCESSORY',
-    compatibleGroup: { key: '["ฟิล์มกระจก iPhone 15"]', available: 5, unitIds: ['film-u0', 'film-u1', 'film-u2'] },
+    id: 'film-u0',
+    name: 'ฟิล์มกระจก iPhone 15',
+    brand: 'Apple',
+    model: 'iPhone 15',
+    imeiSerial: 'SN-F0',
+    category: 'ACCESSORY',
+    compatibleGroup: {
+      key: '["ฟิล์มกระจก iPhone 15"]',
+      available: 5,
+      unitIds: ['film-u0', 'film-u1', 'film-u2'],
+    },
   };
   const CASE_KIND: BundleProduct = {
-    id: 'case-u0', name: 'เคสใส iPhone 15', brand: 'Apple', model: 'iPhone 15', imeiSerial: null, category: 'ACCESSORY',
+    id: 'case-u0',
+    name: 'เคสใส iPhone 15',
+    brand: 'Apple',
+    model: 'iPhone 15',
+    imeiSerial: null,
+    category: 'ACCESSORY',
     compatibleGroup: { key: '["เคสใส iPhone 15"]', available: 2, unitIds: ['case-u0', 'case-u1'] },
   };
 
-  function PosHarness({ initial = [], onAdd }: { initial?: BundleProduct[]; onAdd?: (p: BundleProduct) => void }) {
+  function PosHarness({
+    initial = [],
+    onAdd,
+  }: {
+    initial?: BundleProduct[];
+    onAdd?: (p: BundleProduct) => void;
+  }) {
     const [search, setSearch] = useState('');
     const [bundle, setBundle] = useState<BundleProduct[]>(initial);
     return (
@@ -111,7 +131,10 @@ describe('BundleSearch — หน้า POS ส่งเครื่องหล
         setBundleSearch={setSearch}
         bundleProducts={bundle}
         excludeIds={[...bundle.map((p) => p.id), DEVICE.id]}
-        onAddBundle={(p) => { onAdd?.(p); setBundle((prev) => [...prev, p]); }}
+        onAddBundle={(p) => {
+          onAdd?.(p);
+          setBundle((prev) => [...prev, p]);
+        }}
         onRemoveBundle={(id) => setBundle((prev) => prev.filter((p) => p.id !== id))}
         branchId="br-1"
         device={DEVICE}
@@ -126,18 +149,29 @@ describe('BundleSearch — หน้า POS ส่งเครื่องหล
 
   it('ขอผลแบบจัดกลุ่ม (groupCompatible) และแต่ละแถวบอกว่าเหลือกี่ชิ้น', async () => {
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <PosHarness />
       </QueryClientProvider>,
     );
     fireEvent.change(screen.getByPlaceholderText(/ค้นหาของแถม/), { target: { value: 'iPhone' } });
 
-    expect(await screen.findByRole('button', { name: /ฟิล์มกระจก iPhone 15.*เหลือ 5 ชิ้น/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /เคสใส iPhone 15.*เหลือ 2 ชิ้น/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: /ฟิล์มกระจก iPhone 15.*เหลือ 5 ชิ้น/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /เคสใส iPhone 15.*เหลือ 2 ชิ้น/ }),
+    ).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledWith('/products', {
       params: {
-        search: 'iPhone', status: 'IN_STOCK', category: 'ACCESSORY', limit: '10', branchId: 'br-1',
-        compatibleWithProductId: 'phone-15', groupCompatible: 'true',
+        search: 'iPhone',
+        status: 'IN_STOCK',
+        category: 'ACCESSORY',
+        limit: '10',
+        branchId: 'br-1',
+        compatibleWithProductId: 'phone-15',
+        groupCompatible: 'true',
       },
     });
   });
@@ -146,15 +180,23 @@ describe('BundleSearch — หน้า POS ส่งเครื่องหล
     const onAdd = vi.fn();
     const alreadyGiven = { ...FILM_KIND };
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <PosHarness initial={[alreadyGiven]} onAdd={onAdd} />
       </QueryClientProvider>,
     );
     fireEvent.change(screen.getByPlaceholderText(/ค้นหาของแถม/), { target: { value: 'ฟิล์ม' } });
 
-    fireEvent.click(await screen.findByRole('button', { name: /ฟิล์มกระจก iPhone 15.*เหลือ 4 ชิ้น/ }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /ฟิล์มกระจก iPhone 15.*เหลือ 4 ชิ้น/ }),
+    );
     expect(onAdd).toHaveBeenCalledTimes(1);
-    expect(onAdd.mock.calls[0][0]).toMatchObject({ id: 'film-u1', name: FILM_KIND.name, imeiSerial: null });
+    expect(onAdd.mock.calls[0][0]).toMatchObject({
+      id: 'film-u1',
+      name: FILM_KIND.name,
+      imeiSerial: null,
+    });
   });
 });
 
@@ -180,7 +222,9 @@ describe('BundleSearch — หัวการ์ดและแถวที่�
   const GIVEN: BundleProduct = { ...CASE, imeiSerial: 'SN-77' };
   function renderCard(props: { title?: string; compactSelected?: boolean }) {
     return render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <BundleSearch
           bundleSearch=""
           setBundleSearch={() => {}}

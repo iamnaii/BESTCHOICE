@@ -111,14 +111,21 @@ function Location() {
 }
 function StockQuotePreview() {
   const product: StockProduct = {
-    ...mocks.product, status: 'IN_STOCK', color: null, supplier: null,
+    ...mocks.product,
+    status: 'IN_STOCK',
+    color: null,
+    supplier: null,
     storage: mocks.product.storage ?? null,
     cashPrice: mocks.product.cashPrice?.toString() ?? null,
     installmentPrice: mocks.product.installmentPrice?.toString() ?? null,
     financePrice: mocks.product.financePrice?.toString() ?? null,
   };
   const { gfinInstallments } = useStockInstallments([product]);
-  return <section aria-label="เรทจากสต๊อก"><StockInstallmentPlan plan={gfinInstallments.get(mocks.product.id)} /></section>;
+  return (
+    <section aria-label="เรทจากสต๊อก">
+      <StockInstallmentPlan plan={gfinInstallments.get(mocks.product.id)} />
+    </section>
+  );
 }
 function renderPOS(includeStock = false) {
   const client = new QueryClient({
@@ -152,16 +159,30 @@ function gfinQuote(body: { netAmount: number; downPct?: number }) {
   const downPct = body.downPct ?? 25;
   return {
     calculation: {
-      version: 2, mappingId: 'm', ruleId: 'r', deviceOrigin: null,
-      saleNetAmount: String(body.netAmount), downPct, shopCommissionPct: 15,
-      gfinSubmitPrice: String(body.netAmount), downDiscount: '0', downDiscountApplied: '0',
-      downAmountByFormula: '2500', downAmountActual: '2500', financedAmount: '7500',
-      shopCommissionAmount: '1125', contractFee: '100', grossTransferToShop: '8625', netTransferToShop: '8525',
+      version: 2,
+      mappingId: 'm',
+      ruleId: 'r',
+      deviceOrigin: null,
+      saleNetAmount: String(body.netAmount),
+      downPct,
+      shopCommissionPct: 15,
+      gfinSubmitPrice: String(body.netAmount),
+      downDiscount: '0',
+      downDiscountApplied: '0',
+      downAmountByFormula: '2500',
+      downAmountActual: '2500',
+      financedAmount: '7500',
+      shopCommissionAmount: '1125',
+      contractFee: '100',
+      grossTransferToShop: '8625',
+      netTransferToShop: '8525',
     },
     downOptions: [25, 30],
   };
 }
-const saleResponse = { data: { id: 's1', saleNumber: 'TEST-SALE-1', saleType: 'EXTERNAL_FINANCE', netAmount: '10000' } };
+const saleResponse = {
+  data: { id: 's1', saleNumber: 'TEST-SALE-1', saleType: 'EXTERNAL_FINANCE', netAmount: '10000' },
+};
 const postedSales = () => mocks.post.mock.calls.filter(([path]) => path === '/sales');
 
 beforeEach(() => {
@@ -192,75 +213,228 @@ beforeEach(() => {
           }
         : [],
   }));
-  mocks.post.mockResolvedValue({ data: { id: 's1', saleNumber: 'TEST-SALE-1', saleType: 'CASH', netAmount: '9000' } });
+  mocks.post.mockResolvedValue({
+    data: { id: 's1', saleNumber: 'TEST-SALE-1', saleType: 'CASH', netAmount: '9000' },
+  });
 });
 
 describe('POS price follows the sale type', () => {
   it.each([
-    { scenario: 'canonical GFIN price overrides a stale price row', financePrice: '15000', buttonPrice: '16000', base: 15000, down: '900' },
-    { scenario: 'canonical GFIN price works without a price row', financePrice: '15000', buttonPrice: null, base: 15000, down: '900' },
-    { scenario: 'missing GFIN column uses the same BC fallback as stock', financePrice: null, buttonPrice: '15000', base: 16000, down: '1,900' },
-  ])('$scenario: POS collects the customer down shown in stock', async ({ financePrice, buttonPrice, base, down }) => {
-    Object.assign(mocks.product, { brand: 'Apple', model: 'iPhone 15', storage: '128GB', category: 'PHONE_USED', deviceOrigin: 'THAI', cashPrice: '18900', installmentPrice: '16000', financePrice,
+    {
+      scenario: 'canonical GFIN price overrides a stale price row',
+      financePrice: '15000',
+      buttonPrice: '16000',
+      base: 15000,
+      down: '900',
+    },
+    {
+      scenario: 'canonical GFIN price works without a price row',
+      financePrice: '15000',
+      buttonPrice: null,
+      base: 15000,
+      down: '900',
+    },
+    {
+      scenario: 'missing GFIN column uses the same BC fallback as stock',
+      financePrice: null,
+      buttonPrice: '15000',
+      base: 16000,
+      down: '1,900',
+    },
+  ])(
+    '$scenario: POS collects the customer down shown in stock',
+    async ({ financePrice, buttonPrice, base, down }) => {
+      Object.assign(mocks.product, {
+        brand: 'Apple',
+        model: 'iPhone 15',
+        storage: '128GB',
+        category: 'PHONE_USED',
+        deviceOrigin: 'THAI',
+        cashPrice: '18900',
+        installmentPrice: '16000',
+        financePrice,
+        prices: [
+          { id: 'cash', label: 'ราคาเงินสด', amount: '18900', isDefault: true },
+          { id: 'loan', label: 'ราคาผ่อน BESTCHOICE', amount: '16000', isDefault: false },
+          ...(buttonPrice
+            ? [{ id: 'gfin', label: 'ราคาผ่อนไฟแนนซ์', amount: buttonPrice, isDefault: false }]
+            : []),
+        ],
+      });
+      const tables = {
+        mappings: [
+          {
+            id: 'm',
+            gfinSeries: 'iPhone 15',
+            gfinVariant: null,
+            storage: '128GB',
+            condition: 'HAND_2' as const,
+            maxPrice: '16900',
+            modelMatchPattern: 'iPhone 15',
+            isActive: true,
+          },
+        ],
+        rules: [
+          {
+            id: 'r',
+            label: '15',
+            seriesPattern: 'iPhone 15',
+            condition: 'HAND_2' as const,
+            allowance: '2000',
+            maxMonths: 12,
+            minDownPct: 25,
+            isActive: true,
+          },
+        ],
+        factors: [
+          {
+            months: 12,
+            shopCommissionPct: 15,
+            factor: '.17',
+            feePerInstallment: '100',
+            isActive: true,
+          },
+        ],
+        settings: {
+          minDownPct: 25,
+          maxDownPct: 80,
+          downStepPct: 5,
+          contractFee: 100,
+          commissionPctByCategory: { PHONE: 15, TABLET: 5 },
+        },
+      };
+      const responses: Record<string, unknown> = {
+        '/external-finance/companies': [{ id: 'gfin', name: 'GFIN', isActive: true }],
+        '/gfin-config/max-prices': tables.mappings,
+        '/gfin-config/overprice-rules': tables.rules,
+        '/gfin-config/rate-factors': tables.factors,
+        '/gfin-config/settings': tables.settings,
+      };
+      mocks.get.mockImplementation(async (path: string) => ({
+        data: path.startsWith('/interest-configs/')
+          ? {
+              minDownPct: 0.15,
+              commissionPct: 0.1,
+              vatPct: 0.07,
+              ratePctByMonths: { 12: 0.5 },
+              allowedMonths: [12],
+            }
+          : (responses[path] ?? []),
+      }));
+      mocks.post.mockImplementation(
+        async (path: string, body: { netAmount: number; downPct?: number }) => {
+          if (path !== '/sales/gfin-quote') throw new Error(`Unexpected write ${path}`);
+          return { data: quoteGfinSale(tables, mocks.product, body.netAmount, body.downPct) };
+        },
+      );
+      renderPOS(true);
+      await waitFor(() =>
+        expect(screen.getByRole('region', { name: 'เรทจากสต๊อก' })).toHaveTextContent(down),
+      );
+      await selectProduct();
+      await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+      // GFIN is chosen for the salesperson, and the price comes from the sale type — nothing to pick.
+      expect(screen.getByLabelText('บริษัทไฟแนนซ์ *')).toHaveValue('GFIN');
+      await waitFor(() =>
+        expect(mocks.post).toHaveBeenCalledWith(
+          '/sales/gfin-quote',
+          expect.objectContaining({ netAmount: base }),
+        ),
+      );
+      await waitFor(() => expect(summary().getByText(`${down} ฿`)).toBeVisible());
+      expect(summary().getByText('16,202 ฿')).toBeVisible();
+      expect(screen.queryByRole('button', { name: /ราคาผ่อนไฟแนนซ์/ })).not.toBeInTheDocument();
+    },
+  );
+  it('GFIN uses the finance price and posts the exact calculated transfer, never the base price', async () => {
+    Object.assign(mocks.product, {
+      brand: 'Apple',
+      model: 'iPhone 15 Pro',
+      storage: '256GB',
+      category: 'PHONE_USED',
+      deviceOrigin: 'THAI',
+      financePrice: '19400',
       prices: [
-        { id: 'cash', label: 'ราคาเงินสด', amount: '18900', isDefault: true },
-        { id: 'loan', label: 'ราคาผ่อน BESTCHOICE', amount: '16000', isDefault: false },
-        ...(buttonPrice ? [{ id: 'gfin', label: 'ราคาผ่อนไฟแนนซ์', amount: buttonPrice, isDefault: false }] : []),
+        { id: 'cash', label: 'ราคาเงินสด', amount: '24900', isDefault: true },
+        { id: 'loan', label: 'ราคาผ่อน BESTCHOICE', amount: '21200', isDefault: false },
+        { id: 'gfin', label: 'ราคาผ่อนไฟแนนซ์', amount: '19400', isDefault: false },
       ],
     });
-    const tables = {
-      mappings: [{ id: 'm', gfinSeries: 'iPhone 15', gfinVariant: null, storage: '128GB', condition: 'HAND_2' as const, maxPrice: '16900', modelMatchPattern: 'iPhone 15', isActive: true }],
-      rules: [{ id: 'r', label: '15', seriesPattern: 'iPhone 15', condition: 'HAND_2' as const, allowance: '2000', maxMonths: 12, minDownPct: 25, isActive: true }],
-      factors: [{ months: 12, shopCommissionPct: 15, factor: '.17', feePerInstallment: '100', isActive: true }],
-      settings: { minDownPct: 25, maxDownPct: 80, downStepPct: 5, contractFee: 100, commissionPctByCategory: { PHONE: 15, TABLET: 5 } },
-    };
     const responses: Record<string, unknown> = {
       '/external-finance/companies': [{ id: 'gfin', name: 'GFIN', isActive: true }],
-      '/gfin-config/max-prices': tables.mappings, '/gfin-config/overprice-rules': tables.rules,
-      '/gfin-config/rate-factors': tables.factors, '/gfin-config/settings': tables.settings,
-    };
-    mocks.get.mockImplementation(async (path: string) => ({ data: path.startsWith('/interest-configs/')
-      ? { minDownPct: .15, commissionPct: .1, vatPct: .07, ratePctByMonths: { 12: .5 }, allowedMonths: [12] }
-      : responses[path] ?? [] }));
-    mocks.post.mockImplementation(async (path: string, body: { netAmount: number; downPct?: number }) => {
-      if (path !== '/sales/gfin-quote') throw new Error(`Unexpected write ${path}`);
-      return { data: quoteGfinSale(tables, mocks.product, body.netAmount, body.downPct) };
-    });
-    renderPOS(true);
-    await waitFor(() => expect(screen.getByRole('region', { name: 'เรทจากสต๊อก' })).toHaveTextContent(down));
-    await selectProduct();
-    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
-    // GFIN is chosen for the salesperson, and the price comes from the sale type — nothing to pick.
-    expect(screen.getByLabelText('บริษัทไฟแนนซ์ *')).toHaveValue('GFIN');
-    await waitFor(() =>
-      expect(mocks.post).toHaveBeenCalledWith('/sales/gfin-quote', expect.objectContaining({ netAmount: base })),
-    );
-    await waitFor(() => expect(summary().getByText(`${down} ฿`)).toBeVisible());
-    expect(summary().getByText('16,202 ฿')).toBeVisible();
-    expect(screen.queryByRole('button', { name: /ราคาผ่อนไฟแนนซ์/ })).not.toBeInTheDocument();
-  });
-  it('GFIN uses the finance price and posts the exact calculated transfer, never the base price', async () => {
-    Object.assign(mocks.product, { brand: 'Apple', model: 'iPhone 15 Pro', storage: '256GB', category: 'PHONE_USED', deviceOrigin: 'THAI', financePrice: '19400', prices: [
-      { id: 'cash', label: 'ราคาเงินสด', amount: '24900', isDefault: true },
-      { id: 'loan', label: 'ราคาผ่อน BESTCHOICE', amount: '21200', isDefault: false },
-      { id: 'gfin', label: 'ราคาผ่อนไฟแนนซ์', amount: '19400', isDefault: false },
-    ] });
-    const responses: Record<string, unknown> = {
-      '/external-finance/companies': [{ id: 'gfin', name: 'GFIN', isActive: true }],
-      '/gfin-config/max-prices': [{ id: 'm', gfinSeries: 'iPhone 15 Pro', storage: '256GB', condition: 'HAND_2', maxPrice: '23900', modelMatchPattern: 'iPhone 15 Pro', isActive: true }],
-      '/gfin-config/overprice-rules': [{ id: 'r', seriesPattern: 'iPhone 15 Pro', condition: 'HAND_2', allowance: '2000', maxMonths: 12, minDownPct: 25, isActive: true }],
-      '/gfin-config/rate-factors': [{ months: 12, shopCommissionPct: 15, factor: '.17', feePerInstallment: '100', isActive: true }],
-      '/gfin-config/settings': { minDownPct: 25, maxDownPct: 80, downStepPct: 5, contractFee: 100, commissionPctByCategory: { PHONE: 15, TABLET: 5 } },
+      '/gfin-config/max-prices': [
+        {
+          id: 'm',
+          gfinSeries: 'iPhone 15 Pro',
+          storage: '256GB',
+          condition: 'HAND_2',
+          maxPrice: '23900',
+          modelMatchPattern: 'iPhone 15 Pro',
+          isActive: true,
+        },
+      ],
+      '/gfin-config/overprice-rules': [
+        {
+          id: 'r',
+          seriesPattern: 'iPhone 15 Pro',
+          condition: 'HAND_2',
+          allowance: '2000',
+          maxMonths: 12,
+          minDownPct: 25,
+          isActive: true,
+        },
+      ],
+      '/gfin-config/rate-factors': [
+        {
+          months: 12,
+          shopCommissionPct: 15,
+          factor: '.17',
+          feePerInstallment: '100',
+          isActive: true,
+        },
+      ],
+      '/gfin-config/settings': {
+        minDownPct: 25,
+        maxDownPct: 80,
+        downStepPct: 5,
+        contractFee: 100,
+        commissionPctByCategory: { PHONE: 15, TABLET: 5 },
+      },
     };
     mocks.get.mockImplementation(async (path: string) => ({ data: responses[path] ?? [] }));
-    mocks.post.mockImplementation(async (path: string) => path === '/sales/gfin-quote' ? { data: quoteGfinSale({ mappings: responses['/gfin-config/max-prices'], rules: responses['/gfin-config/overprice-rules'], factors: responses['/gfin-config/rate-factors'], settings: responses['/gfin-config/settings'] } as never, mocks.product, 19400) } : { data: { id: 's1', saleNumber: 'TEST-SALE-1', saleType: 'EXTERNAL_FINANCE', netAmount: '19400' } });
+    mocks.post.mockImplementation(async (path: string) =>
+      path === '/sales/gfin-quote'
+        ? {
+            data: quoteGfinSale(
+              {
+                mappings: responses['/gfin-config/max-prices'],
+                rules: responses['/gfin-config/overprice-rules'],
+                factors: responses['/gfin-config/rate-factors'],
+                settings: responses['/gfin-config/settings'],
+              } as never,
+              mocks.product,
+              19400,
+            ),
+          }
+        : {
+            data: {
+              id: 's1',
+              saleNumber: 'TEST-SALE-1',
+              saleType: 'EXTERNAL_FINANCE',
+              netAmount: '19400',
+            },
+          },
+    );
     renderPOS();
     await selectProduct();
     await userEvent.click(screen.getByRole('button', { name: 'เลือกลูกค้าทดสอบ' }));
     await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
     expect(screen.getByLabelText('บริษัทไฟแนนซ์ *')).toHaveValue('GFIN');
     await waitFor(() =>
-      expect(mocks.post).toHaveBeenCalledWith('/sales/gfin-quote', expect.objectContaining({ netAmount: 19400 })),
+      expect(mocks.post).toHaveBeenCalledWith(
+        '/sales/gfin-quote',
+        expect.objectContaining({ netAmount: 19400 }),
+      ),
     );
     await waitFor(() => expect(summary().getByText('22,239 ฿')).toBeVisible());
     // The system-calculated down is not a form field any more (it lives in the summary).
@@ -268,16 +442,31 @@ describe('POS price follows the sale type', () => {
     expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('25');
     await userEvent.click(screen.getByRole('button', { name: 'บันทึกการขาย' }));
     await userEvent.click(screen.getByRole('button', { name: 'ยืนยันบันทึกการขาย' }));
-    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith('/sales', expect.objectContaining({ sellingPrice: 19400, downPayment: 0, financeAmount: 19400, gfinDownPct: 25, gfinExpectedTransfer: 22239.00 })));
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith(
+        '/sales',
+        expect.objectContaining({
+          sellingPrice: 19400,
+          downPayment: 0,
+          financeAmount: 19400,
+          gfinDownPct: 25,
+          gfinExpectedTransfer: 22239.0,
+        }),
+      ),
+    );
   });
   it('preserves selected customer/product on handoff after disclosing non-transferable conditions', async () => {
     renderPOS();
     await selectProduct();
     await userEvent.click(screen.getByRole('button', { name: 'เลือกลูกค้าทดสอบ' }));
-    await userEvent.click(screen.getByRole('button', { name: /ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: /ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา/ }),
+    );
     expect(screen.getByText(/ราคา ส่วนลด เครดิตเทิร์น/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'กลับมาแก้ไข' }));
-    await userEvent.click(screen.getByRole('button', { name: /ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: /ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา/ }),
+    );
     expect(screen.getByText(/ราคาใน POS 9,000 บาท/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'ไปสร้างสัญญาด้วยข้อมูลนี้' }));
     expect(screen.getByLabelText('current location')).toHaveTextContent(
@@ -291,7 +480,9 @@ describe('POS price follows the sale type', () => {
     await selectProduct();
     await userEvent.click(screen.getByRole('button', { name: 'เลือกลูกค้าทดสอบ' }));
     await userEvent.click(screen.getByRole('button', { name: 'เพิ่มของแถมทดสอบ' }));
-    await userEvent.click(screen.getByRole('button', { name: /ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา/ }));
+    await userEvent.click(
+      screen.getByRole('button', { name: /ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา/ }),
+    );
     expect(screen.getByText(/ของแถม 1 รายการจะถูกพาไปหน้าสัญญาด้วย/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'ไปสร้างสัญญาด้วยข้อมูลนี้' }));
     expect(screen.getByLabelText('current location')).toHaveTextContent(
@@ -305,9 +496,13 @@ describe('POS price follows the sale type', () => {
     expect(screen.getByText('GFIN และบริษัทไฟแนนซ์ภายนอก')).toBeVisible();
     expect(screen.queryByRole('button', { name: /ผ่อนไฟแนนซ์/ })).not.toBeInTheDocument();
     const typeRow = screen.getByLabelText('ประเภทการขาย');
-    const handoff = within(typeRow).getByRole('button', { name: 'ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา' });
+    const handoff = within(typeRow).getByRole('button', {
+      name: 'ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา',
+    });
     expect(handoff).toHaveClass('ml-auto', 'min-h-11');
-    expect(screen.queryByText(/ระบบตัดสต๊อกและออกใบขายให้เองเมื่อเปิดใช้สัญญา/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/ระบบตัดสต๊อกและออกใบขายให้เองเมื่อเปิดใช้สัญญา/),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /ไปสร้างสัญญาผ่อนชำระ/ })).not.toBeInTheDocument();
     await userEvent.click(handoff);
     expect(screen.getByRole('dialog', { name: 'ไปสร้างสัญญาผ่อนชำระ' })).toBeVisible();
@@ -347,14 +542,18 @@ describe('POS price follows the sale type', () => {
     await userEvent.click(saveButton());
     await userEvent.click(screen.getByRole('button', { name: 'ยืนยันบันทึกการขาย' }));
     await waitFor(() =>
-      expect(mocks.post).toHaveBeenCalledWith('/sales', expect.objectContaining({ saleType: 'CASH', sellingPrice: 9000 })),
+      expect(mocks.post).toHaveBeenCalledWith(
+        '/sales',
+        expect.objectContaining({ saleType: 'CASH', sellingPrice: 9000 }),
+      ),
     );
   });
 
   it('ไฟแนนซ์นอก selects the active GFIN company by itself and quotes the finance price', async () => {
     serveCompanies([{ id: 'f1', name: 'GFIN', isActive: true }]);
-    mocks.post.mockImplementation(async (path: string, body: { netAmount: number; downPct?: number }) =>
-      path === '/sales/gfin-quote' ? { data: gfinQuote(body) } : saleResponse,
+    mocks.post.mockImplementation(
+      async (path: string, body: { netAmount: number; downPct?: number }) =>
+        path === '/sales/gfin-quote' ? { data: gfinQuote(body) } : saleResponse,
     );
     renderPOS();
     await selectProduct();
@@ -362,13 +561,19 @@ describe('POS price follows the sale type', () => {
     expect(screen.getByLabelText('บริษัทไฟแนนซ์ *')).toHaveValue('GFIN');
     // No finance column → the BESTCHOICE instalment price (10,000), never the cash price.
     await waitFor(() =>
-      expect(mocks.post).toHaveBeenCalledWith('/sales/gfin-quote', expect.objectContaining({ netAmount: 10000 })),
+      expect(mocks.post).toHaveBeenCalledWith(
+        '/sales/gfin-quote',
+        expect.objectContaining({ netAmount: 10000 }),
+      ),
     );
     await waitFor(() => expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('25'));
     expect(screen.getByText(/ระบบคิดเงินดาวน์และยอดที่ GFIN โอนให้เอง/)).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText('ดาวน์ตามสัญญา GFIN'), '30');
     await waitFor(() =>
-      expect(mocks.post).toHaveBeenCalledWith('/sales/gfin-quote', expect.objectContaining({ netAmount: 10000, downPct: 30 })),
+      expect(mocks.post).toHaveBeenCalledWith(
+        '/sales/gfin-quote',
+        expect.objectContaining({ netAmount: 10000, downPct: 30 }),
+      ),
     );
     await waitFor(() => expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('30'));
   });
@@ -393,8 +598,9 @@ describe('POS price follows the sale type', () => {
       { id: 'f1', name: 'GFIN', isActive: true },
       { id: 'f2', name: 'ไฟแนนซ์ทดสอบ', isActive: true },
     ]);
-    mocks.post.mockImplementation(async (path: string, body: { netAmount: number; downPct?: number }) =>
-      path === '/sales/gfin-quote' ? { data: gfinQuote(body) } : saleResponse,
+    mocks.post.mockImplementation(
+      async (path: string, body: { netAmount: number; downPct?: number }) =>
+        path === '/sales/gfin-quote' ? { data: gfinQuote(body) } : saleResponse,
     );
     renderPOS();
     await selectProduct();
@@ -425,7 +631,11 @@ describe('POS price follows the sale type', () => {
   it('more than 7 active finance companies use the searchable Combobox', async () => {
     serveCompanies([
       { id: 'f1', name: 'GFIN', isActive: true },
-      ...Array.from({ length: 7 }, (_, i) => ({ id: `o${i}`, name: `ไฟแนนซ์ทดสอบ ${i + 1}`, isActive: true })),
+      ...Array.from({ length: 7 }, (_, i) => ({
+        id: `o${i}`,
+        name: `ไฟแนนซ์ทดสอบ ${i + 1}`,
+        isActive: true,
+      })),
     ]);
     renderPOS();
     await selectProduct();
@@ -434,7 +644,9 @@ describe('POS price follows the sale type', () => {
     expect(trigger).toHaveAttribute('data-slot', 'combobox-trigger');
     expect(trigger).toHaveTextContent('GFIN');
     await pickComboOption(userEvent.setup(), 'บริษัทไฟแนนซ์ *', 'ไฟแนนซ์ทดสอบ 3');
-    expect(screen.getByRole('combobox', { name: 'บริษัทไฟแนนซ์ *' })).toHaveTextContent('ไฟแนนซ์ทดสอบ 3');
+    expect(screen.getByRole('combobox', { name: 'บริษัทไฟแนนซ์ *' })).toHaveTextContent(
+      'ไฟแนนซ์ทดสอบ 3',
+    );
     expect(screen.getByLabelText('เงินดาวน์')).toBeInTheDocument();
   });
 
@@ -483,9 +695,7 @@ describe('POS price follows the sale type', () => {
     await selectCustomer();
     expect(saveButton()).toBeDisabled();
     expect(
-      summary().getByText(
-        'ยังบันทึกไม่ได้: ยังไม่ได้ตั้งราคาเงินสด กรุณาตรวจราคาสินค้าก่อนบันทึก',
-      ),
+      summary().getByText('ยังบันทึกไม่ได้: ยังไม่ได้ตั้งราคาเงินสด กรุณาตรวจราคาสินค้าก่อนบันทึก'),
     ).toBeVisible();
     await userEvent.click(saveButton());
     expect(mocks.post).not.toHaveBeenCalled();
@@ -540,12 +750,15 @@ describe('POS price follows the sale type', () => {
 
   it('one label size in the "ส่วนลดและรับเงิน" card: FormLabels, finance fields and TenderInput labels are all style A (spec §9)', async () => {
     serveCompanies([{ id: 'f1', name: 'GFIN', isActive: true }]);
-    mocks.post.mockImplementation(async (path: string, body: { netAmount: number; downPct?: number }) =>
-      path === '/sales/gfin-quote' ? { data: gfinQuote(body) } : saleResponse,
+    mocks.post.mockImplementation(
+      async (path: string, body: { netAmount: number; downPct?: number }) =>
+        path === '/sales/gfin-quote' ? { data: gfinQuote(body) } : saleResponse,
     );
     renderPOS();
     await selectProduct();
-    const card = screen.getByText('4. ส่วนลดและรับเงิน').closest('[data-slot="card"]') as HTMLElement;
+    const card = screen
+      .getByText('4. ส่วนลดและรับเงิน')
+      .closest('[data-slot="card"]') as HTMLElement;
     const expectStyleA = (expected: string[]) => {
       const labels = [...card.querySelectorAll('label')];
       expect(labels.map((l) => l.textContent?.trim())).toEqual(expect.arrayContaining(expected));
@@ -557,7 +770,9 @@ describe('POS price follows the sale type', () => {
     expect(within(card).getByLabelText('วิธีรับเงิน')).toBeInTheDocument(); // TenderInput is in this card
     expectStyleA(['ส่วนลด', 'วิธีรับเงิน', 'จำนวนเงิน', 'ลูกค้ายื่นเงินมา']);
     await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
-    await waitFor(() => expect(within(card).getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('25'));
+    await waitFor(() =>
+      expect(within(card).getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('25'),
+    );
     expectStyleA(['ส่วนลด', 'บริษัทไฟแนนซ์ *', 'เลขที่สัญญา', 'ดาวน์ตามสัญญา GFIN']);
   });
 });
@@ -575,7 +790,9 @@ describe('POSPage — กล่องหลังขายสำเร็จ (�
     expect(screen.getByRole('button', { name: 'พิมพ์ใบเสร็จ' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'ส่ง LINE' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'ขายต่อ' }));
-    await waitFor(() => expect(screen.queryByText('ขายสำเร็จ · TEST-SALE-1')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByText('ขายสำเร็จ · TEST-SALE-1')).not.toBeInTheDocument(),
+    );
   });
 });
 
@@ -622,7 +839,14 @@ describe('POSPage — each fact once (spec 4.1 · 4.5 · 4.7 · 4.8)', () => {
     const card = document.getElementById('pos-summary') as HTMLElement;
     expect(summary().getByText('สรุปเงิน')).toBeVisible();
     expect(summary().getByText('ราคาเงินสด')).toBeVisible();
-    for (const text of ['เครื่องทดสอบ', 'iPhone 15', 'TEST-IMEI', 'ลูกค้าทดสอบ', 'เคสทดสอบ', 'สรุปรายการ']) {
+    for (const text of [
+      'เครื่องทดสอบ',
+      'iPhone 15',
+      'TEST-IMEI',
+      'ลูกค้าทดสอบ',
+      'เคสทดสอบ',
+      'สรุปรายการ',
+    ]) {
       expect(card, text).not.toHaveTextContent(text);
     }
   });
@@ -645,8 +869,12 @@ describe('POSPage — each fact once (spec 4.1 · 4.5 · 4.7 · 4.8)', () => {
 
   it('the review dialog shows the device line, its code and the origin/warranty headline', async () => {
     Object.assign(mocks.product, {
-      model: 'iPhone 15', storage: '128GB', color: 'Black',
-      deviceOrigin: 'THAI', effectiveShopWarrantyDays: 60, warrantyTerms: 'เงื่อนไขประกันทดสอบ',
+      model: 'iPhone 15',
+      storage: '128GB',
+      color: 'Black',
+      deviceOrigin: 'THAI',
+      effectiveShopWarrantyDays: 60,
+      warrantyTerms: 'เงื่อนไขประกันทดสอบ',
     });
     renderPOS();
     await selectProduct();

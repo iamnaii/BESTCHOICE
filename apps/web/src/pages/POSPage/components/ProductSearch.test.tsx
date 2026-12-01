@@ -158,13 +158,14 @@ describe('ProductSearch — ยิง QR / IMEI แล้วกด Enter', () =>
     const onSelectProduct = renderSearch();
     if (search) fireEvent.change(input(), { target: { value: search } });
 
-    const phone = await screen.findByRole('button', { name: new RegExp(`IMEI: ${CODE}`) });
-    expect(screen.getByRole('button', { name: /IMEI: TABLET-15/ })).toBeVisible();
-    // Accessory rows would be titled by their model list — none of them is offered.
-    expect(screen.queryByText('iPhone 15, iPhone 15 Pro, iPad Air')).not.toBeInTheDocument();
-    fireEvent.click(phone);
-    expect(onSelectProduct).toHaveBeenCalledWith(product);
-  });
+      const phone = await screen.findByRole('button', { name: new RegExp(`IMEI: ${CODE}`) });
+      expect(screen.getByRole('button', { name: /IMEI: TABLET-15/ })).toBeVisible();
+      // Accessory rows would be titled by their model list — none of them is offered.
+      expect(screen.queryByText('iPhone 15, iPhone 15 Pro, iPad Air')).not.toBeInTheDocument();
+      fireEvent.click(phone);
+      expect(onSelectProduct).toHaveBeenCalledWith(product);
+    },
+  );
 
   it('ยิงเจอเครื่องพร้อมขาย → เลือกให้ทันที + แถบเขียวบอกว่ายิงแล้วพร้อม IMEI', async () => {
     const onSelectProduct = renderSearch();

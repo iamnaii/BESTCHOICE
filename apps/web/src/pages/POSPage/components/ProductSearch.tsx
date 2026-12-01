@@ -34,7 +34,9 @@ function DeviceLine({ product, showBranch }: { product: Product; showBranch: boo
   const code = formatDeviceCode(product, showBranch ? product.branch?.name : undefined);
   return (
     <span className="block min-w-0 break-words leading-snug">
-      <span className="block text-sm font-medium text-foreground">{formatDeviceTitle(product)}</span>
+      <span className="block text-sm font-medium text-foreground">
+        {formatDeviceTitle(product)}
+      </span>
       {code && <span className="block text-xs text-muted-foreground tabular-nums">{code}</span>}
     </span>
   );

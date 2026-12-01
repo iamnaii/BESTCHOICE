@@ -62,7 +62,9 @@ export function groupCompatibleAccessories(units: CompatibleCandidate[]): Compat
       const sorted = [...members].sort(receivedFirst);
       return { key, name: sorted[0].name, sorted };
     })
-    .sort((a, b) => a.name.localeCompare(b.name, 'th') || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .sort(
+      (a, b) => a.name.localeCompare(b.name, 'th') || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+    )
     .map(({ key, sorted }) => ({
       key,
       representativeId: sorted[0].id,

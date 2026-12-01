@@ -38,9 +38,9 @@ describe('resolveSaveBlocker', () => {
     expect(resolveSaveBlocker({ ...ok, netAmount: -100, creditReady: false })).toBe(
       'ส่วนลดต้องน้อยกว่าราคาขาย',
     );
-    expect(
-      resolveSaveBlocker({ ...fin, financeCompany: 'GFIN', isGfin: true, netAmount: 0 }),
-    ).toBe('ส่วนลดต้องน้อยกว่าราคาขาย');
+    expect(resolveSaveBlocker({ ...fin, financeCompany: 'GFIN', isGfin: true, netAmount: 0 })).toBe(
+      'ส่วนลดต้องน้อยกว่าราคาขาย',
+    );
     // A missing price still wins (its net is 0 too).
     expect(resolveSaveBlocker({ ...ok, priceAmount: null, netAmount: 0 })).toBe(
       MISSING_PRICE_MESSAGE.CASH,
@@ -50,11 +50,15 @@ describe('resolveSaveBlocker', () => {
     expect(resolveSaveBlocker({ ...ok, creditReady: false })).toBe(
       'กรุณาตรวจเครดิตเทิร์นและยอดชำระเพิ่มก่อน',
     );
-    expect(resolveSaveBlocker({ ...fin, creditReady: false, financeCompany: 'บริษัททดสอบ' })).toBeNull();
+    expect(
+      resolveSaveBlocker({ ...fin, creditReady: false, financeCompany: 'บริษัททดสอบ' }),
+    ).toBeNull();
   });
   it('finance company required for external finance (trimmed)', () => {
     expect(resolveSaveBlocker(fin)).toBe('ยังไม่ได้เลือกบริษัทไฟแนนซ์');
-    expect(resolveSaveBlocker({ ...fin, financeCompany: '  ' })).toBe('ยังไม่ได้เลือกบริษัทไฟแนนซ์');
+    expect(resolveSaveBlocker({ ...fin, financeCompany: '  ' })).toBe(
+      'ยังไม่ได้เลือกบริษัทไฟแนนซ์',
+    );
   });
   it('GFIN: not ready then error', () => {
     const g = { ...fin, financeCompany: 'GFIN', isGfin: true };

@@ -163,7 +163,9 @@ export default function QuickBundlePicks<T extends BundleProduct>({
             </button>
           ))}
           {choices[activeIndex].length === 0 && (
-            <p className="text-xs text-muted-foreground leading-snug">ไม่มีรายการที่ยังไม่ได้เลือกในชุดนี้</p>
+            <p className="text-xs text-muted-foreground leading-snug">
+              ไม่มีรายการที่ยังไม่ได้เลือกในชุดนี้
+            </p>
           )}
           {activeTotal > KIND_LIMIT && (
             <button

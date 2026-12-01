@@ -17,11 +17,23 @@ const base: MoneySummaryProps = {
 
 const calc = (applied: string): GfinSaleCalculation =>
   ({
-    version: 2, mappingId: 'm', ruleId: 'r', deviceOrigin: null, saleNetAmount: '10000',
-    downPct: 15, shopCommissionPct: 5, gfinSubmitPrice: '9000', downDiscount: applied,
-    downDiscountApplied: applied, downAmountByFormula: '1500', downAmountActual: '1000',
-    financedAmount: '8500', shopCommissionAmount: '425', contractFee: '300',
-    grossTransferToShop: '8075', netTransferToShop: '7775',
+    version: 2,
+    mappingId: 'm',
+    ruleId: 'r',
+    deviceOrigin: null,
+    saleNetAmount: '10000',
+    downPct: 15,
+    shopCommissionPct: 5,
+    gfinSubmitPrice: '9000',
+    downDiscount: applied,
+    downDiscountApplied: applied,
+    downAmountByFormula: '1500',
+    downAmountActual: '1000',
+    financedAmount: '8500',
+    shopCommissionAmount: '425',
+    contractFee: '300',
+    grossTransferToShop: '8075',
+    netTransferToShop: '7775',
   }) as GfinSaleCalculation;
 
 const gfin = (over: Partial<NonNullable<MoneySummaryProps['finance']>>): MoneySummaryProps => ({
@@ -40,7 +52,9 @@ describe('MoneySummary', () => {
     expect(screen.getByText('-500 ฿')).toBeTruthy();
     expect(screen.getByText('ยอดสุทธิ')).toBeTruthy();
     expect(screen.getByText('8,500 ฿')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      (screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled,
+    ).toBe(false);
     for (const t of ['สรุปรายการ', 'สินค้าหลัก', 'ลูกค้า', 'ของแถม', 'สรุปไฟแนนซ์']) {
       expect(screen.queryByText(t)).toBeNull();
     }
@@ -52,9 +66,17 @@ describe('MoneySummary', () => {
   });
 
   it('ไม่มีราคา: ขีด + ปุ่มปิด + blocker', () => {
-    render(<MoneySummary {...base} price={{ amount: null, label: 'ราคาเงินสด' }} blocker="ยังไม่มีราคาเงินสด" />);
+    render(
+      <MoneySummary
+        {...base}
+        price={{ amount: null, label: 'ราคาเงินสด' }}
+        blocker="ยังไม่มีราคาเงินสด"
+      />,
+    );
     expect(screen.getByText('—')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     expect(screen.getByRole('status').textContent).toContain('ยังบันทึกไม่ได้: ยังไม่มีราคาเงินสด');
   });
 
@@ -63,7 +85,14 @@ describe('MoneySummary', () => {
       <MoneySummary
         {...base}
         cashDue={6200}
-        tradeInCredit={{ id: 't', voucherNumber: null, deviceLabel: 'x', baseAmount: '2000', bonusAmount: '300', totalAmount: '2300' }}
+        tradeInCredit={{
+          id: 't',
+          voucherNumber: null,
+          deviceLabel: 'x',
+          baseAmount: '2000',
+          bonusAmount: '300',
+          totalAmount: '2300',
+        }}
       />,
     );
     const bonus = screen.getByText('โบนัสเทิร์น');
@@ -82,7 +111,13 @@ describe('MoneySummary', () => {
     expect(screen.getByText('เงินดาวน์ (15% ตามสัญญา)')).toBeTruthy();
     expect(screen.queryByText('ส่วนลดดาวน์ที่ใช้')).toBeNull();
     expect(screen.getByText('GFIN โอนให้ร้าน')).toBeTruthy();
-    for (const t of ['ราคาส่ง GFIN', 'ยอดจัด GFIN', 'ค่าคอมร้าน 5%', 'หักค่าทำสัญญา', 'ยอดโอนสุทธิจาก GFIN']) {
+    for (const t of [
+      'ราคาส่ง GFIN',
+      'ยอดจัด GFIN',
+      'ค่าคอมร้าน 5%',
+      'หักค่าทำสัญญา',
+      'ยอดโอนสุทธิจาก GFIN',
+    ]) {
       expect(screen.getByText(t)).toBeTruthy();
     }
   });
@@ -99,24 +134,33 @@ describe('MoneySummary', () => {
     expect(screen.getByText('กำลังคำนวณยอด GFIN…')).toBeTruthy();
     expect(container.textContent?.split('กำลังคำนวณยอด GFIN…')).toHaveLength(2);
     expect(screen.queryByText(/ยังบันทึกไม่ได้/)).toBeNull();
-    expect((screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
   });
 
   it('GFIN กำลังคำนวณ แต่ติดเรื่องอื่นก่อน → บรรทัด "ยังบันทึกไม่ได้" ยังบอกเรื่องนั้น', () => {
     render(<MoneySummary {...gfin({})} blocker="ยังไม่ได้เลือกลูกค้า" />);
     expect(screen.getByText('กำลังคำนวณยอด GFIN…')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toContain('ยังบันทึกไม่ได้: ยังไม่ได้เลือกลูกค้า');
+    expect(screen.getByRole('status').textContent).toContain(
+      'ยังบันทึกไม่ได้: ยังไม่ได้เลือกลูกค้า',
+    );
   });
 
   it('GFIN error: ข้อความขึ้นครั้งเดียว · "ลองใหม่" ยังเรียก onGfinRetry · ปุ่มยังกดไม่ได้', () => {
     const retry = vi.fn();
     const { container } = render(
-      <MoneySummary {...gfin({ gfinError: 'คำนวณไม่ได้', onGfinRetry: retry })} blocker="คำนวณไม่ได้" />,
+      <MoneySummary
+        {...gfin({ gfinError: 'คำนวณไม่ได้', onGfinRetry: retry })}
+        blocker="คำนวณไม่ได้"
+      />,
     );
     expect(screen.getByRole('alert').textContent).toContain('คำนวณไม่ได้');
     expect(container.textContent?.split('คำนวณไม่ได้')).toHaveLength(2);
     expect(screen.queryByText(/ยังบันทึกไม่ได้/)).toBeNull();
-    expect((screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }));
     expect(retry).toHaveBeenCalled();
   });
@@ -129,11 +173,18 @@ describe('MoneySummary', () => {
         blocker="ส่วนลดต้องน้อยกว่าราคาขาย"
       />,
     );
-    for (const t of ['กำลังคำนวณยอด GFIN…', 'ลูกค้าจ่ายที่ร้านวันนี้', 'GFIN โอนให้ร้าน', 'ยอดโอนสุทธิจาก GFIN']) {
+    for (const t of [
+      'กำลังคำนวณยอด GFIN…',
+      'ลูกค้าจ่ายที่ร้านวันนี้',
+      'GFIN โอนให้ร้าน',
+      'ยอดโอนสุทธิจาก GFIN',
+    ]) {
       expect(screen.queryByText(t)).toBeNull();
     }
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('status').textContent).toContain('ยังบันทึกไม่ได้: ส่วนลดต้องน้อยกว่าราคาขาย');
+    expect(screen.getByRole('status').textContent).toContain(
+      'ยังบันทึกไม่ได้: ส่วนลดต้องน้อยกว่าราคาขาย',
+    );
   });
 
   it('GFIN error ที่ยังคำนวณไม่ได้ → ไม่แสดงข้อความ error ค้าง', () => {
@@ -144,7 +195,9 @@ describe('MoneySummary', () => {
       />,
     );
     expect(screen.queryByText('คำนวณไม่ได้')).toBeNull();
-    expect(screen.getByRole('status').textContent).toContain('ยังบันทึกไม่ได้: ยังไม่ได้เลือกสินค้า');
+    expect(screen.getByRole('status').textContent).toContain(
+      'ยังบันทึกไม่ได้: ยังไม่ได้เลือกสินค้า',
+    );
   });
 
   it('ไฟแนนซ์บริษัทอื่น', () => {

@@ -36,8 +36,12 @@ const neg = (n: number | string) => `-${Number(n).toLocaleString()} ฿`;
 function Row({ label, value, strong }: { label: string; value: ReactNode; strong?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-2 text-sm leading-snug">
-      <span className={strong ? 'font-semibold text-foreground' : 'text-muted-foreground'}>{label}</span>
-      <span className={`tabular-nums ${strong ? 'font-semibold text-foreground' : 'font-medium'}`}>{value}</span>
+      <span className={strong ? 'font-semibold text-foreground' : 'text-muted-foreground'}>
+        {label}
+      </span>
+      <span className={`tabular-nums ${strong ? 'font-semibold text-foreground' : 'font-medium'}`}>
+        {value}
+      </span>
     </div>
   );
 }
@@ -78,7 +82,9 @@ function GfinBlock({ finance }: { finance: NonNullable<MoneySummaryProps['financ
     );
   }
   if (!c) {
-    return <div className="text-sm leading-snug text-muted-foreground">{GFIN_CALCULATING_MESSAGE}</div>;
+    return (
+      <div className="text-sm leading-snug text-muted-foreground">{GFIN_CALCULATING_MESSAGE}</div>
+    );
   }
   const discounted = Number(c.downDiscountApplied) > 0;
   return (

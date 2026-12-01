@@ -38,8 +38,14 @@ describe('Trade-in credit choice', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const picker = (bare?: boolean) => (
       <QueryClientProvider client={client}>
-        <TradeInCreditPicker customerId="customer-1" branchId="branch-1" value=""
-          onChange={vi.fn()} onResolved={vi.fn()} bare={bare} />
+        <TradeInCreditPicker
+          customerId="customer-1"
+          branchId="branch-1"
+          value=""
+          onChange={vi.fn()}
+          onResolved={vi.fn()}
+          bare={bare}
+        />
       </QueryClientProvider>
     );
     const { container, rerender } = render(picker());

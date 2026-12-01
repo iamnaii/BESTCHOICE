@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
@@ -265,6 +266,117 @@ describe('InstallmentPreviewService', () => {
       });
       expect(ok).toMatchObject({ available: true, downAmount: 5000 });
       expect(ok).not.toHaveProperty('atMinimum');
+    });
+  });
+
+  describe('BC: ดาวน์ขั้นต่ำรายรุ่นของราคากลาง (สเปค 2026-11-30 ดาวน์รายรุ่น)', () => {
+    const TEMPLATE = {
+      id: 't1', brand: 'Apple', model: 'iPhone 14 Pro', storage: '128GB', category: 'PHONE_USED',
+      hasWarranty: false, deviceOrigin: 'UNSPECIFIED',
+      installmentBestchoicePrice: new Prisma.Decimal('19900'),
+      rate1TermMonths: 12, rate1DownPayment: new Prisma.Decimal('5000'), rate2TermMonths: null,
+    };
+    beforeEach(() => {
+      prisma.product.findFirst.mockResolvedValue({
+        id: 'p1',
+        installmentPrice: new Prisma.Decimal('19900'),
+        prices: [],
+        category: 'PHONE_USED',
+        brand: 'Apple',
+        model: 'iPhone 14 Pro',
+        storage: '128GB',
+        deviceOrigin: null,
+        warrantyExpired: null,
+        warrantyExpireDate: null,
+        deletedAt: null,
+      });
+      prisma.interestConfig.findFirst.mockResolvedValue({
+        id: 'c1',
+        minDownPaymentPct: new Prisma.Decimal('0.15'),
+        storeCommissionPct: new Prisma.Decimal('0.10'),
+        vatPct: new Prisma.Decimal('0.07'),
+        minInstallmentMonths: 5,
+        maxInstallmentMonths: 12,
+        interestRate: new Prisma.Decimal('0.0417'),
+        rates: [{ months: 12, ratePct: new Prisma.Decimal('0.50'), deletedAt: null }],
+      });
+      prisma.pricingTemplate.findMany.mockResolvedValue([TEMPLATE]);
+    });
+
+    it('ไม่ส่งดาวน์ → คิดที่ 5,000 ไม่มีธง · minDownAmount 5,000', async () => {
+      const r = await service.preview({ productId: 'p1', provider: 'BC', months: 12 });
+      expect(r).toMatchObject({ available: true, downAmount: 5000, minDownAmount: 5000 });
+      expect(r).not.toHaveProperty('atMinimum');
+    });
+
+    it('บาทต่ำกว่า 5,000 (แต่ไม่ต่ำกว่า 15%) → คิดที่ 5,000 + ธง', async () => {
+      const base = await service.preview({ productId: 'p1', provider: 'BC', months: 12 });
+      const low = await service.preview({ productId: 'p1', provider: 'BC', months: 12, customDownAmount: 4000 });
+      expect(low).toMatchObject({ available: true, downAmount: 5000, monthlyPayment: base.monthlyPayment, atMinimum: true });
+    });
+
+    it('% ที่ได้บาทต่ำกว่า 5,000 → คิดที่ 5,000 + ธง', async () => {
+      const low = await service.preview({ productId: 'p1', provider: 'BC', months: 12, downPct: 0.2 });
+      expect(low).toMatchObject({ available: true, downAmount: 5000, atMinimum: true });
+    });
+
+    it('ส่ง 5,000 พอดี / สูงกว่า → ตามที่ส่ง ไม่มีธง', async () => {
+      const exact = await service.preview({ productId: 'p1', provider: 'BC', months: 12, customDownAmount: 5000 });
+      const more = await service.preview({ productId: 'p1', provider: 'BC', months: 12, customDownAmount: 6000 });
+      expect(exact).toMatchObject({ downAmount: 5000 });
+      expect(exact).not.toHaveProperty('atMinimum');
+      expect(more).toMatchObject({ downAmount: 6000 });
+      expect(more).not.toHaveProperty('atMinimum');
+    });
+
+    it('ราคาผ่อนต่างจากราคากลาง → ขั้นต่ำ 15% เดิม · minDownAmount 3,000', async () => {
+      prisma.pricingTemplate.findMany.mockResolvedValue([
+        { ...TEMPLATE, installmentBestchoicePrice: new Prisma.Decimal('20900') },
+      ]);
+      const r = await service.preview({ productId: 'p1', provider: 'BC', months: 12 });
+      expect(r).toMatchObject({ available: true, downAmount: 3000, minDownAmount: 3000 });
+    });
+
+    it('อ่านราคากลางไม่ได้ → ขั้นต่ำ 15% (ไม่ล้ม)', async () => {
+      const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        prisma.pricingTemplate.findMany.mockRejectedValue(new Error('db down'));
+        const r = await service.preview({ productId: 'p1', provider: 'BC', months: 12, customDownAmount: 4000 });
+        expect(r).toMatchObject({ available: true, downAmount: 4000, minDownAmount: 3000 });
+        expect(r).not.toHaveProperty('atMinimum');
+        expect(warn).toHaveBeenCalledTimes(1);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('downPct 0.1 (ต่ำกว่า config) กับขั้นต่ำรายรุ่น 5,000 → คิดที่ 5,000 + ธง', async () => {
+      const r = await service.preview({ productId: 'p1', provider: 'BC', months: 12, downPct: 0.1 });
+      expect(r).toMatchObject({ available: true, downAmount: 5000, atMinimum: true });
+    });
+
+    it('ดาวน์ราคากลาง 2,000 (ต่ำกว่า 15% = 3,000) → ใช้ 3,000 ไม่มีธง', async () => {
+      prisma.pricingTemplate.findMany.mockResolvedValue([
+        { ...TEMPLATE, rate1DownPayment: new Prisma.Decimal('2000') },
+      ]);
+      const r = await service.preview({ productId: 'p1', provider: 'BC', months: 12 });
+      expect(r).toMatchObject({ available: true, downAmount: 3000, minDownAmount: 3000 });
+      expect(r).not.toHaveProperty('atMinimum');
+    });
+
+    it('ดาวน์ราคากลาง 18,000 บนเครื่อง 19,900 → เพดาน 90% = 17,910', async () => {
+      prisma.pricingTemplate.findMany.mockResolvedValue([
+        { ...TEMPLATE, rate1DownPayment: new Prisma.Decimal('18000') },
+      ]);
+      const r = await service.preview({ productId: 'p1', provider: 'BC', months: 12 });
+      expect(r).toMatchObject({ available: true, downAmount: 17910, minDownAmount: 17910 });
+      const low = await service.preview({ productId: 'p1', provider: 'BC', months: 12, customDownAmount: 10000 });
+      expect(low).toMatchObject({ available: true, downAmount: 17910, atMinimum: true });
+    });
+
+    it('คำตอบที่คิดไม่ได้ยังแนบ minDownAmount', async () => {
+      const r = await service.preview({ productId: 'p1', provider: 'BC', months: 3 });
+      expect(r).toMatchObject({ available: false, reason: 'invalid', minDownAmount: 5000 });
     });
   });
 

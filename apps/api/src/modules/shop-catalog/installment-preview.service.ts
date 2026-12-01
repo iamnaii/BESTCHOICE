@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { downFromPct } from '@installment/shared';
 import type { ProductCategory } from '@prisma/client';
@@ -9,7 +9,8 @@ import { readBoolFlag } from '../../utils/config.util';
 import { resolveBcConfigForCategory } from '../../utils/bc-installment-config.util';
 import { commissionPctForCategory, loadGfinSettings } from '../gfin-config/gfin-settings.util';
 import { isInstallmentPriceLabel } from '../../utils/product-price-sync.util';
-import { loadTemplateTerms } from '../../utils/pricing-template-terms.util';
+import { loadTemplateTerms, templateRate1Down } from '../../utils/pricing-template-terms.util';
+import { loadShopTemplateTerms, modelDownFloor } from './shop-template-terms.util';
 import { InstallmentPreviewDto } from './dto/installment-preview.dto';
 import {
   computeShopGfinQuote,
@@ -40,7 +41,7 @@ export interface PreviewResult {
   defaultMonths?: number;
   /** ดาวน์ที่ส่งมาต่ำกว่าขั้นต่ำของเรทนั้น → คิดที่ขั้นต่ำ (มีเฉพาะเมื่อ true · สเปค 2026-11-30) — หน้าเว็บใช้ทำป้าย "ดาวน์ขั้นต่ำ" */
   atMinimum?: boolean;
-  /** GFIN only — ดาวน์ขั้นต่ำของเรท 2 เป็นบาท (ช่องเงินดาวน์ของหน้ารายละเอียดใช้ขั้นต่ำที่ต่ำกว่าของสองเรท) */
+  /** ดาวน์ขั้นต่ำเป็นบาท — BC: ค่าที่มากกว่าระหว่างดาวน์รายรุ่นของราคากลางกับขั้นต่ำ % (คำตอบ BC ที่ถึงเครื่องคิด ทั้ง available และ invalid) · GFIN: ดาวน์ขั้นต่ำของเรท 2 */
   minDownAmount?: number;
 }
 
@@ -64,6 +65,8 @@ export function toStorefrontPreview(result: PreviewResult): PreviewResult {
 
 @Injectable()
 export class InstallmentPreviewService {
+  private readonly logger = new Logger(InstallmentPreviewService.name);
+
   constructor(private prisma: PrismaService) {}
 
   async preview(dto: InstallmentPreviewDto): Promise<PreviewResult> {
@@ -103,7 +106,16 @@ export class InstallmentPreviewService {
   }
 
   private async previewBc(
-    product: { category: string },
+    product: {
+      id: string;
+      brand: string | null;
+      model: string;
+      storage: string | null;
+      category: ProductCategory;
+      deviceOrigin: 'THAI' | 'IMPORTED' | null;
+      warrantyExpired: boolean | null;
+      warrantyExpireDate: Date | null;
+    },
     installmentPrice: Decimal,
     dto: InstallmentPreviewDto & { months: number },
   ): Promise<PreviewResult> {
@@ -113,18 +125,37 @@ export class InstallmentPreviewService {
     const config = resolved.config!;
     // สเปค 2026-11-30: ดาวน์ที่ส่งมาต่ำกว่าขั้นต่ำ → คิดที่ขั้นต่ำ + atMinimum (เดิมตอบ invalid) —
     // ช่องเงินดาวน์ของหน้ารายละเอียดรับค่าต่ำกว่าขั้นต่ำเรท 1 ได้แล้ว (ขั้นต่ำของช่อง = ขั้นต่ำที่ต่ำกว่าของสองเรท)
+    // ขั้นต่ำเรท 1 = ค่าที่มากกว่าระหว่างดาวน์รายรุ่นของราคากลาง กับขั้นต่ำ % ปัดขึ้นหลักร้อย (สเปค 2026-11-30 ดาวน์รายรุ่น)
+    const pctFloor = downFromPct(installmentPrice, config.minDownPct);
+    const terms = await loadShopTemplateTerms(
+      this.prisma,
+      [{ ...product, brand: product.brand ?? '' }],
+      this.logger,
+    );
+    const modelDown = templateRate1Down(terms?.get(product.id), installmentPrice);
+    const modelFloor = modelDownFloor(installmentPrice, pctFloor, modelDown);
+    const floorAmount = modelFloor ?? pctFloor;
+
     const requestedAmount =
       dto.customDownAmount !== undefined ? new Decimal(dto.customDownAmount) : undefined;
     const requestedPct = dto.downPct !== undefined ? new Decimal(dto.downPct) : undefined;
-    const atMinimum =
+    const belowPct =
       requestedAmount !== undefined
-        ? requestedAmount.lt(downFromPct(installmentPrice, config.minDownPct))
+        ? requestedAmount.lt(pctFloor)
         : requestedPct !== undefined && requestedPct.lt(config.minDownPct);
+    const requestedBaht =
+      requestedAmount ??
+      (requestedPct !== undefined ? downFromPct(installmentPrice, requestedPct) : undefined);
+    const belowModel =
+      modelFloor !== null && requestedBaht !== undefined && requestedBaht.lt(modelFloor);
+    const atMinimum = belowPct || belowModel;
+    // ไม่ส่งดาวน์ หรือต่ำกว่าขั้นต่ำ → คิดที่ขั้นต่ำ (ขั้นต่ำรายรุ่นส่งเป็นบาท · ขั้นต่ำ % ให้เครื่องคิดใช้ % ของ config)
+    const useFloor = atMinimum || requestedBaht === undefined;
     const result = calcBcInstallment({
       installmentPrice,
       months: dto.months,
-      downPct: atMinimum ? undefined : requestedPct,
-      customDownAmount: atMinimum ? undefined : requestedAmount,
+      downPct: useFloor ? undefined : requestedPct,
+      customDownAmount: useFloor ? (modelFloor ?? undefined) : requestedAmount,
       config,
     });
 
@@ -132,16 +163,25 @@ export class InstallmentPreviewService {
     // enforce it in the input instead of hardcoding a percentage that silently
     // goes stale the day the owner edits the rate table.
     const minDownPct = config.minDownPct.mul(100).toNumber();
+    const minDownAmount = floorAmount.toNumber();
     const allowedMonths = [...config.allowedMonths];
 
     if (!result.isValid) {
-      return { available: false, reason: 'invalid', errors: result.errors, minDownPct, allowedMonths };
+      return {
+        available: false,
+        reason: 'invalid',
+        errors: result.errors,
+        minDownPct,
+        minDownAmount,
+        allowedMonths,
+      };
     }
 
     return {
       available: true,
       provider: 'BC',
       minDownPct,
+      minDownAmount,
       allowedMonths,
       monthlyPayment: result.monthlyPayment.toNumber(),
       downAmount: result.downAmount.toNumber(),

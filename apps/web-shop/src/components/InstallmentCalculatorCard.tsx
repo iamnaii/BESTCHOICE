@@ -29,7 +29,7 @@ interface PreviewResponse {
   defaultMonths?: number;
   /** ดาวน์ที่ขอต่ำกว่าขั้นต่ำของเรทนั้น — server คิดที่ขั้นต่ำ (ไม่มีใน API รุ่นเก่า) */
   atMinimum?: boolean;
-  /** GFIN only — ดาวน์ขั้นต่ำของเรท 2 เป็นบาท (ไม่มีใน API รุ่นเก่า) */
+  /** ดาวน์ขั้นต่ำเป็นบาท — เรท 1: รวมดาวน์รายรุ่นของราคากลาง · เรท 2: ขั้นต่ำของเรท 2 (ไม่มีใน API รุ่นเก่า) */
   minDownAmount?: number;
 }
 
@@ -538,16 +538,27 @@ function InstallmentCalculator({
   useEffect(() => {
     if (gfinErrored) setGfinSeen(true);
   }, [gfinErrored]);
+  // ดาวน์ขั้นต่ำรายรุ่นของเรท 1 — จำค่าล่าสุดไว้ ช่อง/ข้อความไม่กระพริบกลับเป็น % ระหว่างคำขอ BC ใหม่
+  const [bcModelMin, setBcModelMin] = useState<number | null>(null);
+  useEffect(() => {
+    if (bcResult) setBcModelMin(bcResult.minDownAmount ?? null);
+  }, [bcResult]);
   useEffect(() => {
     const bcMinPct = bcResult?.minDownPct;
     if (bcMinPct == null) return;
     setMinDownPct(bcMinPct);
-    // ไม่ได้เปิดด้วย ?down= และลูกค้ายังไม่พิมพ์ (ช่องเป็น % ตั้งต้น 15) → ขึ้นเป็นขั้นต่ำเรท 1 ถ้าสูงกว่า
-    // เรท 1 ขอใหม่ที่ขั้นต่ำของมันเอง (ไม่มีป้าย) · เรท 2 ไม่กระทบ — ยังไม่ส่งดาวน์จนกว่าจะเปิดด้วย ?down= หรือแก้ช่อง
-    if (!seeded && !downTyped.current && downMode === 'PCT') {
-      setDownPct((p) => Math.max(p, bcMinPct));
+    // ไม่ได้เปิดด้วย ?down= และลูกค้ายังไม่พิมพ์ → ขึ้นเป็นขั้นต่ำเรท 1 (เรท 2 ไม่กระทบ — ยังไม่ส่งดาวน์จนกว่าจะแก้ช่อง)
+    if (seeded || downTyped.current) return;
+    const modelFloor = bcResult?.minDownAmount;
+    if (modelFloor != null && modelFloor > minDownAmountFromPct(installmentPrice, bcMinPct / 100)) {
+      // ดาวน์ขั้นต่ำรายรุ่น (ราคากลาง) สูงกว่า % — ช่องเป็นบาทนั้น เรท 1 ขอใหม่ที่บาทนั้น (ไม่มีป้าย)
+      setDownMode('AMOUNT');
+      setDownAmountInput(modelFloor);
+      setDownPct(Math.round((modelFloor / installmentPrice) * 100));
+      return;
     }
-  }, [bcResult?.minDownPct, seeded, downMode]);
+    if (downMode === 'PCT') setDownPct((p) => Math.max(p, bcMinPct));
+  }, [bcResult?.minDownPct, bcResult?.minDownAmount, seeded, downMode, installmentPrice]);
   // เลือกได้เฉพาะงวดที่ตั้งค่าดอกเบี้ยมีอัตรา · งวดที่เลือกอยู่ไม่มีแล้ว → 12 ถ้ามี ไม่งั้นงวดแรก
   useEffect(() => {
     const allowed = bcResult?.allowedMonths;
@@ -564,13 +575,15 @@ function InstallmentCalculator({
     setGfinTerms({ options: allowed, defaultMonths: gfinResult?.defaultMonths ?? null });
     setGfinMonths((current) => (current == null || allowed.includes(current) ? current : null));
   }, [gfinResult?.allowedMonths, gfinResult?.defaultMonths]);
+  // ขั้นต่ำเรท 1 เป็นบาท: % ของตั้งค่าดอกเบี้ย หรือดาวน์รายรุ่นที่ server ส่งมา (ค่าที่มากกว่า · API รุ่นเก่าไม่มี = %)
+  const pctMinAmount = minDownAmountFromPct(installmentPrice, minDownPct / 100);
+  const bcMinAmount = Math.max(pctMinAmount, bcModelMin ?? 0);
   // ช่องเงินดาวน์ช่องเดียวใช้ร่วมสองเรท: ขั้นต่ำของช่อง = ขั้นต่ำที่ต่ำกว่าของสองเรท (สเปค 2026-11-30 หัวข้อ 6)
-  const bcMinAmount = minDownAmountFromPct(installmentPrice, minDownPct / 100);
   const floorAmount = gfinMin != null ? Math.min(bcMinAmount, gfinMin) : bcMinAmount;
-  // เรท 1 เป็นตัวต่ำสุด → ขั้นต่ำ % ของเรท 1 (server ตัดสินเป็น %) · เรท 2 ต่ำสุด → % จำนวนเต็มที่เล็กที่สุดที่ปัดแล้วถึงขั้นต่ำบาท
+  // ขั้นต่ำเป็น % = % ของเรท 1 เมื่อขั้นต่ำเท่าขั้นต่ำ % · ไม่งั้น % จำนวนเต็มที่เล็กที่สุดที่ปัดแล้วถึงขั้นต่ำบาท
   let floorPct = minDownPct;
-  if (floorAmount < bcMinAmount) {
-    floorPct = 0;
+  if (floorAmount !== pctMinAmount) {
+    floorPct = floorAmount < pctMinAmount ? 0 : minDownPct;
     while (
       floorPct < MAX_DOWN_PCT &&
       minDownAmountFromPct(installmentPrice, floorPct / 100) < floorAmount
@@ -578,13 +591,15 @@ function InstallmentCalculator({
       floorPct += 1;
     }
   }
-  // คิดเรท 2 ไม่ได้ (หรือ API รุ่นเก่า) = ข้อความเดิมของเรท 1 อย่างเดียว
+  // คิดเรท 2 ไม่ได้ (หรือ API รุ่นเก่า) = ข้อความของเรท 1 อย่างเดียว · ขั้นต่ำรายรุ่นบอกเป็นบาท
   const minimumHint =
     gfinMin != null
       ? `ขั้นต่ำ เรท 1 ฿${formatNumber(bcMinAmount)} · เรท 2 ${
           gfinMin === 0 ? 'ไม่ต้องวางดาวน์' : `฿${formatNumber(gfinMin)}`
         }`
-      : `ขั้นต่ำ ${minDownPct}% (฿${formatNumber(bcMinAmount)})`;
+      : bcMinAmount > pctMinAmount
+        ? `ขั้นต่ำ ฿${formatNumber(bcMinAmount)}`
+        : `ขั้นต่ำ ${minDownPct}% (฿${formatNumber(bcMinAmount)})`;
 
   return (
     <Card>

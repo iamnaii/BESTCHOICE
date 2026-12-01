@@ -77,8 +77,13 @@ export interface GfinQuoteInput {
   };
   installmentPrice: number;
   months: number;
-  /** % ดาวน์ที่แจ้ง GFIN เช่น 25 */
+  /** % ดาวน์ที่แจ้ง GFIN เช่น 25 — ไม่ปัดทศนิยม (จำนวนเงินที่พิมพ์แปลงเป็น % เต็มความละเอียด ⇒ ดาวน์ที่แจ้ง = ยอดที่พิมพ์) */
   downPct: number;
+  /**
+   * ดาวน์ขั้นต่ำของรุ่น (% เต็ม เช่น 25) — ส่วนลดดาวน์ที่ใช้ไม่เกินราคาส่ง × ค่านี้ ⇒ เครื่องฟรีดาวน์: ดาวน์ที่เพิ่มลดยอดจัด 1:1
+   * เหมือนหน้าร้าน (คำตัดสินเจ้าของ 2026-12-01) · ไม่ส่ง = ส่วนลดเต็ม (ผลเดิม) · `resolveGfinQuote` ส่งให้เสมอ
+   */
+  minDownPct?: number;
   /** % คอมมิชชั่นที่ร้านเลือก เช่น 15 */
   commissionPct: number;
 }
@@ -200,6 +205,7 @@ export function buildGfinQuote(tables: GfinTables, input: GfinQuoteInput): GfinQ
   const factorRows = tables.factors.map(toFactorRow);
   const installmentPrice = new Decimal(input.installmentPrice);
   const downPct = new Decimal(input.downPct).div(100);
+  const minDownPct = input.minDownPct != null ? new Decimal(input.minDownPct).div(100) : undefined;
   const shopCommissionPct = new Decimal(input.commissionPct);
   const contractFee = new Decimal(tables.settings.contractFee);
 
@@ -209,6 +215,7 @@ export function buildGfinQuote(tables: GfinTables, input: GfinQuoteInput): GfinQ
       product,
       months,
       downPct,
+      minDownPct,
       shopCommissionPct,
       contractFee,
       mapping: mappingRow,
@@ -300,7 +307,7 @@ export interface GfinOverrides {
 /**
  * ประกอบใบเสนอ GFIN ของเครื่องหนึ่งเครื่อง — ตัวเดียวของหน้าสินค้า (การ์ด · สติกเกอร์ · สรุปส่งลูกค้า) และแท็บทดลองคำนวณ
  * (สเปก 2026-11-20 §6.4 — ห้ามเรียก buildGfinQuote ตรง เพราะดาวน์/งวดตั้งต้นต้องมาจากกติกาของรุ่น)
- * ดาวน์ = ที่ผู้ใช้เลือก ไม่งั้นขั้นต่ำของรุ่น · งวด = ที่ผู้ใช้เลือก → งวดเรท 2 ของราคากลาง → ผ่อนสูงสุดของกติกา → 12
+ * ดาวน์ = ที่ผู้ใช้เลือก ไม่งั้นขั้นต่ำของรุ่น (ส่วนลดดาวน์ที่ใช้ไม่เกินดาวน์ขั้นต่ำ — เครื่องฟรีดาวน์ 1:1 เหมือนหน้าร้าน) · งวด = ที่ผู้ใช้เลือก → งวดเรท 2 ของราคากลาง → ผ่อนสูงสุดของกติกา → 12
  * งวดที่ได้ไม่มีเรท → ถอยตาม pickDefaultMonths: งวดที่ใหญ่สุดที่ไม่เกินงวดที่ต้องการในตัวเลือกที่มี · ไม่มีเลยก็งวดที่น้อยสุด
  */
 export function resolveGfinQuote(
@@ -315,14 +322,15 @@ export function resolveGfinQuote(
   const preferred =
     overrides.months ?? overrides.templateMonths ?? gfinMaxMonthsFor(tables, product) ?? 12;
   let months: number | null = preferred;
-  let quote = buildGfinQuote(tables, { product, installmentPrice: salePrice, months: preferred, downPct, commissionPct });
+  const base = { product, installmentPrice: salePrice, downPct, minDownPct, commissionPct };
+  let quote = buildGfinQuote(tables, { ...base, months: preferred });
   if (!quote.available && quote.reason === 'no_factor') {
     months = pickDefaultMonths(
       quote.monthsOptions.map((o) => o.months),
       preferred,
     );
     if (months != null) {
-      quote = buildGfinQuote(tables, { product, installmentPrice: salePrice, months, downPct, commissionPct });
+      quote = buildGfinQuote(tables, { ...base, months });
     }
   }
   return { months: quote.available ? months : null, downPct, minDownPct, commissionPct, quote };

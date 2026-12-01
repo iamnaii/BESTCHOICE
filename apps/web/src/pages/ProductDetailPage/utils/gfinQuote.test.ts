@@ -244,3 +244,49 @@ describe('resolveGfinQuote — ตัวเดียวของหน้าส�
     expect(r.quote).toMatchObject({ available: false, reason: 'no_rule' });
   });
 });
+
+describe('resolveGfinQuote — เครื่องฟรีดาวน์ ดาวน์ที่เพิ่มลดยอดจัด 1:1 เหมือนหน้าร้าน (คำตัดสินเจ้าของ 2026-12-01)', () => {
+  // ราคาส่ง 24,000 · ขาย 16,000 → ส่วนลดดาวน์ 8,000 ≥ ดาวน์ขั้นต่ำ 25% = 6,000 (ฟรีดาวน์)
+  const none = { months: null, downPct: null, commissionPct: null };
+  const freeDownAt = (downPct: number | null) =>
+    resolveGfinQuote(tables, iphone15, 16000, { ...none, downPct });
+
+  it('ดาวน์ขั้นต่ำ → ผลเดิม: แจ้ง GFIN 6,000 · ลูกค้าจ่าย 0 · ยอดจัด 18,000', () => {
+    const r = freeDownAt(null);
+    if (!r.quote.available) throw new Error('quote unavailable');
+    expect(r.quote.result.downAmountByFormula.toNumber()).toBe(6000);
+    expect(r.quote.result.downAmountActual.toNumber()).toBe(0);
+    expect(r.quote.result.financedAmount.toNumber()).toBe(18000);
+    expect(r.quote.result.monthlyPayment.toNumber()).toBe(3327);
+  });
+
+  it('เลือก 40% → แจ้ง GFIN 9,600 · ลูกค้าจ่าย 3,600 (เดิม 1,600) · ส่วนลดที่ใช้ 6,000', () => {
+    const r = freeDownAt(40);
+    if (!r.quote.available) throw new Error('quote unavailable');
+    expect(r.quote.result.downAmountByFormula.toNumber()).toBe(9600);
+    expect(r.quote.result.downDiscountApplied.toNumber()).toBe(6000);
+    // ปัดขึ้นหลักร้อย(9,600 − 6,000)
+    expect(r.quote.result.downAmountActual.toNumber()).toBe(3600);
+    expect(r.quote.result.financedAmount.toNumber()).toBe(14400);
+    // ceil(14,400 × 0.179238 = 2,581.03) + 100
+    expect(r.quote.result.monthlyPayment.toNumber()).toBe(2682);
+  });
+
+  it('พิมพ์จำนวนเงินดาวน์ 8,000 (ส่งเป็น % เต็มความละเอียด) → แจ้ง GFIN 8,000 พอดี · ลูกค้าจ่าย 2,000', () => {
+    const r = freeDownAt((8000 / 24000) * 100);
+    if (!r.quote.available) throw new Error('quote unavailable');
+    expect(r.quote.result.downAmountByFormula.toNumber()).toBe(8000);
+    expect(r.quote.result.downAmountActual.toNumber()).toBe(2000);
+    expect(r.quote.result.financedAmount.toNumber()).toBe(16000);
+    // ceil(16,000 × 0.179238 = 2,867.81) + 100
+    expect(r.quote.result.monthlyPayment.toNumber()).toBe(2968);
+  });
+
+  it('เครื่องไม่ฟรีดาวน์ (ขาย 19,900 · ส่วนลด 4,100 < 6,000) เลือก 40% → ส่วนลดเต็มตามเดิม', () => {
+    const r = resolveGfinQuote(tables, iphone15, 19900, { ...none, downPct: 40 });
+    if (!r.quote.available) throw new Error('quote unavailable');
+    expect(r.quote.result.downDiscountApplied.toNumber()).toBe(4100);
+    // ปัดขึ้นหลักร้อย(9,600 − 4,100)
+    expect(r.quote.result.downAmountActual.toNumber()).toBe(5500);
+  });
+});

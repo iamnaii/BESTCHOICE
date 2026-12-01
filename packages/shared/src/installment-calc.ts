@@ -103,15 +103,20 @@ export function calcGfinInstallment(input: GfinCalcInput): GfinCalcOutput {
   const downDiscount = round2(Decimal.max(gfinSubmitPrice.sub(installmentPrice), 0));
 
   // default เดิม 30% คงไว้เพื่อผู้เรียกเก่า — หน้าเว็บ/preview ส่งค่าจากตั้งค่า GFIN (gfin.minDownPct) เข้ามาเอง
-  // เงินดาวน์ที่ลูกค้าวางเป็นบาท (สเปค 2026-11-30): ปัดขึ้นหลักร้อยก่อน แล้วดาวน์ตามสูตรที่แจ้ง GFIN = เงินนั้น + ส่วนลดดาวน์
-  // ⇒ ดาวน์จริงด้านล่าง = เงินที่วาง · ยอดจัด = ราคาส่ง − ดาวน์ตามสูตร
+  // เงินดาวน์ที่ลูกค้าวางเป็นบาท (สเปค 2026-11-30): ปัดขึ้นหลักร้อยก่อน แล้วดาวน์ตามสูตรที่แจ้ง GFIN = เงินนั้น
+  // + ส่วนลดดาวน์ที่ใช้ ⇒ ดาวน์จริงด้านล่าง = เงินที่วาง · ยอดจัด = ราคาส่ง − ดาวน์ตามสูตร
   const customerDown =
     input.customerDownAmount !== undefined
       ? roundUpToStep(Decimal.max(input.customerDownAmount, 0))
       : null;
   const pctDown = downPct ?? new Decimal('0.30');
+  // ส่วนลดที่ใช้ไม่เกินดาวน์ตามสูตรของแผนขั้นต่ำ (ราคาส่ง × minDownPct) เมื่อส่ง minDownPct — ทั้งโหมดบาทและโหมด %
+  // ⇒ เครื่องฟรีดาวน์: ดาวน์ที่เพิ่มลดยอดจัด 1:1 (คำตัดสินเจ้าของ 2026-12-01) · ไม่ส่ง = ส่วนลดเต็ม (ผลเดิม)
+  const minPlanDown =
+    input.minDownPct !== undefined ? round2(gfinSubmitPrice.mul(input.minDownPct)) : undefined;
+  const discountApplied = gfinDownDiscountApplied(downDiscount, minPlanDown);
   const downAmountByFormula = customerDown
-    ? round2(customerDown.add(downDiscount))
+    ? round2(customerDown.add(discountApplied))
     : round2(gfinSubmitPrice.mul(pctDown));
   const resolvedDownPct = customerDown
     ? gfinSubmitPrice.gt(0)
@@ -120,7 +125,7 @@ export function calcGfinInstallment(input: GfinCalcInput): GfinCalcOutput {
     : pctDown;
   // ดาวน์ลูกค้าปัดขึ้นหลักร้อย (คำตัดสินเจ้าของ 2026-11-19 · สเปค price-master-retire 4.3)
   // ยอดจัดยังคิดจากดาวน์ตามสูตรที่แจ้ง GFIN (ไม่ปัด) — การปัดเปลี่ยนแค่เงินที่ร้านเก็บจากลูกค้า
-  const downAmountActual = roundUpToStep(Decimal.max(downAmountByFormula.sub(downDiscount), 0));
+  const downAmountActual = roundUpToStep(Decimal.max(downAmountByFormula.sub(discountApplied), 0));
   const financedAmount = round2(gfinSubmitPrice.sub(downAmountByFormula));
 
   if (rateFactor.months !== months) {
@@ -150,6 +155,7 @@ export function calcGfinInstallment(input: GfinCalcInput): GfinCalcOutput {
     allowanceApplied,
     gfinSubmitPrice,
     downDiscount,
+    downDiscountApplied: discountApplied,
     downPct: resolvedDownPct,
     downAmountByFormula,
     downAmountActual,
@@ -173,6 +179,16 @@ export function calcGfinInstallment(input: GfinCalcInput): GfinCalcOutput {
  * ตรวจกับค่างวดที่พนักงานและตารางโปรใช้จริงครบ 21 ตัวเลข) · ยังไม่ระบุ (null) คิดแบบเครื่องนอก
  * · ไม่ส่งมา (undefined) = เต็มตามพฤติกรรมเดิม
  */
+/**
+ * ส่วนลดดาวน์ที่ใช้ (หักออกจากดาวน์ที่แจ้ง GFIN เป็นดาวน์ที่ลูกค้าจ่าย) = ค่าที่ต่ำกว่าของ ส่วนลดดาวน์ กับ
+ * ดาวน์ตามสูตรของแผนขั้นต่ำ (คำตัดสินเจ้าของ 2026-12-01 — เครื่องฟรีดาวน์: ดาวน์ที่เพิ่มลดยอดจัด 1:1)
+ * ไม่ส่งดาวน์ขั้นต่ำ = ส่วนลดเต็ม (ผลเดิม) · ตัวเดียวที่ `calcGfinInstallment` ใช้ (ผลอยู่ใน `downDiscountApplied`)
+ */
+export function gfinDownDiscountApplied(downDiscount: Decimal, minPlanDown?: Decimal): Decimal {
+  if (minPlanDown === undefined) return downDiscount;
+  return Decimal.min(downDiscount, Decimal.max(minPlanDown, 0));
+}
+
 export function gfinAllowanceFactor(deviceOrigin: 'THAI' | 'IMPORTED' | null | undefined): Decimal {
   if (deviceOrigin === undefined || deviceOrigin === 'THAI') return new Decimal(1);
   return new Decimal('0.5');

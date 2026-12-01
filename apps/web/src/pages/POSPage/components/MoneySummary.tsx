@@ -124,6 +124,8 @@ export default function MoneySummary({
 }: MoneySummaryProps) {
   const isGfin = saleType === 'EXTERNAL_FINANCE' && !!finance?.isGfin;
   const netIsTotal = saleType === 'CASH';
+  // No price for this sale type → only the price row ("—") and the blocker; every other figure would be made up.
+  const hasPrice = price.amount !== null;
   // GFIN section on screen: only when it can be quoted (otherwise "calculating" would never end).
   const showGfin = isGfin && !!finance?.gfinQuotable;
   // The GFIN section already says it (calculating / error) — don't print it again under the button.
@@ -144,24 +146,28 @@ export default function MoneySummary({
       <CardContent>
         <div className="space-y-2">
           <Row label={price.label} value={price.amount === null ? '—' : baht(price.amount)} />
-          {discount > 0 && <Row label="ส่วนลด" value={neg(discount)} />}
-          {saleType === 'CASH' && tradeInCredit && Number(tradeInCredit.bonusAmount) > 0 && (
-            <Row label="โบนัสเทิร์น" value={neg(tradeInCredit.bonusAmount)} />
-          )}
-          {netIsTotal && !tradeInCredit ? (
-            <Total label="ยอดสุทธิ" value={baht(netAmount)} />
-          ) : (
-            <Row label="ยอดสุทธิ" value={baht(netAmount)} strong />
-          )}
+          {hasPrice && discount > 0 && <Row label="ส่วนลด" value={neg(discount)} />}
+          {hasPrice &&
+            saleType === 'CASH' &&
+            tradeInCredit &&
+            Number(tradeInCredit.bonusAmount) > 0 && (
+              <Row label="โบนัสเทิร์น" value={neg(tradeInCredit.bonusAmount)} />
+            )}
+          {hasPrice &&
+            (netIsTotal && !tradeInCredit ? (
+              <Total label="ยอดสุทธิ" value={baht(netAmount)} />
+            ) : (
+              <Row label="ยอดสุทธิ" value={baht(netAmount)} strong />
+            ))}
 
-          {saleType === 'CASH' && tradeInCredit && (
+          {hasPrice && saleType === 'CASH' && tradeInCredit && (
             <>
               <Row label="ชำระด้วยมูลค่าเครื่องเทิร์น" value={neg(tradeInCredit.baseAmount)} />
               <Total label="ยอดชำระเพิ่ม" value={baht(cashDue)} />
             </>
           )}
 
-          {showFinance && finance && (
+          {hasPrice && showFinance && finance && (
             <div className="space-y-2 border-t border-border/50 pt-2">
               {isGfin ? (
                 <GfinBlock finance={finance} />

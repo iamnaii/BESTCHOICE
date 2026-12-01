@@ -3,7 +3,12 @@ import { contractReturnUrl } from '@/lib/contract-return';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import Decimal from 'decimal.js';
-import { isAccessoryCompatible, isGfinCompany, type GfinSaleCalculation, type AvailableTradeInCredit } from '@installment/shared';
+import {
+  isAccessoryCompatible,
+  isGfinCompany,
+  type GfinSaleCalculation,
+  type AvailableTradeInCredit,
+} from '@installment/shared';
 import TradeInCreditPicker from '@/components/trade-in/TradeInCreditPicker';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useForm } from 'react-hook-form';
@@ -176,17 +181,34 @@ export default function POSPage() {
   // GFIN can be quoted only with a device and a positive net — the summary hides the GFIN part otherwise.
   const gfinQuotable = !!selectedProduct && netAmount > 0;
   const gfinQuery = useQuery({
-    queryKey: ['sales', 'gfin-quote', selectedProduct?.id, selectedProduct?.branchId, netAmount, gfinDownPct],
-    queryFn: () => api.post<{ calculation: GfinSaleCalculation; downOptions: number[] }>('/sales/gfin-quote', {
-      productId: selectedProduct!.id, branchId: selectedProduct!.branchId, netAmount, downPct: gfinDownPct,
-    }).then(r => r.data),
+    queryKey: [
+      'sales',
+      'gfin-quote',
+      selectedProduct?.id,
+      selectedProduct?.branchId,
+      netAmount,
+      gfinDownPct,
+    ],
+    queryFn: () =>
+      api
+        .post<{ calculation: GfinSaleCalculation; downOptions: number[] }>('/sales/gfin-quote', {
+          productId: selectedProduct!.id,
+          branchId: selectedProduct!.branchId,
+          netAmount,
+          downPct: gfinDownPct,
+        })
+        .then((r) => r.data),
     enabled: isGfin && gfinQuotable,
     retry: false,
   });
-  const gfinCalculation = isGfin && !gfinQuery.isFetching && !gfinQuery.isError ? gfinQuery.data?.calculation : undefined;
+  const gfinCalculation =
+    isGfin && !gfinQuery.isFetching && !gfinQuery.isError ? gfinQuery.data?.calculation : undefined;
   const gfinError = isGfin && gfinQuery.isError ? getErrorMessage(gfinQuery.error) : undefined;
   useEffect(() => {
-    if (gfinCalculation) saleForm.setValue('downPayment', Number(gfinCalculation.downAmountActual), { shouldValidate: true });
+    if (gfinCalculation)
+      saleForm.setValue('downPayment', Number(gfinCalculation.downAmountActual), {
+        shouldValidate: true,
+      });
   }, [gfinCalculation?.downAmountActual]);
   const creditReady = !tradeInCreditId || (tradeInCredit?.id === tradeInCreditId && cashDue >= 0);
 
@@ -196,10 +218,12 @@ export default function POSPage() {
   tendersResetRef.current = tenders.reset;
 
   const transferAmount = useMemo(() => {
+    // No price for this sale type = nothing to transfer (net − down would only show a negative).
+    if (price.amount === null) return null;
     if (isGfin) return gfinCalculation ? Number(gfinCalculation.netTransferToShop) : null;
     const down = parseFloat(downPayment) || 0;
     return new Decimal(netAmount).minus(down).toNumber();
-  }, [isGfin, gfinCalculation, netAmount, downPayment]);
+  }, [price.amount, isGfin, gfinCalculation, netAmount, downPayment]);
 
   // ชื่อสาขาต่อท้ายบรรทัดรหัสเฉพาะเมื่อมีสาขาที่เปิดใช้มากกว่า 1 (spec 4.9) · โหลดไม่สำเร็จ = ไม่แสดง
   const branchesQuery = useQuery<{ id: string; isActive?: boolean }[]>({
@@ -285,7 +309,8 @@ export default function POSPage() {
         payload.downPayment = down;
         payload.financeAmount = netAmount - down;
         if (isGfin) {
-          if (!gfinCalculation || !new Decimal(gfinCalculation.downAmountActual).eq(down)) throw new Error('กรุณารอคำนวณยอด GFIN และตรวจเงินดาวน์ก่อนบันทึก');
+          if (!gfinCalculation || !new Decimal(gfinCalculation.downAmountActual).eq(down))
+            throw new Error('กรุณารอคำนวณยอด GFIN และตรวจเงินดาวน์ก่อนบันทึก');
           payload.gfinDownPct = gfinCalculation.downPct;
           payload.gfinExpectedTransfer = Number(gfinCalculation.netTransferToShop);
         }
@@ -378,7 +403,8 @@ export default function POSPage() {
 
       <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="ประเภทการขาย">
         {posSaleTypes.map(([type, config]) => (
-          <button data-ui-control="button"
+          <button
+            data-ui-control="button"
             key={type}
             type="button"
             aria-pressed={saleType === type}
@@ -532,7 +558,8 @@ export default function POSPage() {
             <p className="text-xs text-muted-foreground leading-snug">ยอดสุทธิ</p>
             <p className="font-bold text-primary tabular-nums">{netAmount.toLocaleString()} ฿</p>
           </div>
-          <button data-ui-control="button"
+          <button
+            data-ui-control="button"
             type="button"
             onClick={() =>
               goTo(

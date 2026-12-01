@@ -80,6 +80,79 @@ describe('MoneySummary', () => {
     expect(screen.getByRole('status').textContent).toContain('ยังบันทึกไม่ได้: ยังไม่มีราคาเงินสด');
   });
 
+  it('ไม่มีราคา (ไฟแนนซ์บริษัทอื่น มีเงินดาวน์) → แค่แถวราคา "—" กับ blocker · ไม่มียอดสุทธิ ยอดโอน หรือยอดติดลบ', () => {
+    const { container } = render(
+      <MoneySummary
+        {...gfin({ isGfin: false, downPayment: 3000, transferAmount: null })}
+        price={{ amount: null, label: 'ราคาผ่อนไฟแนนซ์' }}
+        discount={0}
+        netAmount={0}
+        blocker="ยังไม่ได้ตั้งราคาผ่อนไฟแนนซ์ กรุณาตรวจราคาสินค้าก่อนบันทึก"
+      />,
+    );
+    expect(screen.getByText('ราคาผ่อนไฟแนนซ์')).toBeTruthy();
+    expect(screen.getByText('—')).toBeTruthy();
+    for (const t of ['ยอดสุทธิ', 'ยอดที่ไฟแนนซ์ต้องโอน', 'เงินดาวน์', 'ส่วนลด']) {
+      expect(screen.queryByText(t)).toBeNull();
+    }
+    expect(container.textContent).not.toMatch(/-[\d,]+ ฿/);
+    expect(container.textContent).not.toContain('3,000');
+    expect(screen.getByRole('status').textContent).toContain(
+      'ยังบันทึกไม่ได้: ยังไม่ได้ตั้งราคาผ่อนไฟแนนซ์ กรุณาตรวจราคาสินค้าก่อนบันทึก',
+    );
+  });
+
+  it('ไม่มีราคา (GFIN) → ไม่มีส่วน GFIN', () => {
+    render(
+      <MoneySummary
+        {...gfin({ gfinCalculation: calc('0') })}
+        price={{ amount: null, label: 'ราคาผ่อนไฟแนนซ์' }}
+        blocker="ยังไม่ได้ตั้งราคาผ่อนไฟแนนซ์ กรุณาตรวจราคาสินค้าก่อนบันทึก"
+      />,
+    );
+    for (const t of [
+      'ลูกค้าจ่ายที่ร้านวันนี้',
+      'GFIN โอนให้ร้าน',
+      'ยอดโอนสุทธิจาก GFIN',
+      'ยอดสุทธิ',
+    ]) {
+      expect(screen.queryByText(t)).toBeNull();
+    }
+  });
+
+  it('ไม่มีราคา (เงินสด มีส่วนลดและเครดิตเทิร์น) → ไม่มียอดสุทธิ ส่วนลด หรือแถวเทิร์น', () => {
+    const { container } = render(
+      <MoneySummary
+        {...base}
+        price={{ amount: null, label: 'ราคาเงินสด' }}
+        netAmount={-800}
+        cashDue={-2800}
+        tradeInCredit={{
+          id: 't',
+          voucherNumber: null,
+          deviceLabel: 'x',
+          baseAmount: '2000',
+          bonusAmount: '300',
+          totalAmount: '2300',
+        }}
+        blocker="ยังไม่ได้ตั้งราคาเงินสด กรุณาตรวจราคาสินค้าก่อนบันทึก"
+      />,
+    );
+    for (const t of [
+      'ยอดสุทธิ',
+      'ส่วนลด',
+      'โบนัสเทิร์น',
+      'ชำระด้วยมูลค่าเครื่องเทิร์น',
+      'ยอดชำระเพิ่ม',
+    ]) {
+      expect(screen.queryByText(t)).toBeNull();
+    }
+    expect(container.textContent).not.toMatch(/-[\d,]+ ฿/);
+    expect(screen.getByRole('status').textContent).toContain(
+      'ยังบันทึกไม่ได้: ยังไม่ได้ตั้งราคาเงินสด',
+    );
+  });
+
   it('เครดิตเทิร์น', () => {
     render(
       <MoneySummary

@@ -670,6 +670,30 @@ describe('POS price follows the sale type', () => {
     expect(mocks.post).not.toHaveBeenCalledWith('/sales/gfin-quote', expect.anything());
   });
 
+  it('no finance price + another company + a typed down: no transfer amount, no negative number', async () => {
+    serveCompanies([
+      { id: 'f1', name: 'GFIN', isActive: true },
+      { id: 'f2', name: 'ไฟแนนซ์ทดสอบ', isActive: true },
+    ]);
+    mocks.product.prices = mocks.product.prices.filter((p) => p.id === 'cash');
+    renderPOS();
+    await selectProduct();
+    await selectCustomer();
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    await userEvent.selectOptions(screen.getByLabelText('บริษัทไฟแนนซ์ *'), 'ไฟแนนซ์ทดสอบ');
+    const down = screen.getByLabelText('เงินดาวน์');
+    await userEvent.clear(down);
+    await userEvent.type(down, '3000');
+    expect(screen.queryByText('ยอดที่ไฟแนนซ์ต้องโอน')).not.toBeInTheDocument();
+    expect(summary().queryByText('ยอดสุทธิ')).not.toBeInTheDocument();
+    expect(document.getElementById('pos-summary')).not.toHaveTextContent(/-[\d,]+ ฿/);
+    expect(
+      summary().getByText(
+        'ยังบันทึกไม่ได้: ยังไม่ได้ตั้งราคาผ่อนไฟแนนซ์ กรุณาตรวจราคาสินค้าก่อนบันทึก',
+      ),
+    ).toBeVisible();
+  });
+
   it('keeps a typed discount across a sale-type switch while the price follows the type', async () => {
     renderPOS();
     await selectProduct();

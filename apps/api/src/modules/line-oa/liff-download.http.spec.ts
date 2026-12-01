@@ -228,6 +228,8 @@ describe('LIFF download GET ?dl= over HTTP (HEAD/prefetch ไม่เผาต�
       const pdf = await request(app.getHttpServer()).get(receiptUrl(t1));
       expect(pdf.headers['content-disposition']).toMatch(/^inline/);
       expect(pdf.headers['x-content-type-options']).toBe('nosniff');
+      // เอกสารของลูกค้า — ห้ามเบราว์เซอร์/พร็อกซีเก็บไว้ (ตัวต่อท่อกลางตั้งให้)
+      expect(pdf.headers['cache-control']).toBe('private, no-store');
 
       const t2 = await tickets.issue(LINE, 'contract-document', CONTRACT);
       documents.getDocumentStream.mockResolvedValueOnce({

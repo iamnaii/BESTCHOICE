@@ -20,6 +20,7 @@ import { LineChannelType } from '@prisma/client';
 import { Request, Response } from 'express';
 import { SkipCsrf } from '../../guards/skip-csrf.decorator';
 import { DocumentsService } from '../contracts/documents.service';
+import { pipeDocumentStream } from '../contracts/services/document-stream';
 import { SaleReceiptPdfService } from '../sales/services/sale-receipt-pdf.service';
 import { LiffDownloadTicketDto } from './dto/liff.dto';
 import { LiffChannel } from './guards/liff-channel.decorator';
@@ -161,28 +162,16 @@ export class LiffDownloadController {
       kind,
       resourceId,
     );
-    const { stream, filename, contentType } =
-      await this.documentsService.getDocumentStream(documentId);
+    const file = await this.documentsService.getDocumentStream(documentId);
     // เฉพาะ PDF เปิดในแท็บได้ — ชนิดอื่น (เช่น HTML สัญญาเก่า) ต้องดาวน์โหลด ไม่ให้ render บนโดเมนเว็บ
-    const disposition = /^application\/pdf(?:\s*;|$)/i.test(contentType) ? 'inline' : 'attachment';
-    res.set({
-      'Content-Type': contentType,
-      'Content-Disposition': `${disposition}; filename="${encodeURIComponent(filename)}"`,
-      'X-Content-Type-Options': 'nosniff',
-    });
-    // สตรีมจาก storage อาจล้มกลางทาง — ไม่มี listener = uncaught exception ล้มทั้ง instance
-    stream.once('error', (err) => {
-      this.logger.warn(`LIFF download stream failed: ${(err as Error)?.message ?? err}`);
-      if (res.headersSent) {
-        res.destroy();
-      } else {
-        res.removeHeader('Content-Disposition');
-        res.removeHeader('Content-Type');
-        res.status(503).json({ message: 'ดาวน์โหลดเอกสารไม่สำเร็จ กรุณาลองใหม่' });
-      }
-    });
-    // ลูกค้าตัดการเชื่อมต่อ — ปิดสตรีมต้นทางไม่ให้ socket ค้าง
-    res.once('close', () => stream.destroy());
-    stream.pipe(res);
+    const disposition = /^application\/pdf(?:\s*;|$)/i.test(file.contentType)
+      ? 'inline'
+      : 'attachment';
+    file.stream.once('error', (err) =>
+      this.logger.warn(`LIFF download stream failed: ${(err as Error)?.message ?? err}`),
+    );
+    // ตัวต่อท่อกลาง: สตรีมจาก storage ล้มก่อนส่ง = 503 · ล้มกลางทาง = ตัดการเชื่อมต่อ ·
+    // ลูกค้าปิดแท็บ = ปิดสตรีมต้นทาง (ไม่มี listener = uncaught exception ล้มทั้ง instance)
+    pipeDocumentStream(res, file, disposition);
   }
 }

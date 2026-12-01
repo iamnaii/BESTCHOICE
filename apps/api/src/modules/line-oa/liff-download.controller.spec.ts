@@ -116,6 +116,7 @@ describe('LiffDownloadController', () => {
         'Content-Type': 'application/pdf',
         'Content-Disposition': `inline; filename="${encodeURIComponent('ใบเสร็จ.pdf')}"`,
         'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, no-store',
       });
       expect(stream.once).toHaveBeenCalledWith('error', expect.any(Function));
       expect(stream.pipe).toHaveBeenCalledWith(res);

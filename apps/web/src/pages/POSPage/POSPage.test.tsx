@@ -937,6 +937,40 @@ describe('POSPage — each fact once (spec 4.1 · 4.5 · 4.7 · 4.8)', () => {
     expect(screen.getByLabelText('แสดงชื่อสาขา')).toHaveTextContent('false');
   });
 
+  it('the review dialog shows the parts-history line when it is set', async () => {
+    Object.assign(mocks.product, {
+      deviceOrigin: 'THAI',
+      effectiveShopWarrantyDays: 60,
+      partsHistory: 'BATTERY_NON_GENUINE',
+      partsHistoryNote: 'เปลี่ยนแบตทดสอบ',
+    });
+    renderPOS();
+    await selectProduct();
+    await selectCustomer();
+    await userEvent.click(saveButton());
+    const dialog = screen.getByRole('dialog', { name: 'ตรวจรายการก่อนบันทึก' });
+    expect(
+      within(dialog).getByText(
+        'ประวัติอะไหล่: เปลี่ยนแบตใหม่ (ไม่ใช่แบตแท้ Apple) · เปลี่ยนแบตทดสอบ',
+      ),
+    ).toBeVisible();
+    expect(
+      within(dialog)
+        .getByText('เครื่องไทย · ประกันร้าน 60 วัน')
+        .compareDocumentPosition(within(dialog).getByText(/^ประวัติอะไหล่:/)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('the review dialog has no parts-history line when it is not set', async () => {
+    renderPOS();
+    await selectProduct();
+    await selectCustomer();
+    await userEvent.click(saveButton());
+    const dialog = screen.getByRole('dialog', { name: 'ตรวจรายการก่อนบันทึก' });
+    expect(dialog).not.toHaveTextContent('ประวัติอะไหล่');
+  });
+
   it('branch list fails to load → no branch name', async () => {
     const fallback = mocks.get.getMockImplementation()!;
     mocks.get.mockImplementation(async (path: string) => {
@@ -947,5 +981,98 @@ describe('POSPage — each fact once (spec 4.1 · 4.5 · 4.7 · 4.8)', () => {
     await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/branches'));
     await settle();
     expect(screen.getByLabelText('แสดงชื่อสาขา')).toHaveTextContent('false');
+  });
+});
+
+describe('POSPage — final review fixes', () => {
+  const mobileBar = () => screen.getByLabelText('ยอดขายและขั้นตอนถัดไป');
+
+  it('GFIN → another company: the GFIN down does not carry into "เงินดาวน์" (0 unless typed)', async () => {
+    serveCompanies([
+      { id: 'f1', name: 'GFIN', isActive: true },
+      { id: 'f2', name: 'ไฟแนนซ์ทดสอบ', isActive: true },
+    ]);
+    mocks.post.mockImplementation(
+      async (path: string, body: { netAmount: number; downPct?: number }) =>
+        path === '/sales/gfin-quote' ? { data: gfinQuote(body) } : saleResponse,
+    );
+    renderPOS();
+    await selectProduct();
+    await selectCustomer();
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    // The GFIN quote put a non-zero down (2,500) into the form.
+    await waitFor(() => expect(summary().getByText('เงินดาวน์ (25% ตามสัญญา)')).toBeVisible());
+    await userEvent.selectOptions(screen.getByLabelText('บริษัทไฟแนนซ์ *'), 'ไฟแนนซ์ทดสอบ');
+    expect(screen.getByLabelText('เงินดาวน์')).toHaveValue('0');
+    expect(summary().getByText('10,000 ฿', { selector: '.text-2xl' })).toBeVisible();
+    await userEvent.click(saveButton());
+    await userEvent.click(screen.getByRole('button', { name: 'ยืนยันบันทึกการขาย' }));
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith(
+        '/sales',
+        expect.objectContaining({
+          financeCompany: 'ไฟแนนซ์ทดสอบ',
+          downPayment: 0,
+          financeAmount: 10000,
+        }),
+      ),
+    );
+  });
+
+  it('a failed save refreshes the freebie lists (quick picks and bundle search)', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    try {
+      mocks.post.mockRejectedValue(new Error('ของแถมชิ้นนี้ขายไปแล้ว'));
+      renderPOS();
+      await selectProduct();
+      await selectCustomer();
+      await userEvent.click(saveButton());
+      await userEvent.click(screen.getByRole('button', { name: 'ยืนยันบันทึกการขาย' }));
+      await waitFor(() => expect(postedSales()).toHaveLength(1));
+      await waitFor(() =>
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ['bundle-quick-picks'] }),
+      );
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['bundle-products'] });
+    } finally {
+      invalidate.mockRestore();
+    }
+  });
+
+  it('mobile bar: no price for the sale type → "—", never "0 ฿" or a negative', async () => {
+    mocks.product.prices = mocks.product.prices.slice(0, 1); // no cash price
+    renderPOS();
+    await selectProduct();
+    const discount = screen.getByLabelText('ส่วนลด');
+    await userEvent.clear(discount);
+    await userEvent.type(discount, '500');
+    expect(within(mobileBar()).getByText('—')).toBeInTheDocument();
+    expect(mobileBar()).not.toHaveTextContent('฿');
+  });
+
+  it('mobile bar: with a price it shows the net amount', async () => {
+    renderPOS();
+    await selectProduct();
+    expect(within(mobileBar()).getByText('9,000 ฿')).toBeInTheDocument();
+  });
+
+  it('a negative discount blocks saving with its own reason', async () => {
+    renderPOS();
+    await selectProduct();
+    await selectCustomer();
+    const discount = screen.getByLabelText('ส่วนลด');
+    await userEvent.clear(discount);
+    await userEvent.type(discount, '-500');
+    expect(summary().getByText('ยังบันทึกไม่ได้: ส่วนลดต้องไม่ติดลบ')).toBeVisible();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it('finance company / contract / GFIN-down grid is one column on a phone, two from sm', async () => {
+    serveCompanies([{ id: 'f1', name: 'GFIN', isActive: true }]);
+    renderPOS();
+    await selectProduct();
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    const grid = screen.getByLabelText('บริษัทไฟแนนซ์ *').closest('.grid') as HTMLElement;
+    expect(grid).toHaveClass('grid-cols-1', 'sm:grid-cols-2');
+    expect(within(grid).getByLabelText('ดาวน์ตามสัญญา GFIN')).toBeInTheDocument();
   });
 });

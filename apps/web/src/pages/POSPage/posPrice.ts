@@ -2,6 +2,7 @@ import {
   CASH_LABEL,
   FINANCE_LABEL,
   INSTALLMENT_LABEL,
+  getGfinSalePrice,
   getPositiveDisplayPrices,
   normalizePositive,
   type ProductForDisplay,
@@ -16,19 +17,23 @@ export interface PosPrice {
 
 /**
  * POS selling price follows the sale type — no fallback across types.
- * CASH → cash price. EXTERNAL_FINANCE → finance price, else BESTCHOICE instalment price.
+ * CASH → cash price. EXTERNAL_FINANCE → `getGfinSalePrice` (the same base the stock and product
+ * detail pages quote GFIN with): finance price, else BESTCHOICE instalment price.
  * Non-positive values yield `amount: null`.
  */
 export function resolvePosPrice(product: ProductForDisplay, saleType: PosSaleType): PosPrice {
-  const prices = getPositiveDisplayPrices(product);
   if (saleType === 'CASH') {
-    return { amount: normalizePositive(prices.cash), label: CASH_LABEL };
+    return {
+      amount: normalizePositive(getPositiveDisplayPrices(product).cash),
+      label: CASH_LABEL,
+    };
   }
-  const finance = normalizePositive(product.financePrice);
-  if (finance !== null) return { amount: finance, label: FINANCE_LABEL };
-  const installment = normalizePositive(prices.installment);
-  if (installment !== null) return { amount: installment, label: INSTALLMENT_LABEL };
-  return { amount: null, label: FINANCE_LABEL };
+  const amount = getGfinSalePrice(product);
+  if (amount === null) return { amount: null, label: FINANCE_LABEL };
+  return {
+    amount,
+    label: normalizePositive(product.financePrice) !== null ? FINANCE_LABEL : INSTALLMENT_LABEL,
+  };
 }
 
 export const MISSING_PRICE_MESSAGE: Record<PosSaleType, string> = {

@@ -7,6 +7,7 @@ const ok: SaveBlockerInput = {
   hasCustomer: true,
   saleType: 'CASH',
   priceAmount: 9000,
+  discount: 0,
   netAmount: 9000,
   creditReady: true,
   financeCompany: '',
@@ -43,6 +44,18 @@ describe('resolveSaveBlocker', () => {
     );
     // A missing price still wins (its net is 0 too).
     expect(resolveSaveBlocker({ ...ok, priceAmount: null, netAmount: 0 })).toBe(
+      MISSING_PRICE_MESSAGE.CASH,
+    );
+  });
+  it('negative discount blocks right after the price check, before the net check', () => {
+    expect(resolveSaveBlocker({ ...ok, discount: -500, netAmount: 9500 })).toBe(
+      'ส่วนลดต้องไม่ติดลบ',
+    );
+    expect(resolveSaveBlocker({ ...fin, financeCompany: 'GFIN', isGfin: true, discount: -1 })).toBe(
+      'ส่วนลดต้องไม่ติดลบ',
+    );
+    // A missing price still wins.
+    expect(resolveSaveBlocker({ ...ok, priceAmount: null, discount: -500 })).toBe(
       MISSING_PRICE_MESSAGE.CASH,
     );
   });

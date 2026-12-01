@@ -15,7 +15,8 @@ const base: MoneySummaryProps = {
   onReset: () => undefined,
 };
 
-const calc = (applied: string): GfinSaleCalculation =>
+/** Default: the down adds up exactly (actual = formula − discount, no rounding to the hundred). */
+const calc = (applied: string, over: Partial<GfinSaleCalculation> = {}): GfinSaleCalculation =>
   ({
     version: 2,
     mappingId: 'm',
@@ -28,13 +29,19 @@ const calc = (applied: string): GfinSaleCalculation =>
     downDiscount: applied,
     downDiscountApplied: applied,
     downAmountByFormula: '1500',
-    downAmountActual: '1000',
+    downAmountActual: String(1500 - Number(applied)),
     financedAmount: '8500',
     shopCommissionAmount: '425',
     contractFee: '300',
     grossTransferToShop: '8075',
     netTransferToShop: '7775',
+    ...over,
   }) as GfinSaleCalculation;
+/** The value cell printed next to a summary row label. */
+const valueOf = (label: string) => screen.getByText(label).nextElementSibling?.textContent;
+const follows = (a: string, b: string) =>
+  screen.getByText(a).compareDocumentPosition(screen.getByText(b)) &
+  Node.DOCUMENT_POSITION_FOLLOWING;
 
 const gfin = (over: Partial<NonNullable<MoneySummaryProps['finance']>>): MoneySummaryProps => ({
   ...base,
@@ -78,6 +85,10 @@ describe('MoneySummary', () => {
       (screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled,
     ).toBe(true);
     expect(screen.getByRole('status').textContent).toContain('ยังบันทึกไม่ได้: ยังไม่มีราคาเงินสด');
+    // The warning icon is decorative — the text says it all.
+    expect(screen.getByRole('status').querySelector('svg')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    );
   });
 
   it('ไม่มีราคา (ไฟแนนซ์บริษัทอื่น มีเงินดาวน์) → แค่แถวราคา "—" กับ blocker · ไม่มียอดสุทธิ ยอดโอน หรือยอดติดลบ', () => {
@@ -183,6 +194,7 @@ describe('MoneySummary', () => {
     expect(screen.getByText('ลูกค้าจ่ายที่ร้านวันนี้')).toBeTruthy();
     expect(screen.getByText('เงินดาวน์ (15% ตามสัญญา)')).toBeTruthy();
     expect(screen.queryByText('ส่วนลดดาวน์ที่ใช้')).toBeNull();
+    expect(screen.queryByText('ปัดขึ้นหลักร้อย')).toBeNull();
     expect(screen.getByText('GFIN โอนให้ร้าน')).toBeTruthy();
     for (const t of [
       'ราคาส่ง GFIN',
@@ -200,6 +212,41 @@ describe('MoneySummary', () => {
     expect(screen.getByText('ดาวน์ตามสัญญา 15%')).toBeTruthy();
     expect(screen.getByText('ส่วนลดดาวน์ที่ใช้')).toBeTruthy();
     expect(screen.getByText('เงินดาวน์ที่ต้องรับ')).toBeTruthy();
+    // 1,500 − 500 = 1,000 exactly → no rounding row.
+    expect(screen.queryByText('ปัดขึ้นหลักร้อย')).toBeNull();
+  });
+
+  it('GFIN ส่วนลดดาวน์ + ปัดขึ้นหลักร้อย → แถว "ปัดขึ้นหลักร้อย" ก่อน "เงินดาวน์ที่ต้องรับ" (แถวรวมกันได้ยอดจริง)', () => {
+    render(
+      <MoneySummary
+        {...gfin({
+          gfinCalculation: calc('2400', { downAmountByFormula: '4725', downAmountActual: '2400' }),
+        })}
+      />,
+    );
+    expect(valueOf('ดาวน์ตามสัญญา 15%')).toBe('4,725 ฿');
+    expect(valueOf('ส่วนลดดาวน์ที่ใช้')).toBe('-2,400 ฿');
+    expect(valueOf('ปัดขึ้นหลักร้อย')).toBe('+75 ฿');
+    expect(valueOf('เงินดาวน์ที่ต้องรับ')).toBe('2,400 ฿');
+    expect(follows('ส่วนลดดาวน์ที่ใช้', 'ปัดขึ้นหลักร้อย')).toBeTruthy();
+    expect(follows('ปัดขึ้นหลักร้อย', 'เงินดาวน์ที่ต้องรับ')).toBeTruthy();
+  });
+
+  it('GFIN ไม่มีส่วนลดแต่ปัดขึ้นหลักร้อย → ดาวน์ตามสัญญา / ปัดขึ้นหลักร้อย / เงินดาวน์ที่ต้องรับ (ไม่มีแถวส่วนลด)', () => {
+    render(
+      <MoneySummary
+        {...gfin({
+          gfinCalculation: calc('0', { downAmountByFormula: '4725', downAmountActual: '4800' }),
+        })}
+      />,
+    );
+    expect(screen.queryByText('เงินดาวน์ (15% ตามสัญญา)')).toBeNull();
+    expect(screen.queryByText('ส่วนลดดาวน์ที่ใช้')).toBeNull();
+    expect(valueOf('ดาวน์ตามสัญญา 15%')).toBe('4,725 ฿');
+    expect(valueOf('ปัดขึ้นหลักร้อย')).toBe('+75 ฿');
+    expect(valueOf('เงินดาวน์ที่ต้องรับ')).toBe('4,800 ฿');
+    expect(follows('ดาวน์ตามสัญญา 15%', 'ปัดขึ้นหลักร้อย')).toBeTruthy();
+    expect(follows('ปัดขึ้นหลักร้อย', 'เงินดาวน์ที่ต้องรับ')).toBeTruthy();
   });
 
   it('GFIN กำลังคำนวณ: ข้อความขึ้นครั้งเดียว (ไม่ซ้ำในบรรทัด "ยังบันทึกไม่ได้") · ปุ่มยังกดไม่ได้', () => {
@@ -229,6 +276,9 @@ describe('MoneySummary', () => {
       />,
     );
     expect(screen.getByRole('alert').textContent).toContain('คำนวณไม่ได้');
+    expect(screen.getByRole('alert').querySelector('svg')?.getAttribute('aria-hidden')).toBe(
+      'true',
+    );
     expect(container.textContent?.split('คำนวณไม่ได้')).toHaveLength(2);
     expect(screen.queryByText(/ยังบันทึกไม่ได้/)).toBeNull();
     expect(

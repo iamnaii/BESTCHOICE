@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import Decimal from 'decimal.js';
 import type { AvailableTradeInCredit, GfinSaleCalculation } from '@installment/shared';
 import { AlertCircle } from '@/lib/icons';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -65,7 +66,7 @@ function GfinBlock({ finance }: { finance: NonNullable<MoneySummaryProps['financ
     return (
       <div role="alert" className="space-y-2 text-sm leading-snug text-destructive">
         <div className="flex items-start gap-2">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>{gfinError}</span>
         </div>
         {onGfinRetry && (
@@ -87,13 +88,28 @@ function GfinBlock({ finance }: { finance: NonNullable<MoneySummaryProps['financ
     );
   }
   const discounted = Number(c.downDiscountApplied) > 0;
+  // The customer's down is rounded up to the hundred (installment-calc) — show that step so the rows add up.
+  const roundUp = new Decimal(c.downAmountActual).minus(
+    new Decimal(c.downAmountByFormula).minus(c.downDiscountApplied),
+  );
+  const rounded = !roundUp.isZero();
   return (
     <>
       <Heading>ลูกค้าจ่ายที่ร้านวันนี้</Heading>
-      {discounted ? (
+      {discounted || rounded ? (
         <>
           <Row label={`ดาวน์ตามสัญญา ${c.downPct}%`} value={baht(c.downAmountByFormula)} />
-          <Row label="ส่วนลดดาวน์ที่ใช้" value={neg(c.downDiscountApplied)} />
+          {discounted && <Row label="ส่วนลดดาวน์ที่ใช้" value={neg(c.downDiscountApplied)} />}
+          {rounded && (
+            <Row
+              label="ปัดขึ้นหลักร้อย"
+              value={
+                roundUp.isNegative()
+                  ? neg(roundUp.abs().toString())
+                  : `+${baht(roundUp.toString())}`
+              }
+            />
+          )}
           <Row label="เงินดาวน์ที่ต้องรับ" value={baht(c.downAmountActual)} strong />
         </>
       ) : (
@@ -190,7 +206,7 @@ export default function MoneySummary({
               role="status"
               className="flex items-start gap-2 text-sm leading-snug text-warning-strong"
             >
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>ยังบันทึกไม่ได้: {blocker}</span>
             </div>
           )}

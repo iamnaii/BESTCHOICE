@@ -6,6 +6,7 @@ import Decimal from 'decimal.js';
 import {
   isAccessoryCompatible,
   isGfinCompany,
+  partsHistoryText,
   type GfinSaleCalculation,
   type AvailableTradeInCredit,
 } from '@installment/shared';
@@ -135,6 +136,15 @@ export default function POSPage() {
   useEffect(() => {
     setGfinDownPct(undefined);
   }, [isGfin, selectedProduct?.id]);
+  // Company switched away from GFIN: GFIN's computed down must not become the other company's
+  // "เงินดาวน์" — start from 0 and let the salesperson type it.
+  const wasGfinRef = useRef(isGfin);
+  useEffect(() => {
+    if (wasGfinRef.current && !isGfin && saleType === 'EXTERNAL_FINANCE') {
+      saleForm.setValue('downPayment', 0, { shouldValidate: true });
+    }
+    wasGfinRef.current = isGfin;
+  }, [isGfin]);
 
   // กด "ไฟแนนซ์นอก" → เลือกบริษัท GFIN ที่เปิดใช้ให้เอง (เปลี่ยนได้) · ไม่มี GFIN = ปล่อยว่าง (spec 4.6)
   const financeCompaniesQuery = useQuery({
@@ -178,8 +188,9 @@ export default function POSPage() {
       .toNumber();
   }, [sellingPrice, discount, tradeInCredit]);
   const cashDue = new Decimal(netAmount).minus(tradeInCredit?.baseAmount ?? 0).toNumber();
-  // GFIN can be quoted only with a device and a positive net — the summary hides the GFIN part otherwise.
-  const gfinQuotable = !!selectedProduct && netAmount > 0;
+  // GFIN can be quoted only with a device, a price for the sale type and a positive net — the summary
+  // hides the GFIN part otherwise.
+  const gfinQuotable = !!selectedProduct && price.amount !== null && netAmount > 0;
   const gfinQuery = useQuery({
     queryKey: [
       'sales',
@@ -334,6 +345,10 @@ export default function POSPage() {
       resetForm();
     },
     onError: (err: unknown) => {
+      // A freebie may have been sold elsewhere — refresh both freebie lists so the oldest-first pick
+      // does not hand back the same unit.
+      void queryClient.invalidateQueries({ queryKey: ['bundle-quick-picks'] });
+      void queryClient.invalidateQueries({ queryKey: ['bundle-products'] });
       toast.error(getErrorMessage(err));
     },
   });
@@ -369,6 +384,7 @@ export default function POSPage() {
     hasCustomer: !!selectedCustomer,
     saleType,
     priceAmount: price.amount,
+    discount: parseFloat(discount) || 0,
     netAmount,
     creditReady,
     financeCompany,
@@ -556,7 +572,9 @@ export default function POSPage() {
         >
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground leading-snug">ยอดสุทธิ</p>
-            <p className="font-bold text-primary tabular-nums">{netAmount.toLocaleString()} ฿</p>
+            <p className="font-bold text-primary tabular-nums">
+              {price.amount === null ? '—' : `${netAmount.toLocaleString()} ฿`}
+            </p>
           </div>
           <button
             data-ui-control="button"
@@ -602,6 +620,11 @@ export default function POSPage() {
               <p className="text-xs text-muted-foreground">
                 {deviceDisclosureHeadline(selectedProduct)}
               </p>
+              {selectedProduct.partsHistory && (
+                <p className="text-xs text-foreground">
+                  {partsHistoryText(selectedProduct.partsHistory, selectedProduct.partsHistoryNote)}
+                </p>
+              )}
             </div>
           )}
           <p>ลูกค้า: {selectedCustomer?.name}</p>

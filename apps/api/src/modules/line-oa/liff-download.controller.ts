@@ -20,6 +20,7 @@ import { LineChannelType } from '@prisma/client';
 import { Request, Response } from 'express';
 import { SkipCsrf } from '../../guards/skip-csrf.decorator';
 import { DocumentsService } from '../contracts/documents.service';
+import { pipeDocumentStream } from '../contracts/services/document-stream';
 import { SaleReceiptPdfService } from '../sales/services/sale-receipt-pdf.service';
 import { LiffDownloadTicketDto } from './dto/liff.dto';
 import { LiffChannel } from './guards/liff-channel.decorator';
@@ -161,12 +162,16 @@ export class LiffDownloadController {
       kind,
       resourceId,
     );
-    const { stream, filename, contentType } =
-      await this.documentsService.getDocumentStream(documentId);
-    res.set({
-      'Content-Type': contentType,
-      'Content-Disposition': `inline; filename="${encodeURIComponent(filename)}"`,
-    });
-    stream.pipe(res);
+    const file = await this.documentsService.getDocumentStream(documentId);
+    // เฉพาะ PDF เปิดในแท็บได้ — ชนิดอื่น (เช่น HTML สัญญาเก่า) ต้องดาวน์โหลด ไม่ให้ render บนโดเมนเว็บ
+    const disposition = /^application\/pdf(?:\s*;|$)/i.test(file.contentType)
+      ? 'inline'
+      : 'attachment';
+    file.stream.once('error', (err) =>
+      this.logger.warn(`LIFF download stream failed: ${(err as Error)?.message ?? err}`),
+    );
+    // ตัวต่อท่อกลาง: สตรีมจาก storage ล้มก่อนส่ง = 503 · ล้มกลางทาง = ตัดการเชื่อมต่อ ·
+    // ลูกค้าปิดแท็บ = ปิดสตรีมต้นทาง (ไม่มี listener = uncaught exception ล้มทั้ง instance)
+    pipeDocumentStream(res, file, disposition);
   }
 }

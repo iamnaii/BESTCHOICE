@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
 import type { Product, Customer } from './types';
 import { formLabelClass } from '@/components/ui/form-styles';
+import { pickComboOption } from '@/test/combobox';
 import POSPage from './index';
 import { quoteGfinSale } from '@installment/shared';
 import { useStockInstallments } from '@/pages/StockPage/hooks/useStockInstallments';
@@ -96,9 +97,35 @@ function renderPOS(includeStock = false) {
     </MemoryRouter>,
   );
 }
-const priceInput = () => screen.getByLabelText(/ราคาขาย/);
 const selectProduct = async () =>
   userEvent.click(await screen.findByRole('button', { name: 'เลือกเครื่องทดสอบ' }));
+const selectCustomer = async () =>
+  userEvent.click(screen.getByRole('button', { name: 'เลือกลูกค้าทดสอบ' }));
+const summary = () => within(document.getElementById('pos-summary') as HTMLElement);
+const saveButton = () => screen.getByRole('button', { name: 'บันทึกการขาย' });
+/** Finance companies served by GET /external-finance/companies; other GETs keep the default mock. */
+function serveCompanies(companies: { id: string; name: string; isActive: boolean }[]) {
+  const fallback = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string) =>
+    path === '/external-finance/companies' ? { data: companies } : fallback(path),
+  );
+}
+/** A GFIN quote that echoes the requested down % (25 when none is asked). */
+function gfinQuote(body: { netAmount: number; downPct?: number }) {
+  const downPct = body.downPct ?? 25;
+  return {
+    calculation: {
+      version: 2, mappingId: 'm', ruleId: 'r', deviceOrigin: null,
+      saleNetAmount: String(body.netAmount), downPct, shopCommissionPct: 15,
+      gfinSubmitPrice: String(body.netAmount), downDiscount: '0', downDiscountApplied: '0',
+      downAmountByFormula: '2500', downAmountActual: '2500', financedAmount: '7500',
+      shopCommissionAmount: '1125', contractFee: '100', grossTransferToShop: '8625', netTransferToShop: '8525',
+    },
+    downOptions: [25, 30],
+  };
+}
+const saleResponse = { data: { id: 's1', saleNumber: 'TEST-SALE-1', saleType: 'EXTERNAL_FINANCE', netAmount: '10000' } };
+const postedSales = () => mocks.post.mock.calls.filter(([path]) => path === '/sales');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -131,10 +158,10 @@ beforeEach(() => {
   mocks.post.mockResolvedValue({ data: { id: 's1', saleNumber: 'TEST-SALE-1', saleType: 'CASH', netAmount: '9000' } });
 });
 
-describe('POS price selection', () => {
+describe('POS price follows the sale type', () => {
   it.each([
-    { scenario: 'canonical GFIN price overrides a stale price button', financePrice: '15000', buttonPrice: '16000', base: 15000, down: '900' },
-    { scenario: 'canonical GFIN price works without a price button', financePrice: '15000', buttonPrice: null, base: 15000, down: '900' },
+    { scenario: 'canonical GFIN price overrides a stale price row', financePrice: '15000', buttonPrice: '16000', base: 15000, down: '900' },
+    { scenario: 'canonical GFIN price works without a price row', financePrice: '15000', buttonPrice: null, base: 15000, down: '900' },
     { scenario: 'missing GFIN column uses the same BC fallback as stock', financePrice: null, buttonPrice: '15000', base: 16000, down: '1,900' },
   ])('$scenario: POS collects the customer down shown in stock', async ({ financePrice, buttonPrice, base, down }) => {
     Object.assign(mocks.product, { brand: 'Apple', model: 'iPhone 15', storage: '128GB', category: 'PHONE_USED', deviceOrigin: 'THAI', cashPrice: '18900', installmentPrice: '16000', financePrice,
@@ -166,20 +193,14 @@ describe('POS price selection', () => {
     await waitFor(() => expect(screen.getByRole('region', { name: 'เรทจากสต๊อก' })).toHaveTextContent(down));
     await selectProduct();
     await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
-    await userEvent.selectOptions(screen.getByLabelText(/บริษัทไฟแนนซ์/), 'GFIN');
-    await waitFor(() => expect(priceInput()).toHaveValue(base.toLocaleString('en-US')));
-    await waitFor(() => expect(screen.getByLabelText('เงินดาวน์ที่ลูกค้าจ่ายจริง')).toHaveValue(down));
-    expect(screen.getAllByText('16,202 ฿')).toHaveLength(2);
-    if (financePrice) {
-      const financeButton = screen.getByRole('button', { name: /ราคาผ่อนไฟแนนซ์/ });
-      expect(financeButton).toHaveTextContent('15,000');
-      await userEvent.click(screen.getByRole('button', { name: /ราคาเงินสด \(ค่าเริ่มต้น\)/ }));
-      await userEvent.click(financeButton);
-      await waitFor(() => expect(priceInput()).toHaveValue('15,000'));
-      await waitFor(() => expect(screen.getByLabelText('เงินดาวน์ที่ลูกค้าจ่ายจริง')).toHaveValue('900'));
-    } else {
-      expect(screen.queryByRole('button', { name: /ราคาผ่อนไฟแนนซ์/ })).not.toBeInTheDocument();
-    }
+    // GFIN is chosen for the salesperson, and the price comes from the sale type — nothing to pick.
+    expect(screen.getByLabelText('บริษัทไฟแนนซ์ *')).toHaveValue('GFIN');
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith('/sales/gfin-quote', expect.objectContaining({ netAmount: base })),
+    );
+    await waitFor(() => expect(summary().getByText(`${down} ฿`)).toBeVisible());
+    expect(summary().getByText('16,202 ฿')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /ราคาผ่อนไฟแนนซ์/ })).not.toBeInTheDocument();
   });
   it('GFIN uses the finance price and posts the exact calculated transfer, never the base price', async () => {
     Object.assign(mocks.product, { brand: 'Apple', model: 'iPhone 15 Pro', storage: '256GB', category: 'PHONE_USED', deviceOrigin: 'THAI', financePrice: '19400', prices: [
@@ -200,10 +221,14 @@ describe('POS price selection', () => {
     await selectProduct();
     await userEvent.click(screen.getByRole('button', { name: 'เลือกลูกค้าทดสอบ' }));
     await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
-    await userEvent.selectOptions(screen.getByLabelText(/บริษัทไฟแนนซ์/), 'GFIN');
-    await waitFor(() => expect(priceInput()).toHaveValue('19,400'));
-    await waitFor(() => expect(screen.getAllByText('22,239 ฿').length).toBe(2));
-    expect(screen.getByLabelText('เงินดาวน์ที่ลูกค้าจ่ายจริง')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText('บริษัทไฟแนนซ์ *')).toHaveValue('GFIN');
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith('/sales/gfin-quote', expect.objectContaining({ netAmount: 19400 })),
+    );
+    await waitFor(() => expect(summary().getByText('22,239 ฿')).toBeVisible());
+    // The system-calculated down is not a form field any more (it lives in the summary).
+    expect(screen.queryByLabelText('เงินดาวน์ที่ลูกค้าจ่ายจริง')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('25');
     await userEvent.click(screen.getByRole('button', { name: 'บันทึกการขาย' }));
     await userEvent.click(screen.getByRole('button', { name: 'ยืนยันบันทึกการขาย' }));
     await waitFor(() => expect(mocks.post).toHaveBeenCalledWith('/sales', expect.objectContaining({ sellingPrice: 19400, downPayment: 0, financeAmount: 19400, gfinDownPct: 25, gfinExpectedTransfer: 22239.00 })));
@@ -215,8 +240,8 @@ describe('POS price selection', () => {
     await userEvent.click(screen.getByRole('button', { name: /ไปสร้างสัญญาผ่อนชำระ/ }));
     expect(screen.getByText(/ราคา ส่วนลด เครดิตเทิร์น/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'กลับมาแก้ไข' }));
-    expect(priceInput()).toHaveValue('9,000');
     await userEvent.click(screen.getByRole('button', { name: /ไปสร้างสัญญาผ่อนชำระ/ }));
+    expect(screen.getByText(/ราคาใน POS 9,000 บาท/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'ไปสร้างสัญญาด้วยข้อมูลนี้' }));
     expect(screen.getByLabelText('current location')).toHaveTextContent(
       '/contracts/create?customerId=c1&productId=p1',
@@ -251,7 +276,6 @@ describe('POS price selection', () => {
   it('initializes CASH from the cash price and submits that exact amount', async () => {
     renderPOS();
     await selectProduct();
-    expect(priceInput()).toHaveValue('9,000');
     await userEvent.click(screen.getByRole('button', { name: 'เลือกลูกค้าทดสอบ' }));
     await userEvent.click(screen.getByRole('button', { name: 'เพิ่มของแถมทดสอบ' }));
     await userEvent.click(screen.getByRole('button', { name: 'บันทึกการขาย' }));
@@ -273,61 +297,146 @@ describe('POS price selection', () => {
     );
   });
 
-  it('reselects the default price on an intentional sale-type change', async () => {
+  it('CASH: the cash price is used without any price field or price button', async () => {
+    renderPOS();
+    await selectProduct();
+    await selectCustomer();
+    expect(screen.queryByLabelText(/^ราคาขาย/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ราคาเงินสด/ })).not.toBeInTheDocument();
+    await userEvent.click(saveButton());
+    await userEvent.click(screen.getByRole('button', { name: 'ยืนยันบันทึกการขาย' }));
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith('/sales', expect.objectContaining({ saleType: 'CASH', sellingPrice: 9000 })),
+    );
+  });
+
+  it('ไฟแนนซ์นอก selects the active GFIN company by itself and quotes the finance price', async () => {
+    serveCompanies([{ id: 'f1', name: 'GFIN', isActive: true }]);
+    mocks.post.mockImplementation(async (path: string, body: { netAmount: number; downPct?: number }) =>
+      path === '/sales/gfin-quote' ? { data: gfinQuote(body) } : saleResponse,
+    );
     renderPOS();
     await selectProduct();
     await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
-    expect(priceInput()).toHaveValue('10,000');
+    expect(screen.getByLabelText('บริษัทไฟแนนซ์ *')).toHaveValue('GFIN');
+    // No finance column → the BESTCHOICE instalment price (10,000), never the cash price.
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith('/sales/gfin-quote', expect.objectContaining({ netAmount: 10000 })),
+    );
+    await waitFor(() => expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('25'));
+    expect(screen.getByText(/ระบบคิดเงินดาวน์และยอดที่ GFIN โอนให้เอง/)).toBeVisible();
+    await userEvent.selectOptions(screen.getByLabelText('ดาวน์ตามสัญญา GFIN'), '30');
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith('/sales/gfin-quote', expect.objectContaining({ netAmount: 10000, downPct: 30 })),
+    );
+    await waitFor(() => expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('30'));
+  });
+
+  it('no active GFIN company: the company stays empty and the sale cannot be saved (Review Focus 3)', async () => {
+    serveCompanies([
+      { id: 'f1', name: 'GFIN', isActive: false },
+      { id: 'f2', name: 'ไฟแนนซ์ทดสอบ', isActive: true },
+    ]);
+    renderPOS();
+    await selectProduct();
+    await selectCustomer();
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    expect(screen.getByLabelText('บริษัทไฟแนนซ์ *')).toHaveValue('');
+    expect(saveButton()).toBeDisabled();
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it('another finance company: the down payment is typed by hand and the price matches GFIN', async () => {
+    serveCompanies([
+      { id: 'f1', name: 'GFIN', isActive: true },
+      { id: 'f2', name: 'ไฟแนนซ์ทดสอบ', isActive: true },
+    ]);
+    mocks.post.mockImplementation(async (path: string, body: { netAmount: number; downPct?: number }) =>
+      path === '/sales/gfin-quote' ? { data: gfinQuote(body) } : saleResponse,
+    );
+    renderPOS();
+    await selectProduct();
+    await selectCustomer();
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    await userEvent.selectOptions(screen.getByLabelText('บริษัทไฟแนนซ์ *'), 'ไฟแนนซ์ทดสอบ');
+    expect(screen.queryByLabelText('ดาวน์ตามสัญญา GFIN')).not.toBeInTheDocument();
+    const down = screen.getByLabelText('เงินดาวน์');
+    expect(down).not.toHaveAttribute('readonly');
+    await userEvent.clear(down);
+    await userEvent.type(down, '1000');
+    await userEvent.click(saveButton());
+    await userEvent.click(screen.getByRole('button', { name: 'ยืนยันบันทึกการขาย' }));
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith(
+        '/sales',
+        expect.objectContaining({
+          saleType: 'EXTERNAL_FINANCE',
+          financeCompany: 'ไฟแนนซ์ทดสอบ',
+          sellingPrice: 10000,
+          downPayment: 1000,
+          financeAmount: 9000,
+        }),
+      ),
+    );
+  });
+
+  it('more than 7 active finance companies use the searchable Combobox', async () => {
+    serveCompanies([
+      { id: 'f1', name: 'GFIN', isActive: true },
+      ...Array.from({ length: 7 }, (_, i) => ({ id: `o${i}`, name: `ไฟแนนซ์ทดสอบ ${i + 1}`, isActive: true })),
+    ]);
+    renderPOS();
+    await selectProduct();
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    const trigger = screen.getByRole('combobox', { name: 'บริษัทไฟแนนซ์ *' });
+    expect(trigger).toHaveAttribute('data-slot', 'combobox-trigger');
+    expect(trigger).toHaveTextContent('GFIN');
+    await pickComboOption(userEvent.setup(), 'บริษัทไฟแนนซ์ *', 'ไฟแนนซ์ทดสอบ 3');
+    expect(screen.getByRole('combobox', { name: 'บริษัทไฟแนนซ์ *' })).toHaveTextContent('ไฟแนนซ์ทดสอบ 3');
+    expect(screen.getByLabelText('เงินดาวน์')).toBeInTheDocument();
+  });
+
+  it('a device with neither a finance nor an instalment price cannot be sold on finance (Review Focus 4)', async () => {
+    serveCompanies([{ id: 'f1', name: 'GFIN', isActive: true }]);
+    mocks.product.prices = mocks.product.prices.filter((p) => p.id === 'cash');
+    renderPOS();
+    await selectProduct();
+    await selectCustomer();
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    expect(screen.getByLabelText('บริษัทไฟแนนซ์ *')).toHaveValue('GFIN');
+    expect(saveButton()).toBeDisabled();
+    await userEvent.click(saveButton());
+    expect(postedSales()).toHaveLength(0);
+    // No silent fallback to the cash price: nothing is quoted either.
+    expect(mocks.post).not.toHaveBeenCalledWith('/sales/gfin-quote', expect.anything());
+  });
+
+  it('keeps a typed discount across a sale-type switch while the price follows the type', async () => {
+    renderPOS();
+    await selectProduct();
+    const discount = screen.getByLabelText('ส่วนลด');
+    await userEvent.clear(discount);
+    await userEvent.type(discount, '500');
+    expect(summary().getByText('9,000 ฿')).toBeVisible();
+    expect(summary().getByText('8,500 ฿')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    expect(screen.getByLabelText('ส่วนลด')).toHaveValue('500');
+    expect(summary().getByText('10,000 ฿')).toBeVisible();
+    expect(summary().queryByText('9,000 ฿')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'เงินสด' }));
-    expect(priceInput()).toHaveValue('9,000');
-  });
-
-  it('prefers the cash column without highlighting a mismatched price row', async () => {
-    Object.assign(mocks.product, { cashPrice: '8500', installmentPrice: '10000' });
-    renderPOS();
-    await selectProduct();
-    expect(priceInput()).toHaveValue('8,500');
-    expect(screen.getByRole('button', { name: /ราคาเงินสด/ })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    expect(screen.getByRole('button', { name: /ราคาผ่อน BESTCHOICE/ })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-  });
-
-  it('does not highlight a loan row just because it has the same amount as cash', async () => {
-    mocks.product.prices[0].amount = '9000';
-    renderPOS();
-    await selectProduct();
-    expect(screen.getByRole('button', { name: /ราคาเงินสด/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    expect(screen.getByRole('button', { name: /ราคาผ่อน BESTCHOICE/ })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    expect(screen.getByLabelText('ส่วนลด')).toHaveValue('500');
+    expect(summary().getByText('9,000 ฿')).toBeVisible();
+    expect(summary().getByText('8,500 ฿')).toBeVisible();
   });
 
   it('shows a missing cash price and prevents submitting a zero-price sale', async () => {
     mocks.product.prices = mocks.product.prices.slice(0, 1);
     renderPOS();
     await selectProduct();
-    await userEvent.click(screen.getByRole('button', { name: 'เลือกลูกค้าทดสอบ' }));
-    expect(priceInput()).toHaveValue('0');
-    expect(screen.getByText(/ยังไม่ได้ตั้งราคาเงินสด/)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'บันทึกการขาย' })).toBeDisabled();
-  });
-
-  it('keeps an explicitly selected price when the customer changes', async () => {
-    renderPOS();
-    await selectProduct();
-    await userEvent.click(screen.getByRole('button', { name: /ราคาผ่อน BESTCHOICE/ }));
-    expect(priceInput()).toHaveValue('10,000');
-    await userEvent.click(screen.getByRole('button', { name: 'เลือกลูกค้าทดสอบ' }));
-    expect(priceInput()).toHaveValue('10,000');
+    await selectCustomer();
+    expect(saveButton()).toBeDisabled();
+    await userEvent.click(saveButton());
+    expect(mocks.post).not.toHaveBeenCalled();
   });
 
   it('clears incompatible gifts when switching model within the same branch', async () => {
@@ -343,7 +452,7 @@ describe('POS price selection', () => {
   it('uses the newly selected device cash price while preserving the existing discount', async () => {
     renderPOS();
     await selectProduct();
-    const discount = screen.getAllByRole('spinbutton')[1];
+    const discount = screen.getByLabelText('ส่วนลด');
     await userEvent.clear(discount);
     await userEvent.type(discount, '100');
     mocks.product = {
@@ -353,35 +462,51 @@ describe('POS price selection', () => {
       prices: [{ id: 'p2-cash', label: 'ราคาเงินสด', amount: '8000', isDefault: true }],
     };
     await selectProduct();
-    expect(priceInput()).toHaveValue('8,000');
-    expect(discount).toHaveValue('100');
-    expect(screen.getByRole('button', { name: /ราคาเงินสด/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
+    expect(screen.getByLabelText('ส่วนลด')).toHaveValue('100');
+    expect(summary().getByText('7,900 ฿')).toBeVisible();
+    await selectCustomer();
+    await userEvent.click(saveButton());
+    await userEvent.click(screen.getByRole('button', { name: 'ยืนยันบันทึกการขาย' }));
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith(
+        '/sales',
+        expect.objectContaining({ productId: 'p2', sellingPrice: 8000, discount: 100 }),
+      ),
     );
   });
 
-  it('keeps the discount chips 6px below the discount field (FormItem has no stacked gap)', async () => {
+  it('discount % chips are 44px touch targets on the discount row', async () => {
     renderPOS();
     await selectProduct();
-    const chips = screen.getByRole('button', { name: '5%' }).parentElement;
-    expect(chips).toHaveClass('flex', 'gap-1', 'mt-1.5');
-    expect(chips).not.toHaveClass('mt-1');
-  });
-
-  it('one label size in the "ราคาและรับเงิน" card: price picker, FormLabels and TenderInput labels are all style A (spec §9)', async () => {
-    renderPOS();
-    await selectProduct();
-    const card = screen.getByText('3. ราคาและรับเงิน').closest('[data-slot="card"]') as HTMLElement;
-    expect(within(card).getByLabelText('วิธีรับเงิน')).toBeInTheDocument(); // TenderInput is in this card
-    const labels = [...card.querySelectorAll('label')];
-    expect(labels.map((l) => l.textContent?.trim())).toEqual(
-      expect.arrayContaining(['เลือกราคาขาย (จากระบบ) *', 'ส่วนลด', 'วิธีรับเงิน', 'จำนวนเงิน', 'ลูกค้ายื่นเงินมา']),
-    );
-    for (const label of labels) {
-      expect(label, label.textContent ?? '').toHaveClass(...formLabelClass.split(' '));
-      expect(label, label.textContent ?? '').not.toHaveClass('text-xs');
+    for (const name of ['0%', '5%', '10%']) {
+      expect(screen.getByRole('button', { name })).toHaveClass('min-h-11', 'min-w-[52px]');
     }
+    await userEvent.click(screen.getByRole('button', { name: '10%' }));
+    expect(screen.getByLabelText('ส่วนลด')).toHaveValue('900');
+    expect(screen.getByRole('button', { name: '10%' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('one label size in the "ส่วนลดและรับเงิน" card: FormLabels, finance fields and TenderInput labels are all style A (spec §9)', async () => {
+    serveCompanies([{ id: 'f1', name: 'GFIN', isActive: true }]);
+    mocks.post.mockImplementation(async (path: string, body: { netAmount: number; downPct?: number }) =>
+      path === '/sales/gfin-quote' ? { data: gfinQuote(body) } : saleResponse,
+    );
+    renderPOS();
+    await selectProduct();
+    const card = screen.getByText('4. ส่วนลดและรับเงิน').closest('[data-slot="card"]') as HTMLElement;
+    const expectStyleA = (expected: string[]) => {
+      const labels = [...card.querySelectorAll('label')];
+      expect(labels.map((l) => l.textContent?.trim())).toEqual(expect.arrayContaining(expected));
+      for (const label of labels) {
+        expect(label, label.textContent ?? '').toHaveClass(...formLabelClass.split(' '));
+        expect(label, label.textContent ?? '').not.toHaveClass('text-xs');
+      }
+    };
+    expect(within(card).getByLabelText('วิธีรับเงิน')).toBeInTheDocument(); // TenderInput is in this card
+    expectStyleA(['ส่วนลด', 'วิธีรับเงิน', 'จำนวนเงิน', 'ลูกค้ายื่นเงินมา']);
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    await waitFor(() => expect(within(card).getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('25'));
+    expectStyleA(['ส่วนลด', 'บริษัทไฟแนนซ์ *', 'เลขที่สัญญา', 'ดาวน์ตามสัญญา GFIN']);
   });
 });
 

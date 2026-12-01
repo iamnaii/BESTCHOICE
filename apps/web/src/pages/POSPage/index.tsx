@@ -20,16 +20,12 @@ import { ArrowRight } from '@/lib/icons';
 import { createPortal } from 'react-dom';
 import { tenderMethodsLabel } from '@/components/tender/tender-utils';
 import { posSaleSchema, type PosSaleFormData } from '@/lib/schemas';
+import { externalFinanceApi, externalFinanceKeys } from '@/lib/api/external-finance';
 import type { Product, Customer } from './types';
 import SaleDoneDialog, { type DoneSale } from './components/SaleDoneDialog';
-import {
-  CASH_LABEL,
-  FINANCE_LABEL,
-  INSTALLMENT_LABEL,
-  getPositiveDisplayPrices,
-  getGfinSalePrice,
-  normalizePositive,
-} from '@/utils/getDisplayPrices';
+import { CASH_LABEL, FINANCE_LABEL } from '@/utils/getDisplayPrices';
+import { resolvePosPrice, type PosPrice, type PosSaleType } from './posPrice';
+import { resolveSaveBlocker } from './saveBlocker';
 
 import ProductSearch from './components/ProductSearch';
 import BundleSearch from '@/components/bundle/BundleSearch';
@@ -40,24 +36,15 @@ import SaleSummary from './components/SaleSummary';
 
 // Only show CASH and EXTERNAL_FINANCE in POS (INSTALLMENT requires formal contract via /contracts/create)
 const posSaleTypes = Object.entries(saleTypeConfig).filter(([type]) => type !== 'INSTALLMENT') as [
-  SaleType,
+  PosSaleType,
   (typeof saleTypeConfig)[SaleType],
 ][];
 
-function defaultPrice(product: Product, saleType: SaleType) {
-  const displayed = getPositiveDisplayPrices(product);
-  const cash = normalizePositive(displayed.cash);
-  const installment = normalizePositive(displayed.installment);
-  const useCash = saleType === 'CASH' || installment === null;
-  const amount = (useCash ? cash : installment) ?? 0;
-  const label = useCash ? CASH_LABEL : INSTALLMENT_LABEL;
-  const prefix = useCash ? CASH_LABEL : 'ราคาผ่อน';
-  const matchingRows = product.prices.filter((price) => normalizePositive(price.amount) === amount);
-  const matching =
-    matchingRows.find((price) => price.label === label) ??
-    matchingRows.find((price) => price.label.startsWith(prefix) && price.label !== FINANCE_LABEL);
-  return { amount, priceId: matching?.id ?? '' };
-}
+/** Price row label of a sale type before a device is chosen (same labels `resolvePosPrice` returns). */
+const NO_DEVICE_PRICE_LABEL: Record<PosSaleType, string> = {
+  CASH: CASH_LABEL,
+  EXTERNAL_FINANCE: FINANCE_LABEL,
+};
 
 export default function POSPage() {
   useDocumentTitle('ขายสินค้า');
@@ -66,7 +53,7 @@ export default function POSPage() {
   const navigate = useNavigate();
 
   // Sale type (kept as separate state — drives conditional UI sections)
-  const [saleType, setSaleType] = useState<SaleType>('CASH');
+  const [saleType, setSaleType] = useState<PosSaleType>('CASH');
   const [handoffOpen, setHandoffOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   // ก้อน 4: ใบขายที่เพิ่งบันทึก — เปิดกล่องพิมพ์ใบเสร็จ/ส่ง LINE ก่อนเคลียร์ฟอร์ม
@@ -85,9 +72,6 @@ export default function POSPage() {
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [tradeInCreditId, setTradeInCreditId] = useState('');
   const [tradeInCredit, setTradeInCredit] = useState<AvailableTradeInCredit | null>(null);
-
-  // Price selection UI state (not submitted directly — maps to sellingPrice via form)
-  const [selectedPriceId, setSelectedPriceId] = useState('');
 
   // Sale form — replaces individual useState for sale detail fields
   const saleForm = useForm<PosSaleFormData>({
@@ -117,24 +101,63 @@ export default function POSPage() {
     tendersResetRef.current();
   }, [selectedCustomer?.id, selectedProduct?.id, saleType]);
 
-  const sellingPrice = String(saleForm.watch('sellingPrice') || 0);
+  // ราคามาจากประเภทการขายเท่านั้น — ไม่มีการเลือก และไม่ถอยไปใช้ราคาของประเภทอื่น (spec 4.2)
+  const price: PosPrice = useMemo(
+    () =>
+      selectedProduct
+        ? resolvePosPrice(selectedProduct, saleType)
+        : { amount: null, label: NO_DEVICE_PRICE_LABEL[saleType] },
+    [selectedProduct, saleType],
+  );
+  // The form's sellingPrice mirrors `price` for the schema and the POST (no price = 0: the save
+  // blocker keeps the button off, so nothing is posted).
+  useEffect(() => {
+    saleForm.setValue('sellingPrice', price.amount ?? 0, { shouldValidate: price.amount !== null });
+  }, [selectedProduct?.id, saleType, price.amount]);
+
+  // Read the price from `price`, not the form: the form catches up one render later, and in that
+  // render a type switch would otherwise quote GFIN with the other type's price.
+  const sellingPrice = String(price.amount ?? 0);
   const discount = String(saleForm.watch('discount') || 0);
   const amountReceived = String(saleForm.watch('amountReceived') || '');
   const downPayment = String(saleForm.watch('downPayment') || 0);
   const contractNumber = saleForm.watch('contractNumber') ?? '';
   const financeCompany = saleForm.watch('financeCompany') ?? '';
   const isGfin = saleType === 'EXTERNAL_FINANCE' && isGfinCompany(financeCompany);
+
   const [gfinDownPct, setGfinDownPct] = useState<number | undefined>();
+  // Another device, or moving in/out of GFIN → back to GFIN's default down %.
   useEffect(() => {
     setGfinDownPct(undefined);
-    if (isGfin && selectedProduct) {
-      const amount = getGfinSalePrice(selectedProduct);
-      const label = normalizePositive(selectedProduct.financePrice) !== null ? FINANCE_LABEL : INSTALLMENT_LABEL;
-      const price = selectedProduct.prices.find(p => p.label === label && normalizePositive(p.amount) === amount);
-      setSelectedPriceId(price?.id ?? '');
-      saleForm.setValue('sellingPrice', amount ?? 0);
-    }
   }, [isGfin, selectedProduct?.id]);
+
+  // กด "ไฟแนนซ์นอก" → เลือกบริษัท GFIN ที่เปิดใช้ให้เอง (เปลี่ยนได้) · ไม่มี GFIN = ปล่อยว่าง (spec 4.6)
+  const financeCompaniesQuery = useQuery({
+    queryKey: externalFinanceKeys.companies,
+    queryFn: externalFinanceApi.listCompanies,
+    staleTime: 5 * 60 * 1000,
+  });
+  const activeGfinCompany = financeCompaniesQuery.data?.find(
+    (c) => c.isActive && isGfinCompany(c.name),
+  )?.name;
+  // The button was pressed before the company list arrived — finish the preselect when it does.
+  const gfinPreselectPendingRef = useRef(false);
+  const preselectGfin = () => {
+    if (!financeCompaniesQuery.data) {
+      gfinPreselectPendingRef.current = true;
+      return;
+    }
+    if (activeGfinCompany) {
+      saleForm.setValue('financeCompany', activeGfinCompany, { shouldValidate: true });
+    }
+  };
+  useEffect(() => {
+    if (!gfinPreselectPendingRef.current || !financeCompaniesQuery.data) return;
+    gfinPreselectPendingRef.current = false;
+    if (saleType === 'EXTERNAL_FINANCE' && !saleForm.getValues('financeCompany') && activeGfinCompany) {
+      saleForm.setValue('financeCompany', activeGfinCompany, { shouldValidate: true });
+    }
+  }, [financeCompaniesQuery.data]);
 
   // Calculations
   const netAmount = useMemo(() => {
@@ -184,45 +207,16 @@ export default function POSPage() {
     return ids;
   }, [bundleProducts, selectedProduct]);
 
-  const applyDefaultPrice = (product: Product, type: SaleType) => {
-    const price = defaultPrice(product, type);
-    setSelectedPriceId(price.priceId);
-    saleForm.setValue('sellingPrice', price.amount, { shouldValidate: true });
-  };
-
-  // Only intentional product/type selections reset the price, not re-renders
-  // or customer changes after the salesperson chose another system price.
+  // The price follows the device + sale type (effect above), so selecting only swaps the device.
   const handleSelectProduct = (product: Product) => {
-    // The finance chip mirrors the product column, just like the stock quote.
-    // Rebuild it so a stale/missing price row cannot restore a different down payment.
-    const financePrice = normalizePositive(product.financePrice);
-    const financeRow = product.prices.find(p => p.label === FINANCE_LABEL);
-    const prices = product.prices.filter(p => p.label !== FINANCE_LABEL);
-    if (financePrice !== null) prices.push({
-      id: financeRow?.id ?? `finance-${product.id}`,
-      label: FINANCE_LABEL,
-      amount: String(financePrice),
-      isDefault: financeRow?.isDefault ?? false,
-    });
-    const pricedProduct = { ...product, prices };
     setBundleProducts((prev) =>
       prev.filter(
         (gift) => gift.branchId === product.branchId && isAccessoryCompatible(gift, product),
       ),
     );
     setBundleSearch('');
-    setSelectedProduct(pricedProduct);
+    setSelectedProduct(product);
     setProductSearch('');
-    applyDefaultPrice(pricedProduct, saleType);
-  };
-
-  // Handle price selection from product prices
-  const handlePriceSelect = (priceId: string) => {
-    const price = selectedProduct?.prices.find((p) => p.id === priceId);
-    if (price) {
-      setSelectedPriceId(priceId);
-      saleForm.setValue('sellingPrice', parseFloat(price.amount), { shouldValidate: true });
-    }
   };
 
   // Bundle handlers
@@ -312,7 +306,6 @@ export default function POSPage() {
     setSelectedProduct(null);
     setSelectedCustomer(null);
     setBundleProducts([]);
-    setSelectedPriceId('');
     setProductSearch('');
     setCustomerSearch('');
     setBundleSearch('');
@@ -329,13 +322,25 @@ export default function POSPage() {
     });
   };
 
-  const canSubmit =
-    !!selectedProduct &&
-    !!selectedCustomer &&
-    Number(sellingPrice) > 0 &&
-    creditReady &&
-    (!isGfin || (!!gfinCalculation && !gfinError && new Decimal(gfinCalculation.downAmountActual).eq(Number(downPayment)))) &&
-    tenders.status.ready;
+  // GFIN is ready only when the shown quote is current and its down is the one in the form.
+  const gfinReady =
+    !!gfinCalculation &&
+    !gfinError &&
+    new Decimal(gfinCalculation.downAmountActual).eq(Number(downPayment));
+  const blocker = resolveSaveBlocker({
+    hasProduct: !!selectedProduct,
+    hasCustomer: !!selectedCustomer,
+    saleType,
+    priceAmount: price.amount,
+    creditReady,
+    financeCompany,
+    isGfin,
+    gfinReady,
+    gfinError,
+    tenderReady: tenders.status.ready,
+    tenderLabel: tenders.status.label,
+  });
+  const canSubmit = blocker === null;
   const reviewSale = async () => {
     if (!canSubmit || createSaleMutation.isPending) return;
     if (await saleForm.trigger()) setReviewOpen(true);
@@ -364,8 +369,8 @@ export default function POSPage() {
             onClick={() => {
               if (type === saleType) return;
               setSaleType(type);
-              saleForm.setValue('saleType', type as 'CASH' | 'EXTERNAL_FINANCE');
-              if (selectedProduct) applyDefaultPrice(selectedProduct, type);
+              saleForm.setValue('saleType', type);
+              if (type === 'EXTERNAL_FINANCE') preselectGfin();
             }}
             className={`min-h-11 rounded-lg border px-4 text-sm font-semibold leading-snug focus-visible:outline-2 focus-visible:outline-ring ${saleType === type ? 'border-primary bg-primary/10 text-primary' : 'border-input bg-card text-muted-foreground hover:bg-muted'}`}
           >
@@ -440,20 +445,11 @@ export default function POSPage() {
           <SaleDetailsForm
             saleForm={saleForm}
             saleType={saleType}
-            selectedProduct={selectedProduct}
-            selectedPriceId={selectedPriceId}
-            onPriceSelect={handlePriceSelect}
-            netAmount={netAmount}
-            cashDue={cashDue}
-            transferAmount={transferAmount}
+            priceAmount={price.amount}
             isGfin={isGfin}
-            gfinCalculation={gfinCalculation}
+            gfinDownPct={gfinCalculation?.downPct ?? gfinDownPct}
             gfinDownOptions={gfinQuery.data?.downOptions ?? []}
             onGfinDownChange={setGfinDownPct}
-            gfinError={gfinError}
-            onGfinRetry={() => { setGfinDownPct(undefined); void gfinQuery.refetch(); }}
-            sellingPrice={sellingPrice}
-            discount={discount}
             tenderDue={tenderDue}
             tenderRows={tenders.rows}
             onTenderChange={tenders.setRows}

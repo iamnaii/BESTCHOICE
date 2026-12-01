@@ -25,8 +25,14 @@ describe('LiffDownloadController', () => {
   let tickets: { issue: jest.Mock; consume: jest.Mock };
   let documents: { getDocumentStream: jest.Mock };
   let controller: LiffDownloadController;
-  let res: { set: jest.Mock; send: jest.Mock; status: jest.Mock; end: jest.Mock };
-  let stream: { pipe: jest.Mock };
+  let res: {
+    set: jest.Mock;
+    send: jest.Mock;
+    status: jest.Mock;
+    end: jest.Mock;
+    once: jest.Mock;
+  };
+  let stream: { pipe: jest.Mock; once: jest.Mock; destroy: jest.Mock };
 
   beforeEach(() => {
     liff = {
@@ -40,13 +46,19 @@ describe('LiffDownloadController', () => {
     };
     moduleRef = { get: jest.fn().mockReturnValue(pdf) };
     tickets = { issue: jest.fn().mockResolvedValue('TICKET'), consume: jest.fn() };
-    stream = { pipe: jest.fn() };
+    stream = { pipe: jest.fn(), once: jest.fn(), destroy: jest.fn() };
     documents = {
       getDocumentStream: jest
         .fn()
         .mockResolvedValue({ stream, filename: 'ใบเสร็จ.pdf', contentType: 'application/pdf' }),
     };
-    res = { set: jest.fn(), send: jest.fn(), status: jest.fn().mockReturnThis(), end: jest.fn() };
+    res = {
+      set: jest.fn(),
+      send: jest.fn(),
+      status: jest.fn().mockReturnThis(),
+      end: jest.fn(),
+      once: jest.fn(),
+    };
     controller = new LiffDownloadController(
       liff as never,
       tickets as never,
@@ -103,7 +115,9 @@ describe('LiffDownloadController', () => {
       expect(res.set).toHaveBeenCalledWith({
         'Content-Type': 'application/pdf',
         'Content-Disposition': `inline; filename="${encodeURIComponent('ใบเสร็จ.pdf')}"`,
+        'X-Content-Type-Options': 'nosniff',
       });
+      expect(stream.once).toHaveBeenCalledWith('error', expect.any(Function));
       expect(stream.pipe).toHaveBeenCalledWith(res);
     });
 

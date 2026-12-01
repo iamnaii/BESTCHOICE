@@ -152,4 +152,93 @@ describe('LIFF download GET ?dl= over HTTP (HEAD/prefetch ไม่เผาต�
     expect(get.headers['content-type']).toContain('application/pdf');
     expect(liff.assertOwnSaleReceipt).toHaveBeenCalledWith(LINE, SALE);
   });
+
+  describe('สตรีมจาก storage ล้ม/ถูกยกเลิก (hotfix)', () => {
+    const uncaught = jest.fn();
+    beforeEach(() => process.on('uncaughtException', uncaught));
+    afterEach(() => {
+      process.off('uncaughtException', uncaught);
+      uncaught.mockClear();
+    });
+
+    it('(a) สตรีม error ก่อนมีข้อมูล → 503 JSON ไม่มี Content-Disposition · โปรเซสไม่ล่ม', async () => {
+      const ticket = await tickets.issue(LINE, 'receipt', RECEIPT);
+      documents.getDocumentStream.mockResolvedValueOnce({
+        stream: new Readable({
+          read() {
+            this.destroy(new Error('storage down'));
+          },
+        }),
+        filename: 'x.pdf',
+        contentType: 'application/pdf',
+      });
+      const res = await request(app.getHttpServer()).get(receiptUrl(ticket));
+      expect(res.status).toBe(503);
+      expect(res.headers['content-disposition']).toBeUndefined();
+      expect(JSON.stringify(res.body)).toContain('ดาวน์โหลดเอกสารไม่สำเร็จ');
+      expect(uncaught).not.toHaveBeenCalled();
+    });
+
+    it('(b) error หลังส่งไปแล้วบางส่วน → ตัดการเชื่อมต่อ ไม่ค้าง', async () => {
+      const ticket = await tickets.issue(LINE, 'receipt', RECEIPT);
+      let n = 0;
+      documents.getDocumentStream.mockResolvedValueOnce({
+        stream: new Readable({
+          read() {
+            if (n++ === 0) this.push(Buffer.from('%PDF-1.4 part'));
+            else setTimeout(() => this.destroy(new Error('mid-transfer')), 20);
+          },
+        }),
+        filename: 'x.pdf',
+        contentType: 'application/pdf',
+      });
+      await expect(
+        request(app.getHttpServer()).get(receiptUrl(ticket)).buffer(true),
+      ).rejects.toBeDefined();
+      expect(uncaught).not.toHaveBeenCalled();
+    });
+
+    it('(c) ลูกค้าตัดการเชื่อมต่อ → สตรีมต้นทางถูก destroy', async () => {
+      const ticket = await tickets.issue(LINE, 'receipt', RECEIPT);
+      const src = new Readable({
+        read() {
+          this.push(Buffer.alloc(16 * 1024));
+        },
+      });
+      documents.getDocumentStream.mockResolvedValueOnce({
+        stream: src,
+        filename: 'x.pdf',
+        contentType: 'application/pdf',
+      });
+      await new Promise<void>((resolve) => {
+        const r = request(app.getHttpServer()).get(receiptUrl(ticket)).buffer(false);
+        r.parse((res) => {
+          res.once('data', () => {
+            (res as unknown as { destroy: () => void }).destroy();
+            resolve();
+          });
+        }).end(() => undefined);
+      });
+      await new Promise((r) => setTimeout(r, 200));
+      expect(src.destroyed).toBe(true);
+    });
+
+    it('(d) PDF = inline · ไม่ใช่ PDF = attachment · nosniff ทั้งคู่', async () => {
+      const t1 = await tickets.issue(LINE, 'receipt', RECEIPT);
+      const pdf = await request(app.getHttpServer()).get(receiptUrl(t1));
+      expect(pdf.headers['content-disposition']).toMatch(/^inline/);
+      expect(pdf.headers['x-content-type-options']).toBe('nosniff');
+
+      const t2 = await tickets.issue(LINE, 'contract-document', CONTRACT);
+      documents.getDocumentStream.mockResolvedValueOnce({
+        stream: Readable.from([Buffer.from('<html>x</html>')]),
+        filename: 'c.html',
+        contentType: 'text/html; charset=utf-8',
+      });
+      const html = await request(app.getHttpServer()).get(contractUrl(t2));
+      expect(html.status).toBe(200);
+      expect(html.headers['content-disposition']).toMatch(/^attachment/);
+      expect(html.headers['x-content-type-options']).toBe('nosniff');
+    });
+  });
 });

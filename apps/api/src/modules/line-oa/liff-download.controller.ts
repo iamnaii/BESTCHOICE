@@ -163,10 +163,26 @@ export class LiffDownloadController {
     );
     const { stream, filename, contentType } =
       await this.documentsService.getDocumentStream(documentId);
+    // เฉพาะ PDF เปิดในแท็บได้ — ชนิดอื่น (เช่น HTML สัญญาเก่า) ต้องดาวน์โหลด ไม่ให้ render บนโดเมนเว็บ
+    const disposition = /^application\/pdf(?:\s*;|$)/i.test(contentType) ? 'inline' : 'attachment';
     res.set({
       'Content-Type': contentType,
-      'Content-Disposition': `inline; filename="${encodeURIComponent(filename)}"`,
+      'Content-Disposition': `${disposition}; filename="${encodeURIComponent(filename)}"`,
+      'X-Content-Type-Options': 'nosniff',
     });
+    // สตรีมจาก storage อาจล้มกลางทาง — ไม่มี listener = uncaught exception ล้มทั้ง instance
+    stream.once('error', (err) => {
+      this.logger.warn(`LIFF download stream failed: ${(err as Error)?.message ?? err}`);
+      if (res.headersSent) {
+        res.destroy();
+      } else {
+        res.removeHeader('Content-Disposition');
+        res.removeHeader('Content-Type');
+        res.status(503).json({ message: 'ดาวน์โหลดเอกสารไม่สำเร็จ กรุณาลองใหม่' });
+      }
+    });
+    // ลูกค้าตัดการเชื่อมต่อ — ปิดสตรีมต้นทางไม่ให้ socket ค้าง
+    res.once('close', () => stream.destroy());
     stream.pipe(res);
   }
 }

@@ -169,7 +169,7 @@ describe('POS price selection', () => {
     await userEvent.selectOptions(screen.getByLabelText(/บริษัทไฟแนนซ์/), 'GFIN');
     await waitFor(() => expect(priceInput()).toHaveValue(base.toLocaleString('en-US')));
     await waitFor(() => expect(screen.getByLabelText('เงินดาวน์ที่ลูกค้าจ่ายจริง')).toHaveValue(down));
-    expect(screen.getAllByText('16,201.25 ฿')).toHaveLength(2);
+    expect(screen.getAllByText('16,202 ฿')).toHaveLength(2);
     if (financePrice) {
       const financeButton = screen.getByRole('button', { name: /ราคาผ่อนไฟแนนซ์/ });
       expect(financeButton).toHaveTextContent('15,000');
@@ -202,11 +202,11 @@ describe('POS price selection', () => {
     await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
     await userEvent.selectOptions(screen.getByLabelText(/บริษัทไฟแนนซ์/), 'GFIN');
     await waitFor(() => expect(priceInput()).toHaveValue('19,400'));
-    await waitFor(() => expect(screen.getAllByText('22,238.75 ฿').length).toBe(2));
+    await waitFor(() => expect(screen.getAllByText('22,239 ฿').length).toBe(2));
     expect(screen.getByLabelText('เงินดาวน์ที่ลูกค้าจ่ายจริง')).toHaveAttribute('readonly');
     await userEvent.click(screen.getByRole('button', { name: 'บันทึกการขาย' }));
     await userEvent.click(screen.getByRole('button', { name: 'ยืนยันบันทึกการขาย' }));
-    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith('/sales', expect.objectContaining({ sellingPrice: 19400, downPayment: 0, financeAmount: 19400, gfinDownPct: 25, gfinExpectedTransfer: 22238.75 })));
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith('/sales', expect.objectContaining({ sellingPrice: 19400, downPayment: 0, financeAmount: 19400, gfinDownPct: 25, gfinExpectedTransfer: 22239.00 })));
   });
   it('preserves selected customer/product on handoff after disclosing non-transferable conditions', async () => {
     renderPOS();

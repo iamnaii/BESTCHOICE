@@ -926,6 +926,13 @@ export class ContractWorkflowService {
             })
           : [];
 
+        if (contractSaleId) {
+          const giftCost = bundleProducts.reduce((sum, product) => sum.plus(product.costPrice), new Decimal(0));
+          await tx.sale.update({ where: { id: contractSaleId }, data: {
+            costSnapshot: { update: { giftCost } },
+          } });
+        }
+
         await this.shopInventoryTransferTemplate.execute(
           {
             idempotencyKey: `shop-inventory-transfer:${contract.id}`,

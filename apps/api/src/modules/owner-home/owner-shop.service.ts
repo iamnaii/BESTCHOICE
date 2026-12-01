@@ -94,7 +94,8 @@ export class OwnerShopService {
   private async branchSales(now: Date): Promise<OwnerBranchSales[]> {
     const rows = await this.db.$queryRaw<SalesRow[]>`
       WITH eligible AS (
-        SELECT s.id, s.branch_id, s.net_amount, cost.main_product_cost,
+        SELECT s.id, s.branch_id, s.net_amount + s.shop_sale_adjustment AS net_amount,
+          cost.main_product_cost + CASE WHEN cardinality(s.bundle_product_ids) = 0 THEN 0 ELSE cost.gift_cost END AS sale_cost,
           (SELECT count(*) FROM products p
            WHERE ${deviceInSale}) AS units
         FROM sales s
@@ -105,7 +106,7 @@ export class OwnerShopService {
       )
       SELECT b.id, b.name, COALESCE(SUM(e.net_amount),0) AS sales,
         COALESCE(SUM(e.units),0)::bigint AS units, COUNT(e.id) AS bills,
-        COUNT(e.main_product_cost) AS known, SUM(e.net_amount-e.main_product_cost) AS profit
+        COUNT(e.sale_cost) AS known, SUM(e.net_amount-e.sale_cost) AS profit
       FROM branches b JOIN company_info c ON c.id = b.company_id
       LEFT JOIN eligible e ON e.branch_id = b.id
       WHERE c.company_code='SHOP' AND c.deleted_at IS NULL AND b.deleted_at IS NULL

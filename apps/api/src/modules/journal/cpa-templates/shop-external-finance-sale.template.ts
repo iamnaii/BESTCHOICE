@@ -118,11 +118,14 @@ export class ShopExternalFinanceSaleTemplate {
           `(${financed.toFixed(2)}) ต้องเท่ากับ netAmount (${net.toFixed(2)})`,
       );
     }
-    if (input.gfinCalculation && (
-      !new Decimal(input.gfinCalculation.saleNetAmount).eq(net) ||
-      !new Decimal(input.gfinCalculation.downAmountActual).eq(down) ||
-      !new Decimal(input.gfinCalculation.financedAmount).plus(input.gfinCalculation.shopCommissionAmount).eq(grossReceivable) ||
-      !grossReceivable.minus(input.gfinCalculation.contractFee).eq(input.gfinCalculation.netTransferToShop) ||
+    const calculation = input.gfinCalculation;
+    const rawNet = calculation && new Decimal(calculation.financedAmount)
+      .plus(calculation.shopCommissionAmount).minus(calculation.contractFee);
+    if (calculation && rawNet && (
+      !new Decimal(calculation.saleNetAmount).eq(net) ||
+      !new Decimal(calculation.downAmountActual).eq(down) ||
+      rawNet.lt(0) || !(calculation.version === 2 ? rawNet.ceil() : rawNet).eq(calculation.netTransferToShop) ||
+      !grossReceivable.minus(calculation.contractFee).eq(calculation.netTransferToShop) ||
       grossReceivable.lt(0)
     )) throw new BadRequestException('ยอดตั้งลูกหนี้ GFIN ไม่ตรงกับรายละเอียดการคำนวณ');
     for (const code of [

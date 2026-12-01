@@ -1892,14 +1892,14 @@
   {
     "path": "apps/web/src/pages/SalesHistoryPage.tsx",
     "kind": "unicode-symbol",
-    "context": "SalesHistoryPage > columns > call useMemo > call [ { key: 'index', label: '#', render: (_s: Sale, _col: unknown, idx?: number) => ( <span className=\"text-xs text-muted-foreground\">{((salesData?.page ?? 1) - 1)… sha256:1323ec534196fdb87c10399f97db1d3fa36e719982bb9e669bedbd7d439e4e2e > key: 'profit' > render > <span className={`text-sm font-medium ${profit >= 0 ? 'text-success' : 'text-destructive'}`}> > '+'",
+    "context": "SalesHistoryPage > columns > call useMemo > call [ { key: 'index', label: '#', render: (_s: Sale, _col: unknown, idx?: number) => ( <span className=\"text-xs text-muted-foreground\">{((salesData?.page ?? 1) - 1)… sha256:ee4f5bfd370b366526d6bdc9d6bc471780c964b8a391b53a78fa4f98d77c9bdf > key: 'profit' > render > <span className={`text-sm font-medium ${profit >= 0 ? 'text-success' : 'text-destructive'}`}> > '+'",
     "reason": "Numeric signs within transaction history amounts.",
     "category": "content"
   },
   {
     "path": "apps/web/src/pages/SalesHistoryPage.tsx",
     "kind": "unicode-symbol",
-    "context": "SalesHistoryPage > div > div > Card > div > <CardContent className=\"p-5 flex-1\"> > <div className={`text-xl font-bold tabular-nums ${summary.totalProfit >= 0 ? 'text-success' : 'text-destructive'}`}> > '+'",
+    "context": "SalesHistoryPage > div > div > Card > div > <CardContent className=\"p-5 flex-1\"> > <div className={`text-xl font-bold tabular-nums ${summary.totalProfit != null && summary.totalProfit >= 0 ? 'text-success' : 'text-destructive'}`}> > '+'",
     "reason": "Numeric signs within transaction history amounts.",
     "category": "content"
   },

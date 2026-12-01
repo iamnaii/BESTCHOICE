@@ -257,7 +257,7 @@ describe('SalesHistoryPage — ยกเลิกใบขาย', () => {
     await waitFor(() =>
       expect(apiGet).toHaveBeenCalledWith(expect.stringContaining('includeVoided=true')),
     );
-    expect(await screen.findByText(/ยอดสรุปรวมใบที่ยกเลิก/)).toBeInTheDocument();
+    expect(await screen.findByText(/ยอดสรุปนับเฉพาะใบขายที่สำเร็จ/)).toBeInTheDocument();
   });
 
   it('ใบที่ยกเลิกแสดงป้ายพร้อมเหตุผลและคนกด และไม่มีปุ่มยกเลิกซ้ำ', async () => {

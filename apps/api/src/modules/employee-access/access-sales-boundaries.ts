@@ -243,6 +243,7 @@ export class AccessSalesBoundaries implements OnModuleInit {
           'salespersonId',
           'contractStatus',
           'includeVoided',
+          'includeHistory',
           'ownerShopSales',
           'asOf',
           'missingCost',

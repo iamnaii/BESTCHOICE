@@ -146,7 +146,9 @@ export function calcGfinInstallment(input: GfinCalcInput): GfinCalcOutput {
   const totalPayback = months > 0 ? round2(monthlyPayment.mul(months)) : new Decimal(0);
 
   const shopCommissionAmount = round2(financedAmount.mul(shopCommissionPct).div(100));
-  const netTransferToShop = round2(financedAmount.add(shopCommissionAmount).sub(contractFee));
+  const rawTransfer = round2(financedAmount.add(shopCommissionAmount).sub(contractFee));
+  if (rawTransfer.isNegative()) errors.push('ยอดโอนสุทธิ GFIN ติดลบ');
+  const netTransferToShop = rawTransfer.ceil();
   const shopTotalReceived = round2(downAmountActual.add(netTransferToShop));
 
   return {

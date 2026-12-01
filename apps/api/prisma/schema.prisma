@@ -3313,6 +3313,8 @@ model SsoConfig {
 // ============================================================
 
 model Sale {
+  /// Difference between the merchandise net and the proceeds earned by SHOP at sale.
+  shopSaleAdjustment       Decimal                   @default(0) @map("shop_sale_adjustment") @db.Decimal(12, 2)
   /// GFIN settlement at sale time; never recalculate historical sales from current rates.
   gfinCalculation          Json?                     @map("gfin_calculation")
   loyaltyRedemption        LoyaltyRedemption?
@@ -3397,6 +3399,7 @@ model Sale {
 /// Immutable main-device cost at completed sale/contract activation. No guessed legacy backfill.
 /// Stored separately so ordinary Sale responses never expose owner-only cost.
 model SaleCostSnapshot {
+  giftCost         Decimal? @map("gift_cost") @db.Decimal(12, 2)
   saleId          String   @id @map("sale_id")
   mainProductCost Decimal  @map("main_product_cost") @db.Decimal(12, 2)
   recordedAt      DateTime @default(now()) @map("recorded_at")

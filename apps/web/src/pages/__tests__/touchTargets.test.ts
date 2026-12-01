@@ -99,7 +99,7 @@ describe('LineOaSettingsPage.tsx — secret toggles', () => {
 });
 
 describe('SalesHistoryPage.tsx — "กำไรรวม" help trigger', () => {
-  const c = classOf('SalesHistoryPage.tsx', 'กำไรรวม <Info');
+  const c = classOf('SalesHistoryPage.tsx', 'กำไร <Info');
   it('meets 44px on mobile (desktop min-h-8 already) and keeps its layout box', () => {
     expect(c).toContain(MOBILE);
     expect(c).toContain('min-h-8');

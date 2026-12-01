@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Link } from 'react-router';
 import { journeyFootnote, type LiffContract, type LiffContractResponse } from '@installment/shared';
 import { Badge, Button, Card, CardBody } from '@/components';
@@ -228,18 +229,17 @@ export function ContractOverview({ data }: { data: LiffContractResponse }) {
           <label htmlFor={pickerId} className="text-sm font-medium text-foreground">
             {c.pickContract}
           </label>
-          <select
+          <NativeSelect
             id={pickerId}
             value={index}
             onChange={(e) => setIndex(Number(e.target.value))}
-            className="h-12 w-full rounded-md border border-border bg-background px-3 text-base leading-snug text-foreground"
           >
             {data.contracts.map((item, i) => (
               <option key={item.id} value={i}>
                 {`${item.product} · ${item.contractNumber}`}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
       )}
       <ContractCard key={contract.id} contract={contract} />

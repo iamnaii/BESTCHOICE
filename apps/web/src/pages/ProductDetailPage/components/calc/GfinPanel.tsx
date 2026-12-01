@@ -23,6 +23,7 @@ import {
   NoticeBox,
   ResultBox,
   formatBaht,
+  formatPct,
   formatTHB,
 } from './CalcRows';
 
@@ -92,9 +93,13 @@ export function SubmitPriceCard({
   );
 }
 
+/**
+ * % จากจำนวนเงินที่พิมพ์ — ไม่ปัดทศนิยม ⇒ ดาวน์ที่แจ้ง GFIN (ราคาส่ง × %) = ยอดที่พิมพ์ทุกสตางค์
+ * (เดิมปัด 2 ตำแหน่ง: พิมพ์ 8,750 ได้ 38.89% = 8,750.25 ลูกค้าจ่ายคลาดจากหน้าร้าน) · ช่อง % โชว์ 2 ตำแหน่งผ่าน formatPct
+ */
 function clampPct(pct: number, min: number, max: number): number {
   if (!Number.isFinite(pct)) return min;
-  return Math.min(max, Math.max(0, Math.round(pct * 100) / 100));
+  return Math.min(max, Math.max(0, pct));
 }
 
 /**
@@ -151,7 +156,7 @@ export function GfinPanel({
               <SelectContent>
                 {downOptions.map((p) => (
                   <SelectItem key={p} value={String(p)}>
-                    {p} %
+                    {formatPct(p)} %
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -168,7 +173,8 @@ export function GfinPanel({
               onChange={(e) => {
                 const amount = Number(e.target.value);
                 if (!Number.isFinite(amount) || submit <= 0) return;
-                onDownPctChange(clampPct((amount / submit) * 100, 0, settings.maxDownPct));
+                // คูณ 100 ก่อนหาร — ยอดที่ตรงตัวเลือกได้ % พอดี (13,200 ÷ 24,000 × 100 = 55.00000000000001 ⇒ ตัวเลือกซ้ำ)
+                onDownPctChange(clampPct((amount * 100) / submit, 0, settings.maxDownPct));
               }}
               className="text-right font-mono tabular-nums"
             />
@@ -184,9 +190,6 @@ export function GfinPanel({
         downPct={downPct}
         declared={r.downAmountByFormula.toNumber()}
         actual={r.downAmountActual.toNumber()}
-        submit={submit}
-        ourPrice={installmentPrice}
-        discount={r.downDiscount.toNumber()}
       />
 
       {r.priceAboveSubmit && (
@@ -272,11 +275,15 @@ export function GfinPanel({
             value={formatTHB(submit)}
           />
           <DetailRow
-            label="ส่วนลดดาวน์ (ราคาส่ง − ราคาผ่อนที่ต้องการ)"
-            value={formatTHB(r.downDiscount.toNumber())}
+            label={
+              r.downDiscountApplied.lt(r.downDiscount)
+                ? `ส่วนลดดาวน์ (ไม่เกินดาวน์ขั้นต่ำ ${formatPct(minDownPct)}%)`
+                : 'ส่วนลดดาวน์ (ราคาส่ง − ราคาผ่อนที่ต้องการ)'
+            }
+            value={formatTHB(r.downDiscountApplied.toNumber())}
           />
           <DetailRow
-            label={`ดาวน์ตามสูตร ${downPct}%`}
+            label={`ดาวน์ตามสูตร ${formatPct(downPct)}%`}
             value={formatTHB(r.downAmountByFormula.toNumber())}
           />
           <DetailRow

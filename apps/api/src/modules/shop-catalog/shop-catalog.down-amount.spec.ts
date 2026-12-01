@@ -183,8 +183,9 @@ describe('หน้ารวม: เงินดาวน์เป็นบา�
     expect(under.data[0].monthlyPaymentFrom).toBe(base.data[0].monthlyPaymentFrom);
     expect(under.data[0].installmentMonths).toBe(12);
     expect(under.data[0].downAtMinimum).toBe(true);
-    // เรท 2 ฟรีดาวน์ (ขั้นต่ำ 0) → ที่เงินที่ใส่ ปัดขึ้นหลักร้อย: ยอดจัด 15,000 − 2,300 = 12,700 → 2,377
-    expect(under.data[0].rate2).toEqual({ down: 2300, monthly: 2377, months: 12 });
+    // เรท 2 ฟรีดาวน์ (ขั้นต่ำ 0) → ที่เงินที่ใส่ ปัดขึ้นหลักร้อย · ลดยอดจัด 1:1 (สเปค 2026-12-01):
+    // ยอดจัดแผนขั้นต่ำ 15,750 − 2,300 = 13,450 → ceil(2,410.75) + 100 = 2,511 (เดิม 12,700 → 2,377)
+    expect(under.data[0].rate2).toEqual({ down: 2300, monthly: 2511, months: 12 });
   });
 
   it('เกินเพดาน → ตรึงที่ 90% ของราคาผ่อน (ปัดลงเป็นบาทเต็ม)', async () => {
@@ -320,8 +321,9 @@ describe('หน้ารวม: เงินดาวน์เป็นบา�
     expect(under.data[0].kind).toBe('GROUP');
     expect(under.data[0].downAmount).toBe(2300);
     expect(under.data[0].downAtMinimum).toBe(true);
-    // เรท 2 จากเครื่องที่การ์ดลิงก์ไป (ราคาผ่อน 15,000) ที่เงิน 2,000: ยอดจัด 13,000 → 2,431
-    expect(under.data[0].rate2).toEqual({ down: 2000, monthly: 2431, months: 12 });
+    // เรท 2 จากเครื่องที่การ์ดลิงก์ไป (ราคาผ่อน 15,000 · ฟรีดาวน์) ที่เงิน 2,000 · ลดยอดจัด 1:1 (สเปค 2026-12-01):
+    // ยอดจัด 15,750 − 2,000 = 13,750 → 2,565 (เดิม 13,000 → 2,431)
+    expect(under.data[0].rate2).toEqual({ down: 2000, monthly: 2565, months: 12 });
 
     const enough = await catalog.listGroupedByModel({ condition: 'NEW', downAmount: 2300 });
     expect(enough.data[0].downAmount).toBe(2300);

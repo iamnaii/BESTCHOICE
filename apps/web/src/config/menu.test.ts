@@ -79,6 +79,7 @@ describe('getSidebarForRole — populated ZONE_CONFIG', () => {
   it('OWNER shop sections have exact expected keys (regression guard)', () => {
     const keys = getSidebarForRole('OWNER', 'shop').map((s) => s.key);
     expect(keys).toEqual([
+      'owner-shop-overview',
       'owner-customers',
       'owner-sales',
       'owner-inventory',

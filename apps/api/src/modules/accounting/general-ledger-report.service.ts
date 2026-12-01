@@ -363,6 +363,7 @@ export class GeneralLedgerReportService {
     periodEnd: Date,
     companyId?: string,
     scope: 'FINANCE' | 'SHOP' | 'ALL' = 'FINANCE',
+    readClient: Pick<Prisma.TransactionClient, 'journalLine' | 'chartOfAccount'> = this.prisma,
   ) {
     // Prefixes per scope. SHOP introduces S50-XXXX COGS (treated as
     // expense in the P&L — separately reported under "ต้นทุนขาย").
@@ -399,7 +400,7 @@ export class GeneralLedgerReportService {
       // scope === 'ALL' leaves companyIdFilter unset (cross-company view).
     }
 
-    const lineSums = await this.prisma.journalLine.groupBy({
+    const lineSums = await readClient.journalLine.groupBy({
       by: ['accountCode'],
       where: {
         journalEntry: {
@@ -418,7 +419,7 @@ export class GeneralLedgerReportService {
     const codes = lineSums.map((r) => r.accountCode);
     const coaRecords =
       codes.length > 0
-        ? await this.prisma.chartOfAccount.findMany({
+        ? await readClient.chartOfAccount.findMany({
             where: { code: { in: codes }, deletedAt: null },
             select: { code: true, name: true },
           })

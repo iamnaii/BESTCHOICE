@@ -90,7 +90,22 @@ export default function StockTransfersPage() {
 
   // --- Transfer slip modal state (outgoing only) ---
   const [isSlipModalOpen, setIsSlipModalOpen] = useState(false);
-  const [slipBatchItems, setSlipBatchItems] = useState<StockTransfer[]>([]);
+  const [localSlipItems, setSlipBatchItems] = useState<StockTransfer[]>([]);
+  const linkedId = searchParams.get('transferId');
+  const linkedSlip = useQuery<StockTransfer>({
+    queryKey: ['stock-transfer-document', linkedId],
+    queryFn: async () => (await api.get(`/products/transfers/${encodeURIComponent(linkedId!)}`)).data,
+    enabled: !!linkedId,
+  });
+  const slipBatchItems = linkedId ? (linkedSlip.data ? [linkedSlip.data] : []) : localSlipItems;
+  const closeSlip = () => {
+    setIsSlipModalOpen(false);
+    if (linkedId) setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.delete('transferId');
+      return next;
+    }, { replace: true });
+  };
 
   // --- Ship/dispatch modal state ---
   const [showShipModal, setShowShipModal] = useState(false);
@@ -712,7 +727,9 @@ export default function StockTransfersPage() {
       )}
 
       {/* ============ TRANSFER SLIP MODAL (outgoing) ============ */}
-      <Modal isOpen={isSlipModalOpen} onClose={() => setIsSlipModalOpen(false)} title="ใบโอนสินค้า" size="lg">
+      <Modal isOpen={isSlipModalOpen || !!linkedId} onClose={closeSlip} title="ใบโอนสินค้า" size="lg">
+        {linkedId && <QueryBoundary isLoading={linkedSlip.isLoading} isError={linkedSlip.isError}
+          error={linkedSlip.error} onRetry={() => void linkedSlip.refetch()} errorTitle="โหลดใบโอนไม่สำเร็จ">{null}</QueryBoundary>}
         {slipBatchItems.length > 0 && (() => {
           const first = slipBatchItems[0];
           return (
@@ -721,7 +738,7 @@ export default function StockTransfersPage() {
               <div className="flex items-center justify-between border-b border-dashed border-input pb-4">
                 <div>
                   <h3 className="text-lg font-bold text-foreground">ใบโอนสินค้า</h3>
-                  <p className="text-sm text-muted-foreground font-mono mt-0.5">{first.batchNumber || '-'}</p>
+                  <p className="text-sm text-muted-foreground font-mono mt-0.5">{first.batchNumber || first.id}</p>
                 </div>
                 <span className="px-3 py-1 bg-primary/10 text-primary rounded-full text-sm font-medium">
                   {slipBatchItems.length} รายการ
@@ -794,7 +811,7 @@ export default function StockTransfersPage() {
 
               <div className="border-t border-border pt-4">
                 <button data-ui-control="button"
-                  onClick={() => setIsSlipModalOpen(false)}
+                  onClick={closeSlip}
                   className="w-full py-2.5 bg-muted text-foreground rounded-lg font-medium hover:bg-muted transition-colors"
                 >
                   ปิด

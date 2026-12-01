@@ -162,6 +162,10 @@ export class AppraiseTradeInDto {
 }
 
 export class AcceptTradeInDto extends DeviceEvidenceDto {
+  @IsOptional()
+  @IsIn(['PHONE_USED', 'TABLET'], { message: 'กรุณาเลือกประเภทมือถือหรือแท็บเล็ต' })
+  acceptedCategory?: 'PHONE_USED' | 'TABLET';
+
   @IsString() @IsOptional() @MaxLength(200) sellerName?: string;
   @IsString() @IsOptional() @Matches(/^\d{9,10}$/) sellerPhone?: string;
   @IsString() @IsOptional() @Length(13, 13) sellerIdCardNumber?: string;
@@ -227,6 +231,10 @@ export class AcceptTradeInDto extends DeviceEvidenceDto {
  * สำหรับเคส POS counter ที่พนักงานตัดสินใจรับซื้อทันทีโดยไม่ต้องส่งผู้จัดการอนุมัติ
  */
 export class QuickBuyTradeInDto extends DeviceEvidenceDto {
+  @IsOptional()
+  @IsIn(['PHONE_USED', 'TABLET'], { message: 'กรุณาเลือกประเภทมือถือหรือแท็บเล็ต' })
+  acceptedCategory?: 'PHONE_USED' | 'TABLET';
+
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })

@@ -1,6 +1,6 @@
 import { branchDraftKey } from './branch-draft';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -23,7 +23,7 @@ import { PurchaseModal } from './components/PurchaseModal';
 import { PODetailModal } from './components/PODetailModal';
 import { SupplierPaymentDialog, VoidSupplierPaymentDialog } from './components/SupplierPaymentDialog';
 import TaxInvoiceDialog from './components/TaxInvoiceDialog';
-import type { GoodsReceivingRecord } from './types';
+import type { GoodsReceivingRecord, PODetail } from './types';
 import { CancelPODialog } from './components/CancelPODialog';
 import { ClosePOShortDialog } from './components/ClosePOShortDialog';
 import { GoodsReceivingModal } from './components/GoodsReceivingModal';
@@ -31,9 +31,10 @@ import { PurchasingSummaryStrip } from './components/PurchasingSummaryStrip';
 import type { SummaryFilterAction } from './summaryStrip';
 
 export default function PurchaseOrdersPage() {
-  const [params]=useSearchParams();
-  const {user}=useAuth();
-  return <PurchaseOrdersWorkspace key={JSON.stringify([user?.id,params.get('stockDraftBranch')])}/>;
+  const [params] = useSearchParams();
+  const { user } = useAuth();
+  const scope = [user?.id, params.get('stockDraftBranch'), params.get('status'), params.get('poId')];
+  return <PurchaseOrdersWorkspace key={JSON.stringify(scope)} />;
 }
 
 function PurchaseOrdersWorkspace() {
@@ -47,7 +48,8 @@ function PurchaseOrdersWorkspace() {
     wizardClearRef.current();
   }, []);
 
-  const data = usePurchaseOrdersData({ onCreateSuccess });
+  const [params, setParams] = useSearchParams();
+  const data = usePurchaseOrdersData({ onCreateSuccess, initialStatus: params.get('status') === 'DRAFT' ? 'DRAFT' : '' });
   // ก้อน 2: สิทธิ์ตามคำตัดสินเจ้าของ 2026-10-05 — บันทึกจ่าย = เจ้าของ + ผู้จัดการสาขา · ยกเลิกรายการ = เจ้าของ
   const { user } = useAuth();
   // ก้อน 5 — ใบรับของที่กำลังบันทึก/แก้ใบกำกับภาษี (dialog เปิดเมื่อไม่ null)
@@ -80,7 +82,20 @@ function PurchaseOrdersWorkspace() {
     }
   };
 
-  const [params, setParams] = useSearchParams();
+  const linkedPoId = params.get('poId');
+  const linkedPO = useQuery({
+    queryKey: ['purchase-orders', 'document', linkedPoId],
+    queryFn: async ({ signal }) => (await api.get<PODetail>('/purchase-orders/' + encodeURIComponent(linkedPoId!), { signal })).data,
+    enabled: !!linkedPoId,
+  });
+  const { setSelectedPO, setPODetail, setIsDetailModalOpen } = data;
+  useEffect(() => {
+    if (linkedPO.data && linkedPoId) {
+      setSelectedPO(linkedPO.data);
+      setPODetail(linkedPO.data);
+      setIsDetailModalOpen(true);
+    }
+  }, [linkedPoId, linkedPO.data, setSelectedPO, setPODetail, setIsDetailModalOpen]);
   const draftBranch = params.get('zone') === 'shop' && canManagePO ? params.get('stockDraftBranch') : null;
   const openedBranch = useRef('');
   const openCreate = data.setIsCreateModalOpen;
@@ -334,12 +349,20 @@ function PurchaseOrdersWorkspace() {
         directReceiveMutation={data.directReceiveMutation}
       />
 
+      {linkedPoId && linkedPO.isError && <div role="alert" className="flex items-center gap-2 py-3 text-sm">
+        โหลดใบสั่งซื้อไม่ได้ <button className="min-h-11 text-primary" onClick={() => linkedPO.refetch()}>ลองใหม่</button>
+      </div>}
       <PODetailModal
         isOpen={data.isDetailModalOpen}
         returnFocusKey={data.detailReturnFocusKey}
         onClose={() => {
           data.setIsDetailModalOpen(false);
           data.setPODetail(null);
+          if (linkedPoId) setParams(previous => {
+            const next = new URLSearchParams(previous);
+            next.delete('poId');
+            return next;
+          }, { replace: true });
         }}
         selectedPO={data.selectedPO}
         poDetail={data.poDetail}

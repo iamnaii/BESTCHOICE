@@ -1,3 +1,4 @@
+import { tradeInCatalogCategory } from '@installment/shared';
 import { tradeInPreparedFile } from '../helpers/trade-in-file-preparation';
 import { domainAccessClient, currentDomainAccess } from '../../employee-access/access-execution-context';
 import { resolveTradeInDeviceOrigin } from '../../../utils/trade-in-device-origin.util';
@@ -597,6 +598,12 @@ export class TradeInLifecycleService {
         ? new Prisma.Decimal(exchangeCash)
         : (tradeIn.offeredPrice ?? tradeIn.estimatedValue ?? new Prisma.Decimal(0));
 
+      const catalogCategory = tradeInCatalogCategory(tradeIn.deviceBrand, tradeIn.deviceModel);
+      if (catalogCategory && dto.acceptedCategory && dto.acceptedCategory !== catalogCategory) {
+        throw new BadRequestException('ประเภทเครื่องไม่ตรงกับรุ่นในแคตตาล็อก');
+      }
+      const acceptedCategory = catalogCategory ?? dto.acceptedCategory ?? null;
+      const stockCategory = acceptedCategory ?? 'PHONE_USED';
       const product = await tx.product.create({
         data: {
           name: productName,
@@ -605,7 +612,7 @@ export class TradeInLifecycleService {
           model: tradeIn.deviceModel,
           color: tradeIn.deviceColor ?? null,
           storage: tradeIn.deviceStorage ?? null,
-          category: 'PHONE_USED',
+          category: stockCategory,
           costPrice,
           branchId: effectiveBranchId,
           status: 'PHOTO_PENDING',
@@ -639,7 +646,7 @@ export class TradeInLifecycleService {
             brand: product.brand,
             model: product.model,
             storage: product.storage,
-            category: 'PHONE_USED',
+            category: stockCategory,
             // ใช้ตัวตัดสินประกันตัวเดียวกับขั้นราคาขาย GFIN (templateKeyOf) ⇒ สองขั้นเลือกแถวราคากลางแถวเดียวกันเสมอ
             hasWarranty: resolveHasWarranty(product),
             currentCashPrice: null,
@@ -671,6 +678,7 @@ export class TradeInLifecycleService {
           sellerContactId,
           branchId: effectiveBranchId,
           status: 'ACCEPTED',
+          acceptedCategory,
           imei,
           serialNumber,
           agreedPrice: tradeIn.offeredPrice,
@@ -861,6 +869,7 @@ export class TradeInLifecycleService {
         created.id,
         {
           deviceOrigin: dto.deviceOrigin,
+          acceptedCategory: dto.acceptedCategory,
           idCardVerified: dto.idCardVerified,
           sellerConsentSigned: dto.sellerConsentSigned,
           declarationVersion: dto.declarationVersion,

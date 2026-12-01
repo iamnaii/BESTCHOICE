@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { MemoryRouter } from 'react-router';
 import DashboardPage from './index';
 
 /**
@@ -13,6 +14,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 vi.mock('@/components/layout/LayoutContext', () => ({
   useLayout: () => ({ workZone: state.zone, currentZone: state.zone }),
 }));
+vi.mock('@/pages/OwnerHomePage', () => ({ default: () => <main aria-label="owner-home" /> }));
 vi.mock('@/pages/ShopHomePage', () => ({ default: () => <main aria-label="shop-home" /> }));
 vi.mock('./ManagementDashboard', () => ({ default: () => <main aria-label="management" /> }));
 vi.mock('./components/StaffHome', () => ({ default: () => <main aria-label="staff-home" /> }));
@@ -23,8 +25,14 @@ beforeEach(() => {
 });
 
 describe('DashboardPage เลือกหน้าตามโซน × บทบาท', () => {
+  it('opens the owner summary for a legacy SHOP link resolved into the only granted FINANCE zone', async () => {
+    state.zone = 'fin';
+    render(<MemoryRouter initialEntries={['/?zone=shop']}><DashboardPage /></MemoryRouter>);
+    expect(await screen.findByLabelText('owner-home')).toBeInTheDocument();
+  });
+
   it.each([
-    ['OWNER', 'shop', 'shop-home'],
+    ['OWNER', 'shop', 'owner-home'],
     ['SALES', 'shop', 'shop-home'],
     ['FINANCE_MANAGER', 'shop', 'shop-home'],
     ['OWNER', 'fin', 'management'],
@@ -32,7 +40,7 @@ describe('DashboardPage เลือกหน้าตามโซน × บท�
   ])('%s ในโซน %s → %s', async (role, zone, expected) => {
     state.role = role;
     state.zone = zone;
-    render(<DashboardPage />);
+    render(<MemoryRouter initialEntries={['/?zone=' + zone]}><DashboardPage /></MemoryRouter>);
     expect(await screen.findByLabelText(expected)).toBeInTheDocument();
   });
 });

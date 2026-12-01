@@ -57,6 +57,17 @@ beforeEach(() => {
 });
 
 describe('SalesHistoryPage — พนักงานขาย (Combobox)', () => {
+  it('preserves the sale cutoff, selling branch and missing-cost drilldown from the owner overview', async () => {
+    const cutoff = '2026-12-01T17:30:00.000Z';
+    const params = new URLSearchParams({ zone: 'shop', ownerShopSales: 'true', asOf: cutoff, branchId: 'west', startDate: '2026-12-02', endDate: '2026-12-02', missingCost: 'true' });
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/sales?' + params]}><SalesHistoryPage /></MemoryRouter>
+    </QueryClientProvider>);
+    await waitFor(() => expect(listUrls().length).toBeGreaterThan(0));
+    const sent = new URL(listUrls()[0], 'http://local').searchParams;
+    for (const key of ['ownerShopSales', 'asOf', 'branchId', 'startDate', 'endDate', 'missingCost']) expect(sent.get(key)).toBe(params.get(key));
+    expect(screen.getByText(/เฉพาะบิลที่ขาดต้นทุน/)).toBeInTheDocument();
+  });
   it('OWNER picks a salesperson → the list request carries salespersonId; ทุกพนักงาน drops it', async () => {
     const user = userEvent.setup();
     render(<SalesHistoryPage />, { wrapper });

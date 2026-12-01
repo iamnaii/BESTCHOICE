@@ -1,5 +1,7 @@
 import { createAppIcon, type AppIcon } from '@/lib/icons/create-icon';
 import type { Icon } from '@phosphor-icons/react';
+import { GridFourIcon } from '@phosphor-icons/react/dist/csr/GridFour';
+import { CashRegisterIcon } from '@phosphor-icons/react/dist/csr/CashRegister';
 import { AddressBookIcon } from '@phosphor-icons/react/dist/csr/AddressBook';
 import { AlarmIcon } from '@phosphor-icons/react/dist/csr/Alarm';
 import { ArmchairIcon } from '@phosphor-icons/react/dist/csr/Armchair';
@@ -114,6 +116,8 @@ function duotone(Glyph: Icon): NavigationIcon {
 
 /** One distinct glyph per destination/group; the same destination keeps its glyph across surfaces. */
 export const MENU_ICONS: Record<string, NavigationIcon> = {
+  '/owner-home': duotone(GridFourIcon),
+  '/shop/overview': duotone(CashRegisterIcon),
   '/customers': duotone(UsersIcon),
   '/credit-checks': duotone(SealCheckIcon),
   '/appointments': duotone(CalendarDotsIcon),

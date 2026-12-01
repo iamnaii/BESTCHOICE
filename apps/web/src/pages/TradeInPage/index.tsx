@@ -1,5 +1,6 @@
 import { getProtectedDocumentResponse, getDocumentErrorMessage } from '@/lib/document-download';
 import { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -139,7 +140,14 @@ export default function TradeInPage() {
   const [acceptForm, setAcceptForm] = useState<AcceptFormState>(EMPTY_ACCEPT_FORM);
 
   // Detail dialog + online-appraise modal state
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const detailId = searchParams.get('tradeInId');
+  const setDetailId = (id: string | null) => setSearchParams(previous => {
+    const next = new URLSearchParams(previous);
+    if (id) next.set('tradeInId', id);
+    else next.delete('tradeInId');
+    return next;
+  }, { replace: true });
   const [onlineAppraise, setOnlineAppraise] = useState<TradeIn | null>(null);
 
   /* ─── Query ─── */

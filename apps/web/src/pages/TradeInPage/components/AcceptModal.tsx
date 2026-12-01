@@ -1,7 +1,7 @@
 import { NativeSelect } from '@/components/ui/native-select';
 import { DeviceOriginField } from '@/components/product/DeviceDisclosureFields';
 import { useState, useEffect } from 'react';
-import { TRADE_IN_DECLARATION_VERSION, tradeInEvidenceError } from '@installment/shared';
+import { TRADE_IN_DECLARATION_VERSION, tradeInCatalogCategory, tradeInEvidenceError } from '@installment/shared';
 import SellerDeclaration from '@/components/trade-in/SellerDeclaration';
 import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
@@ -149,6 +149,15 @@ export default function AcceptModal({
 
           {!identifiers.imei && <div><Label htmlFor="accept-imei-reason">เหตุผลที่ไม่มี IMEI *</Label><Input id="accept-imei-reason" disabled={isPending} maxLength={300} value={identifiers.imeiMissingReason} onChange={(e) => changeIdentifiers({ imeiMissingReason: e.target.value })} /></div>}
           {!identifiers.serialNumber.trim() && <div><Label htmlFor="accept-serial-reason">เหตุผลที่ไม่มี Serial Number *</Label><Input id="accept-serial-reason" disabled={isPending} maxLength={300} value={identifiers.serialNumberMissingReason} onChange={(e) => changeIdentifiers({ serialNumberMissingReason: e.target.value })} /></div>}
+          {!tradeInCatalogCategory(item.deviceBrand, item.deviceModel) && (
+            <div>
+              <Label htmlFor="accept-device-category">ประเภทเครื่องที่ตรวจรับ</Label>
+              <NativeSelect id="accept-device-category" disabled={isPending} value={form.acceptedCategory ?? ''}
+                onChange={e => onChange({ acceptedCategory: e.target.value === 'TABLET' ? 'TABLET' : e.target.value === 'PHONE_USED' ? 'PHONE_USED' : undefined })}>
+                <option value="">รอยืนยันประเภท</option><option value="PHONE_USED">มือถือ</option><option value="TABLET">แท็บเล็ต</option>
+              </NativeSelect>
+            </div>
+          )}
           <DeviceOriginField value={form.deviceOrigin} onChange={(deviceOrigin) => onChange({ deviceOrigin })} disabled={isPending} />
 
           {needBranch && (

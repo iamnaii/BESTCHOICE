@@ -135,11 +135,14 @@ export default function SalesHistoryPage() {
   const [saleTypeFilter, setSaleTypeFilter] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [startDate, setStartDate] = useState(() => searchParams.get('startDate') ?? '');
+  const [endDate, setEndDate] = useState(() => searchParams.get('endDate') ?? '');
+  const [asOf, setAsOf] = useState(() => isOwner ? searchParams.get('asOf') ?? '' : '');
+  const [ownerShopSales, setOwnerShopSales] = useState(() => isOwner && searchParams.get('ownerShopSales') === 'true');
+  const [missingCost, setMissingCost] = useState(() => isOwner && searchParams.get('missingCost') === 'true');
   const [paymentMethodFilter, setPaymentMethodFilter] = useState('');
   const [salespersonFilter, setSalespersonFilter] = useState('');
-  const [branchFilter, setBranchFilter] = useState('');
+  const [branchFilter, setBranchFilter] = useState(() => isOwner ? searchParams.get('branchId') ?? '' : '');
   const [contractStatusFilter, setContractStatusFilter] = useState('');
   const [includeVoided, setIncludeVoided] = useState(false);
   const [page, setPage] = useState(1);
@@ -159,10 +162,13 @@ export default function SalesHistoryPage() {
   // Reset page when any filter changes
   useEffect(() => {
     setPage(1);
-  }, [search, saleTypeFilter, startDate, endDate, paymentMethodFilter, salespersonFilter, branchFilter, contractStatusFilter, includeVoided]);
+  }, [search, saleTypeFilter, startDate, endDate, paymentMethodFilter, salespersonFilter, branchFilter, contractStatusFilter, includeVoided, asOf, ownerShopSales, missingCost]);
 
   const buildParams = (targetPage = page, targetLimit = limit) => {
     const params = new URLSearchParams();
+    if (ownerShopSales) params.set('ownerShopSales', 'true');
+    if (asOf) params.set('asOf', asOf);
+    if (missingCost) params.set('missingCost', 'true');
     if (includeVoided) params.set('includeVoided', 'true');
     if (saleTypeFilter) params.set('saleType', saleTypeFilter);
     if (search) params.set('search', search);
@@ -184,7 +190,7 @@ export default function SalesHistoryPage() {
     error,
     refetch,
   } = useQuery<SalesResponse>({
-    queryKey: ['sales-history', saleTypeFilter, search, startDate, endDate, paymentMethodFilter, salespersonFilter, branchFilter, contractStatusFilter, includeVoided, page],
+    queryKey: ['sales-history', saleTypeFilter, search, startDate, endDate, paymentMethodFilter, salespersonFilter, branchFilter, contractStatusFilter, includeVoided, asOf, ownerShopSales, missingCost, page],
     queryFn: async () => {
       const { data } = await api.get(`/sales?${buildParams()}`);
       return data;
@@ -244,10 +250,14 @@ export default function SalesHistoryPage() {
   // Date shortcut buttons
   const setDateRange = (type: 'today' | 'week' | 'month' | 'last_month') => {
     const range = computeDefaultTimeRange(type === 'week' ? 'this_week' : type === 'month' ? 'this_month' : type);
+    setAsOf('');
     setStartDate(range.startDate); setEndDate(range.endDate);
   };
 
   const clearFilters = () => {
+    setAsOf('');
+    setMissingCost(false);
+    setOwnerShopSales(false);
     setSaleTypeFilter('');
     setSearchInput('');
     setSearch('');
@@ -260,7 +270,7 @@ export default function SalesHistoryPage() {
     setIncludeVoided(false);
   };
 
-  const hasActiveFilters = saleTypeFilter || search || startDate || endDate || paymentMethodFilter || salespersonFilter || branchFilter || contractStatusFilter || includeVoided;
+  const hasActiveFilters = saleTypeFilter || search || startDate || endDate || paymentMethodFilter || salespersonFilter || branchFilter || contractStatusFilter || includeVoided || asOf || missingCost || ownerShopSales;
 
   const [isExporting, setIsExporting] = useState(false);
   // Excel export
@@ -584,6 +594,10 @@ export default function SalesHistoryPage() {
     <div>
       <PageHeader title="รายการขาย" subtitle="ยอดขายตามตัวกรอง แยกจากยอดเงินที่รับ" />
 
+      {(asOf || missingCost || ownerShopSales) && <p className="mb-4 text-sm text-muted-foreground">
+        {ownerShopSales && 'รายการขาย SHOP · '}{missingCost && 'เฉพาะบิลที่ขาดต้นทุน · '}{asOf && 'ตัดยอด ' + formatThaiDateTime(asOf, 'Asia/Bangkok')}
+      </p>}
+
       {/* Summary Cards */}
       {summary && salesData && (
         <div className={`grid grid-cols-2 ${isOwner ? 'xl:grid-cols-5 [&>div:last-child]:max-xl:col-span-2' : 'xl:grid-cols-4'} gap-5 mb-6`}>
@@ -707,13 +721,13 @@ export default function SalesHistoryPage() {
         <div className="flex flex-wrap items-center gap-3 mb-3">
           <ThaiDateInput
             aria-label="วันเริ่มต้น" value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
+            onChange={(e) => { setStartDate(e.target.value); setAsOf(''); }}
             className={`${inputClass} w-40`}
           />
           <span className="text-sm text-muted-foreground">ถึง</span>
           <ThaiDateInput
             aria-label="วันสิ้นสุด" value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
+            onChange={(e) => { setEndDate(e.target.value); setAsOf(''); }}
             className={`${inputClass} w-40`}
           />
           <div className="flex flex-wrap gap-1.5">

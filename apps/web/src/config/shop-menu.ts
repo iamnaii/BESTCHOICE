@@ -9,6 +9,12 @@ export function groupShopMenu(sections: MenuSection[], prefix: string): MenuSect
   );
   const groups = [
     {
+      key: 'shop-overview',
+      label: 'ภาพรวม',
+      icon: Wallet,
+      paths: ['/owner-home', '/shop/overview'],
+    },
+    {
       key: 'customers',
       label: 'ลูกค้าและนัดหมาย',
       icon: Users,

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from '@/lib/icons';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -26,14 +26,17 @@ function AgeProducts({ bucket }: { bucket: AgingBucket }) {
   );
 }
 
-export function StockAgePanel({ buckets, unit }: { buckets: AgingBucket[]; unit: string }) {
+export function StockAgePanel({ buckets, unit, showCost = false }: { buckets: AgingBucket[]; unit: string; showCost?: boolean }) {
+  useEffect(() => {
+    if (window.location.hash === '#stock-age') document.getElementById('stock-age')?.scrollIntoView?.();
+  }, []);
   const [selected, setSelected] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const active = buckets.find((bucket) => bucket.label === selected);
   const total = buckets.reduce((sum, bucket) => sum + bucket.count, 0);
   return (
-    <section className="min-w-0 rounded-xl border bg-card p-4">
+    <section id="stock-age" className="min-w-0 rounded-xl border bg-card p-4">
       <h2 className="font-semibold">อายุสต๊อกพร้อมขาย</h2>
       <p className="mb-2 text-sm text-muted-foreground">
         นับจากวันรับสินค้า หากไม่มีใช้วันสร้างรายการ
@@ -70,6 +73,7 @@ export function StockAgePanel({ buckets, unit }: { buckets: AgingBucket[]; unit:
                 </span>
                 <b className="tabular-nums">
                   {bucket.count.toLocaleString()} {unit}
+                  {showCost && bucket.value != null && <span className="block text-xs font-normal text-muted-foreground">ทุน {bucket.value.toLocaleString('th-TH')} บาท</span>}
                 </b>
                 <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
               </button>

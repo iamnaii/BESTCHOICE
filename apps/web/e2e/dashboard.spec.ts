@@ -1,11 +1,18 @@
 import { test, expect } from '@playwright/test';
 import { loginViaAPI } from './helpers/auth';
 
-// `/` is zone-based since shop-home (#1724): the shop zone (OWNER default) renders หน้าหลักหน้าร้าน,
-// so these management-dashboard checks pin the finance zone with `?zone=fin` (LayoutContext priority 1).
+// The existing management dashboard remains available under the finance zone.
 test.describe('Dashboard Page', () => {
   test.beforeEach(async ({ page }) => {
     await loginViaAPI(page);
+  });
+
+  test('owner can open the operational SHOP home from their default overview', async ({ page }) => {
+    await page.goto('/?zone=shop', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'ภาพรวมเจ้าของ', exact: true })).toBeVisible();
+    await page.getByRole('region', { name: 'เปิดรายละเอียด' }).getByRole('link', { name: 'หน้าหลักหน้าร้าน' }).click();
+    await expect(page).toHaveURL(url => url.pathname === '/shop/overview' && url.searchParams.get('zone') === 'shop');
+    await expect(page.getByRole('heading', { name: 'หน้าหลักหน้าร้าน', exact: true })).toBeVisible();
   });
 
   test('should display Dashboard heading and subtitle', async ({ page }) => {

@@ -853,6 +853,7 @@ enum RecurringBillStatus {
 }
 
 model Branch {
+  goodsReceived GoodsReceiving[]
   importedReceiptBatches ImportedStockReceiptBatch[]
   generatedDocumentIdentities GeneratedDocumentIdentity[]
 
@@ -2520,10 +2521,14 @@ model StockTransfer {
   @@index([toBranchId])
   @@index([batchNumber])
   @@index([createdAt])
+  @@index([confirmedAt, toBranchId])
   @@map("stock_transfers")
 }
 
 model GoodsReceiving {
+  /// Actual destination fixed in the transaction that created the units. Null on older documents.
+  receivedBranchId String? @map("received_branch_id")
+  receivedBranch Branch? @relation(fields: [receivedBranchId], references: [id], onDelete: Restrict)
   id                     String           @id @default(uuid())
   grNumber               String           @unique @map("gr_number")
   poId                   String           @map("po_id")
@@ -2551,6 +2556,7 @@ model GoodsReceiving {
 
   @@index([poId])
   @@index([supplierDocNumber])
+  @@index([createdAt, receivedBranchId])
   @@map("goods_receivings")
 }
 
@@ -5813,6 +5819,8 @@ enum TradeInStatus {
 }
 
 model TradeIn {
+  /// Verified device type at acceptance. A legacy PHONE_USED inventory default is insufficient evidence.
+  acceptedCategory ProductCategory? @map("accepted_category")
   creditBaseAmount          Decimal?                  @map("credit_base_amount") @db.Decimal(12, 2)
   creditBonusAmount         Decimal?                  @map("credit_bonus_amount") @db.Decimal(12, 2)
   creditIssuedAt            DateTime?                 @map("credit_issued_at")
@@ -5934,6 +5942,7 @@ model TradeIn {
   @@index([appraisedById])
   @@index([idCardVerifiedById])
   @@index([sellerContactId])
+  @@index([idCardVerifiedAt, branchId])
   @@map("trade_ins")
 }
 

@@ -603,6 +603,18 @@ describe('TradeInService', () => {
       ).rejects.toThrow(BadRequestException);
     });
 
+    it.each([
+      { model: 'iPad (10th gen)', confirmed: undefined, expected: 'TABLET' },
+      { model: 'Model outside catalogue', confirmed: 'TABLET' as const, expected: 'TABLET' },
+      { model: 'Model outside catalogue', confirmed: undefined, expected: null },
+    ])('records available device-type evidence at acceptance: $model / $confirmed', async ({ model, confirmed, expected }) => {
+      prisma.tradeIn.findUnique.mockResolvedValue(makeTradeIn({ status: 'APPRAISED', offeredPrice: 5000, deviceBrand: 'Apple', deviceModel: model }));
+      prisma.tradeIn.update.mockResolvedValue(makeTradeIn({ status: 'ACCEPTED' }));
+      await service.accept('ti-1', { ...baseAcceptDto, acceptedCategory: confirmed }, 'user-1');
+      expect(prisma.tradeIn.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ acceptedCategory: expected }) }));
+      expect(prisma.product.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ category: expected ?? 'PHONE_USED' }) }));
+    });
+
     it('updates status to ACCEPTED and copies offeredPrice to agreedPrice', async () => {
       prisma.tradeIn.findUnique.mockResolvedValue(
         makeTradeIn({ status: 'APPRAISED', offeredPrice: 5000 }),

@@ -56,7 +56,7 @@ const isUnpaidListing = (status?: string) => !status || UNPAID_PAYMENT_STATUSES.
  * ของรายการชำระแล้วจึงไม่นับใบนี้ · ใบยังแสดงเป็นรายการ (ป้าย "ใช้ยอดเครดิตในสัญญา"). ช่องทางว่าง (ใบเก่า) = นับ —
  * เงื่อนไข OR คู่กับ null เพราะ NOT/<> ของ SQL ตัดแถวที่เป็น null ทิ้ง
  */
-const MONEY_IN_RECEIPT: Prisma.ReceiptWhereInput = {
+export const MONEY_IN_RECEIPT: Prisma.ReceiptWhereInput = {
   OR: [{ paymentMethod: null }, { paymentMethod: { not: 'CREDIT_BALANCE' } }],
 };
 

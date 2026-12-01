@@ -1,7 +1,7 @@
 import ScreenTable from '@/components/ui/ScreenTable';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Banknote, ChevronLeft, ChevronRight } from '@/lib/icons';
 import api from '@/lib/api';
@@ -86,8 +86,9 @@ function DuplicateBadge() {
 
 export default function ShopDailyCashPage() {
   useDocumentTitle('สรุปเงินรายวัน');
-  const [date, setDate] = useState(todayBangkok);
-  const [branchId, setBranchId] = useState('');
+  const [params] = useSearchParams();
+  const [date, setDate] = useState(() => params.get('date') || todayBangkok());
+  const [branchId, setBranchId] = useState(() => params.get('branchId') || '');
   const [filter, setFilter] = useState<RowFilter>('ALL');
   const [kindOpen, setKindOpen] = useState(false);
 
@@ -110,7 +111,7 @@ export default function ShopDailyCashPage() {
 
   // กล่องปิดยอดผูกกับ "สาขาเดียว": เจ้าของ/การเงิน/บัญชี = สาขาที่เลือก · ผจก.สาขา = สาขาตัวเอง · พนักงานขาย = สาขาที่สังกัด
   const { user } = useAuth();
-  const [tab, setTab] = useState<'DAILY' | 'HISTORY'>('DAILY');
+  const [tab, setTab] = useState<'DAILY' | 'HISTORY'>(() => params.get('tab') === 'history' ? 'HISTORY' : 'DAILY');
   const closeBranchId = data?.scope === 'ALL' ? branchId : data?.scope === 'BRANCH' ? (data.branchId ?? '') : (user?.branchId ?? '');
   const isToday = date === todayBangkok();
   // key เดียวกับ CashCloseCard ⇒ React Query ยิงครั้งเดียว — ใช้หาขอบ "หลังปิดยอด" ของตารางรายการ

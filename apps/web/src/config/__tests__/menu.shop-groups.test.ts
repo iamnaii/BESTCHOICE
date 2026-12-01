@@ -44,9 +44,10 @@ describe('SHOP grouping preserves grants and company navigation', () => {
     expect(grouped.find((s) => s.key === 'old')?.items[0]).toBe(input[0].items[2]);
   });
 
-  it('OWNER follows the approved five groups, inventory intake precedes photos', () => {
+  it('OWNER overview precedes the approved five groups, inventory intake precedes photos', () => {
     const groups = getSidebarForRole('OWNER', 'shop');
     expect(groups.map((s) => s.label)).toEqual([
+      'ภาพรวม',
       'ลูกค้าและนัดหมาย',
       'ขายและบริการ',
       'คลังและจัดซื้อ',

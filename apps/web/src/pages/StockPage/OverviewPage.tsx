@@ -202,6 +202,7 @@ export default function StockOverviewPage() {
                 <StockAgePanel
                   key={filterBranch + inventoryScope}
                   buckets={dashboard.stockAging}
+                  showCost={isManager}
                   unit={unit}
                 />
               </div>

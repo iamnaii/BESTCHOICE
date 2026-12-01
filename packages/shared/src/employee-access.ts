@@ -20,6 +20,7 @@ const PERMISSION_GROUPS = {
 
 // [Thai label, editor group, authority]. No wildcard or audit-content mutation capability.
 const PERMISSION_DEFINITIONS = {
+  'owner-overview.read': ['ดูภาพรวมเจ้าของ', 'sales', 'OWNER'],
   'dashboard.read': ['ดูภาพรวม', 'sales', 'GRANT'],
   'customers.read': ['ดูลูกค้า', 'sales', 'GRANT'],
   'customers.create': ['สร้างลูกค้า', 'sales', 'GRANT'],

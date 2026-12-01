@@ -597,14 +597,24 @@ const ACCOUNTANT_CONFIG: RoleMenuConfig = {
 
 /* ── OWNER — เจ้าของ (ทุกเมนู) ─────────────────────── */
 
+const OWNER_HOME_ITEM: MenuItem = { label: 'ภาพรวมเจ้าของ', path: '/owner-home', icon: CircleDollarSign };
+
 const OWNER_CONFIG: RoleMenuConfig = {
   sidebar: [
+    {
+      key: 'owner-shop-overview',
+      label: 'ภาพรวม',
+      icon: Store,
+      zone: 'shop',
+      items: [OWNER_HOME_ITEM, { label: 'หน้าหลักหน้าร้าน', path: '/shop/overview', icon: Store }],
+    },
     {
       key: 'owner-overview',
       label: 'ภาพรวม',
       icon: CircleDollarSign,
       zone: 'fin',
       items: [
+        OWNER_HOME_ITEM,
         { label: NAV_LABELS.home, path: '/finance-portfolio', icon: CircleDollarSign },
       ],
     },
@@ -989,6 +999,7 @@ const ZONE_LOOKUP_ORDER: Zone[] = ['shop', 'fin', 'settings'];
  * the role's accessible zones (caller decides pass-through vs redirect).
  */
 export function resolveZoneForPath(role: string, path: string, preferredZone?: Zone): Zone | null {
+  if (role === 'OWNER' && path === '/owner-home/intake') return 'shop';
   if (path === '/settings' || path.startsWith('/settings/') || path.startsWith('/settings#')) {
     const cfg = ZONE_CONFIG[role];
     if (cfg?.showSettingsGear) return 'settings';

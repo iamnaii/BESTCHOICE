@@ -10,7 +10,7 @@ import { currentDomainAccess, domainAccessClient } from '../../employee-access/a
 import { completedSaleWhere } from './completed-sale-policy';
 import { assertExportRowCount, EXPORT_ROW_LIMIT, readExportSnapshot } from '../../../common/helpers/export-snapshot';
 import { bookingReceipt, bookingReceiptSelect } from './booking-receipt';
-import { bangkokDateRange } from '../../../utils/date.util';
+import { bangkokDateRange, reportAsOf } from '../../../utils/date.util';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -60,7 +60,7 @@ export class SalesQueryService {
     else where.AND = [completedSaleWhere];
 
     if (startDate !== undefined || endDate !== undefined || filters.asOf) {
-      where.createdAt = { ...bangkokDateRange(startDate, endDate), ...(filters.asOf && { lte: new Date(filters.asOf) }) };
+      where.createdAt = { ...bangkokDateRange(startDate, endDate), ...(filters.asOf && { lte: reportAsOf(filters.asOf) }) };
     }
     if ((filters.ownerShopSales || filters.missingCost) && (actor.role !== 'OWNER' || !actor.accessibleCompanies?.includes('SHOP'))) {
       throw new ForbiddenException('เฉพาะเจ้าของเท่านั้น');

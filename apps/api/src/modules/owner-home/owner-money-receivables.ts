@@ -1,7 +1,8 @@
 import { Prisma } from '@prisma/client';
 import type { OwnerHomeFinance } from '@installment/shared';
 import { PrismaService } from '../../prisma/prisma.service';
-import { bangkokStartOfDay } from '../../utils/date.util';
+import { sqlBkkDate } from '../../utils/bangkok-sql.util';
+import { bangkokDateString, bangkokStartOfDay } from '../../utils/date.util';
 import { MONEY_IN_RECEIPT } from '../payments/services/payment-query.service';
 import {
   INSTALLMENT_MONEY_RECEIPT_TYPES,
@@ -175,14 +176,14 @@ export async function installmentPortfolio(
   now: Date,
   branchId?: string,
 ): Promise<NonNullable<OwnerHomeFinance['portfolio']>> {
-  const day = bangkokStartOfDay(now);
+  // วันนี้ตามปฏิทินไทย ส่งเป็นพารามิเตอร์ · due_date เก็บ UTC จึงห่อด้วย sqlBkkDate
+  const today = bangkokDateString(now);
   // Payment.amountPaid includes collected late fees. Only the scheduled portion
   // clears amountDue. A fully paid installment can include an approved rounding.
   const rows = await prisma.$queryRaw<AgingRow[]>`
     WITH scoped AS (
       SELECT p.id, c.branch_id, b.name, p.amount_due, p.amount_paid, p.status, p.paid_date,
-             ((${day.toISOString()}::timestamp + interval '7 hours')::date -
-              (p.due_date + interval '7 hours')::date) AS days
+             (${today}::date - ${sqlBkkDate('p.due_date')}) AS days
       FROM payments p
       JOIN contracts c ON c.id = p.contract_id AND c.deleted_at IS NULL
       JOIN products prod ON prod.id = c.product_id AND prod.deleted_at IS NULL

@@ -20,6 +20,16 @@
 | เจ้าของ ② | ป้าย "ใหม่" ของเมนู "สัญญาของฉัน" แสดงถึงสิ้นวัน 31 ม.ค. 2570 เวลาไทย (`CONTRACT_MENU_BADGE_HIDDEN_FROM` + `showContractMenuBadge` · เทสสองฝั่งขอบ) · ปิดคำถามใน #16 | 16 |
 | เจ้าของ ③ | แถว "เข้าระบบหน้าร้าน" ในฟอร์มพนักงานไม่มีป้าย "ใหม่" · อัปเดต #20 | 18 |
 
+## Revision 3 (เทียบกับ ข-1 ที่สร้างจริง) — 1 ธ.ค. 2026
+
+ตรวจตาราง "Assumed API contract" กับโค้ด ข-1 (ถึง `a7ce97609`) ทีละแถว — ไม่เพิ่มงาน
+
+| ข้อ | แก้อะไร | งาน |
+|---|---|---|
+| R3-1 | A8: `GET profile` ส่งเบอร์ซ่อนแล้ว (คำตัดสินเจ้าของ 1 ธ.ค. "ซ่อนที่ API หน้าร้านเลย") · `maskThaiPhone` คงไว้ (ซ่อนซ้ำได้ผลเดิม) + เทสค่าที่ซ่อนมาแล้ว | 4 · 15 |
+| R3-2 | `isValidPhoneInput` รับเฉพาะมือถือ 10 หลัก (server ปฏิเสธเบอร์บ้าน 9 หลักด้วย `เบอร์โทรไม่ถูกต้อง`) · เทสเบอร์ 9 หลัก = false | 4 |
+| R3-3 | A1/A2/A11/A12/A13/A14/A15: ข้อความ error ตามที่ server ส่งจริง · ปิดยอดที่สัญญาปิดแล้วได้ `สัญญานี้ไม่สามารถปิดยอดก่อนกำหนดได้` (ไม่ใช่ `SHOP_CONTRACT_NOT_PAYABLE_MESSAGE`) · 5xx = ข้อความกลาง · `paymentId` ≠ trackingId · เอกสารไม่ใช่ PDF = ดาวน์โหลด · 503 JSON ดิบในแท็บใหม่ | ตาราง (หน้าจอแสดงข้อความ server อยู่แล้ว — ไม่ต้องแก้โค้ดในงาน) |
+
 **Goal:** ลูกค้าเปิด `www.bestchoicephone.com/contract` ยืนยันเบอร์ด้วยรหัส SMS แล้วดูสัญญา ค่างวด ชำระ ปิดยอด ประวัติ ใบเสร็จ ประกัน เคสซ่อม และออกจากระบบได้ในธีมหน้าร้าน · พนักงานเห็นจำนวนเครื่องที่เข้าระบบหน้าร้านและยกเลิกได้จากฟอร์มลูกค้า
 
 **Architecture:** สูตรและข้อความที่หน้า LINE การเงินใช้ย้ายไป `packages/shared` (หน้า LINE import จากที่ใหม่) · หน้าร้าน (`apps/web-shop`) มีชั้น `portal-*` ของตัวเอง: ทาง HTTP เดียว `portalApi` (cookie `__session` · ไม่แนบ token LINE · 401 = กลับหน้ายืนยัน) → hooks React Query `useShopAccount` → หน้าจอ 8 หน้าใต้ `/contract*` (lazy · `PortalGate` ตรวจ session) · หน้าเหล่านี้ไม่โหลดตัวติดตามโฆษณา ไม่นับสถิติหน้าร้าน noindex และไม่อยู่ใน sitemap/prerender/llms.txt · ฝั่งพนักงาน (`apps/web`) เพิ่มแถว "เข้าระบบหน้าร้าน" ในฟอร์มลูกค้าสองที่
@@ -57,21 +67,21 @@
 
 | # | เส้น (`/api/shop/account/…`) | ส่ง | ได้ (200) | error ที่หน้าจอแยกแสดง | ข-1 |
 |---|---|---|---|---|---|
-| A1 | `POST otp/request` | `{ phone: string }` (หน้าจอส่งเลข 10 หลัก `0812345678`) | `{ maskedPhone: string; expiresInSeconds: number }` เหมือนกันทุกเบอร์ · ตั้ง cookie PENDING | 400 `รบกวนรอ {n} วินาทีก่อนขอ OTP ใหม่` (อ่าน n) · 400 `ใส่ OTP ผิดครบ 3 ครั้งแล้ว — ขอรหัสใหม่ได้ในอีก {m} นาที` (อ่าน m) · 400 `เบอร์โทรไม่ถูกต้อง` · 429 `{ code: 'SHOP_OTP_BUDGET_EXHAUSTED', message }` · 429 ไม่มี `code` = throttle | Task 4, 6 |
-| A2 | `POST otp/verify` | `{ otp: string; remember: boolean }` | `ShopAccountSessionView = { verified: true; customerName: string; expiresAt: string; remember: boolean }` · ตั้ง cookie ACTIVE | 400 `OTP ไม่ถูกต้อง (เหลือ {n} ครั้ง)` · 400 ข้อความล็อก (A1) · 400 `OTP หมดอายุ กรุณาขอใหม่` · 400 `กรุณาขอ OTP ใหม่` · 404 `ไม่พบข้อมูลลูกค้า` · อื่น = แสดงข้อความ server | Task 4, 5, 6 |
+| A1 | `POST otp/request` | `{ phone: string }` (หน้าจอส่งเลข 10 หลัก `0812345678` — server รับเฉพาะ 10 หลักขึ้นต้น 0 หรือ 66… ⇒ `isValidPhoneInput` ต้องไม่รับเบอร์บ้าน 9 หลัก) | `{ maskedPhone: string; expiresInSeconds: number }` เหมือนกันทุกเบอร์ (`maskedPhone` รูป `081-***-5678` — หน้าจอไม่แสดงค่านี้ ใช้ `maskThaiPhone` ของเบอร์ที่กรอกเอง) · ตั้ง cookie PENDING · เบอร์ไม่พบ/ลูกค้าเต็มเพดานวันนี้ = 200 แบบเดียวกันโดยไม่ส่ง SMS (หน้าจอห้ามรับปากว่าส่งถึงแน่ — ใช้ "ไม่ได้รับ SMS ภายใน 2 นาที? โทรหาสาขา") | 400 `รบกวนรอ {n} วินาทีก่อนขอ OTP ใหม่` (อ่าน n) · 400 `ใส่ OTP ผิดครบ 3 ครั้งแล้ว — ขอรหัสใหม่ได้ในอีก {m} นาที` (อ่าน m) · 400 `เบอร์โทรไม่ถูกต้อง` · 429 `{ code: 'SHOP_OTP_BUDGET_EXHAUSTED', message }` · 429 ไม่มี `code` = throttle | Task 4, 6 |
+| A2 | `POST otp/verify` | `{ otp: string; remember: boolean }` | `ShopAccountSessionView = { verified: true; customerName: string; expiresAt: string; remember: boolean }` · ตั้ง cookie ACTIVE | 400 `OTP ไม่ถูกต้อง (เหลือ {n} ครั้ง)` · 400 ข้อความล็อก (A1) · 400 `OTP หมดอายุ กรุณาขอใหม่` · 400 `กรุณาขอ OTP ใหม่` · 404 `ไม่พบข้อมูลลูกค้า` · อื่น = แสดงข้อความ server (เช่น 400 `รหัส OTP ต้องเป็นตัวเลข 6 หลัก` · 400 `กรุณาลองใหม่อีกครั้ง`) | Task 4, 5, 6 |
 | A3 | `GET session` | — | `ShopAccountSessionView` | 401 `ยืนยันตัวตนอีกครั้ง` (ทุกเส้น A3–A15 ที่ไม่มี/หมด/ถูกยกเลิก session) | Task 6 |
 | A4 | `POST logout` | `{}` | `{ success: true }` · ล้าง cookie | 401 = ถือว่าออกแล้ว | Task 6 |
 | A5 | `POST logout-all` | `{}` | `{ success: true; revokedCount: number }` · ล้าง cookie | 401 = ถือว่าออกแล้ว | Task 6 |
 | A6 | `GET contracts` | — | `LiffContractResponse` (`packages/shared/src/liff-types.ts`: `customer.name` · `contracts[]` พร้อม `payments[]` `journey` `warranty` · `purchases[]` · `warrantyTerms[]`) | — | Task 7 |
 | A7 | `GET history` | — | `LiffHistoryResponse` (`payments[]` ของทุกสัญญา: `contractNumber` `installmentNo` `amountPaid` `paidDate` `paymentMethod` `lateFee` `receiptId`) | — | Task 7 |
-| A8 | `GET profile` | — | `LiffProfileResponse` (`name` · `phone` **เลขเต็ม** — หน้าจอซ่อนกลางเอง) | — | Task 7 |
+| A8 | `GET profile` | — | `LiffProfileResponse` (`name` · `phone` **ซ่อนที่ server แล้ว** `081-XXX-5678` — ไม่ใช่เบอร์ = ค่าเดิม · ไม่มีเบอร์ = `-` · คำตัดสินเจ้าของ 1 ธ.ค. · หน้าจอยังเรียก `maskThaiPhone` ได้ เพราะซ่อนซ้ำแล้วผลเดิม · `totalPoints` มีในคำตอบ หน้าจอไม่แสดง) | — | Task 7 · ข-1 `a7ce97609` |
 | A9 | `GET receipts` | — | `CustomerReceiptRow[] = { id; receiptNumber; receiptType; amount: number; paidDate: string; paymentMethod: string \| null; installmentNo: number \| null; contractNumber: string; hasFile: boolean }` | — | Task 1, 7 |
 | A10 | `GET after-sales-cases` | — | `LiffAfterSalesResponse` (ชนิดย้ายไป shared ใน Task 2 ของแผนนี้) | — | Task 7 |
-| A11 | `GET early-payoff-quote?contractId=` | — | `LiffEarlyPayoffQuote` | 400 `สัญญานี้ไม่สามารถปิดยอดก่อนกำหนดได้` · 400 `PENDING_BANK_REFUND_SHOP_MESSAGE` · 404 — แสดงข้อความ server | Task 7 |
-| A12 | `POST pay` | `{ contractId; purpose: 'INSTALLMENT' \| 'PAYOFF'; expectedAmount: number }` | `{ paymentUrl: string; trackingId: string; amount: number }` · return URL = `/contract?ref=<trackingId>` | 400 ทุกตัวแสดงตามตัวอักษร: เพดาน `สร้างลิงก์ชำระเงินได้สูงสุด 5 ครั้งต่อ 24 ชั่วโมง` (**หน้าร้าน 5 ครั้ง/สัญญา/24 ชม. · 1 แถวต่อครั้ง** — หน้าจอจับคำขึ้นต้น `สร้างลิงก์ชำระเงินได้สูงสุด` เพื่อเลือกกล่อง "สร้าง QR ครบจำนวนแล้ว") · `SHOP_CONTRACT_NOT_PAYABLE_MESSAGE` (สัญญาไม่ใช่ ACTIVE/OVERDUE/DEFAULT — ทั้งสองแบบ) · `shopInstallmentAmountChangedMessage` · `shopPayoffAmountChangedMessage` · `openPayoffIntentShopMessage` · `PENDING_BANK_REFUND_SHOP_MESSAGE` · 404 | Task 8 |
-| A13 | `GET pay/:trackingId/status` | — | `{ paymentId: string; status: 'PENDING' \| 'PAID' \| 'FAILED'; gatewayRef?: string; gatewayStatus?: string; amount: number; paidAt?: string }` | 404 (แถวของคนอื่น/ไม่มี) · 400 (ไม่ใช่ UUID) | Task 8 |
-| A14 | `GET contracts/:contractId/document` | เปิดแท็บใหม่ (cookie) | PDF | ไม่ใช่เจ้าของ = 404 (เบราว์เซอร์แสดงเอง) | Task 9 |
-| A15 | `GET receipts/:receiptId/download` · `GET sales/:saleId/receipt` | เปิดแท็บใหม่ | PDF | 404 | Task 9 |
+| A11 | `GET early-payoff-quote?contractId=` | — | `LiffEarlyPayoffQuote` | 400 `สัญญานี้ไม่สามารถปิดยอดก่อนกำหนดได้` · 400 `PENDING_BANK_REFUND_SHOP_MESSAGE` · 400 `กรุณาระบุ contractId` · 404 `ไม่พบสัญญา` — แสดงข้อความ server | Task 7 |
+| A12 | `POST pay` | `{ contractId; purpose: 'INSTALLMENT' \| 'PAYOFF'; expectedAmount: number }` | `{ paymentUrl: string; trackingId: string; amount: number }` · return URL = `/contract?ref=<trackingId>` | 400 ทุกตัวแสดงตามตัวอักษร: เพดาน `สร้างลิงก์ชำระเงินได้สูงสุด 5 ครั้งต่อ 24 ชั่วโมง` (**หน้าร้าน 5 ครั้ง/สัญญา/24 ชม. · 1 แถวต่อครั้ง** — หน้าจอจับคำขึ้นต้น `สร้างลิงก์ชำระเงินได้สูงสุด` เพื่อเลือกกล่อง "สร้าง QR ครบจำนวนแล้ว") · สัญญาไม่ใช่ ACTIVE/OVERDUE/DEFAULT: ค่างวด `SHOP_CONTRACT_NOT_PAYABLE_MESSAGE` / ปิดยอด `สัญญานี้ไม่สามารถปิดยอดก่อนกำหนดได้` · `shopInstallmentAmountChangedMessage` · `shopPayoffAmountChangedMessage` · `openPayoffIntentShopMessage` · `PENDING_BANK_REFUND_SHOP_MESSAGE` · 404 `ไม่พบสัญญา` / `ไม่พบงวดค้างชำระ` · 400 จาก DTO (`รหัสสัญญาไม่ถูกต้อง` ฯลฯ) · **5xx ทุกตัว = ข้อความกลาง** (production ไม่มี `SHOP_BASE_URL` = 500 ก่อนถึง gateway — ข-1 `a7ce97609` · production ตัดข้อความ 5xx เป็นข้อความกลางอยู่แล้ว) | Task 8 |
+| A13 | `GET pay/:trackingId/status` | — | `{ paymentId: string; status: 'PENDING' \| 'PAID' \| 'FAILED'; gatewayRef?: string; gatewayStatus?: string; amount: number; paidAt?: string }` | 404 (แถวของคนอื่น/ไม่มี) · 400 (ไม่ใช่ UUID) · `paymentId` = รหัสงวดเมื่อชำระค่างวดสำเร็จ ไม่งั้น = รหัสแถวติดตาม (**ห้ามเทียบกับ trackingId**) · `FAILED` เกิดหลัง QR หมดอายุ 30 นาทีเท่านั้น · `PENDING` อาจค้างหลังหมดอายุ (เพดานถามผล 60 ครั้งรองรับแล้ว) | Task 8 |
+| A14 | `GET contracts/:contractId/document` | เปิดแท็บใหม่ (cookie) | PDF = `inline` · ไม่ใช่ PDF (HTML สัญญาเก่า) = `attachment` (ดาวน์โหลดแทนเปิด) · `nosniff` | ไม่ใช่เจ้าของ = 404 (เบราว์เซอร์แสดง JSON เอง) · ที่เก็บไฟล์ล้มก่อนส่งข้อมูล = 503 JSON ดิบ `{"message":"ดาวน์โหลดเอกสารไม่สำเร็จ กรุณาลองใหม่"}` (ไม่มี envelope) · 401/429 ก็แสดงเป็น JSON ในแท็บใหม่ (ข้อจำกัดที่ยอมรับ — คลาสเดียวกับ LINE) | Task 9 |
+| A15 | `GET receipts/:receiptId/download` · `GET sales/:saleId/receipt` | เปิดแท็บใหม่ | PDF `inline` | 404 · 503 / 401 / 429 แบบ A14 | Task 9 |
 
 ฝั่งพนักงาน (`apps/web` — `api` ของ apps/web ตั้ง baseURL `/api` และแกะ envelope):
 
@@ -1323,8 +1333,8 @@ describe('จัดรูปแบบหน้าสัญญา', () => {
     expect(normalizePhoneInput('+66 81 234 5678')).toBe('0812345678');
     expect(normalizePhoneInput(' 08 1234 5678 ')).toBe('0812345678');
     expect(isValidPhoneInput('0812345678')).toBe(true);
-    expect(isValidPhoneInput('021234567')).toBe(true);
-    expect(isValidPhoneInput('081234567')).toBe(true);
+    expect(isValidPhoneInput('021234567')).toBe(false);
+    expect(isValidPhoneInput('081234567')).toBe(false);
     expect(isValidPhoneInput('12345')).toBe(false);
     expect(isValidPhoneInput('812345678')).toBe(false);
   });
@@ -1334,6 +1344,7 @@ describe('จัดรูปแบบหน้าสัญญา', () => {
     expect(formatThaiPhone('021234567')).toBe('02-123-4567');
     expect(maskThaiPhone('0812345678')).toBe('081-XXX-5678');
     expect(maskThaiPhone('081-234-5678')).toBe('081-XXX-5678');
+    expect(maskThaiPhone('081-XXX-5678')).toBe('081-XXX-5678'); // API ซ่อนมาแล้ว (A8) — ซ้ำได้
     expect(maskThaiPhone('-')).toBe('-');
   });
 
@@ -1660,9 +1671,9 @@ export function normalizePhoneInput(raw: string): string {
   return digits;
 }
 
-/** มือถือ 10 หลัก หรือบ้าน 9 หลัก ขึ้นต้น 0 */
+/** มือถือ 10 หลักขึ้นต้น 0 — ตรงกับที่ server รับ (`VerificationService.normalizePhone`) · เบอร์บ้านรับ SMS ไม่ได้ */
 export function isValidPhoneInput(phone: string): boolean {
-  return /^0\d{8,9}$/.test(phone);
+  return /^0\d{9}$/.test(phone);
 }
 
 export function formatThaiPhone(phone: string): string {

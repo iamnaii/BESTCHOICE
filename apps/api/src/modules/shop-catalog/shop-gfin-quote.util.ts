@@ -284,10 +284,10 @@ export function computeShopGfinQuote(
       atMinimum = new Decimal(input.downAmount).lt(atMin.downAmountActual);
     } else {
       result = calc({ customerDownAmount: target, minDownPct: plan.minDownPct });
-      if (!result.isValid) return { ok: false, reason: 'invalid', errors: result.errors };
       if (result.financedAmount.lte(0)) {
         return { ok: false, reason: 'invalid', errors: ['เงินดาวน์ต้องน้อยกว่าราคาขาย'] };
       }
+      if (!result.isValid) return { ok: false, reason: 'invalid', errors: result.errors };
     }
   } else if (input.downPct !== undefined) {
     // เพดานเดียวกับโหมดบาท: % ที่แจ้ง GFIN ไม่เกิน maxDownPct

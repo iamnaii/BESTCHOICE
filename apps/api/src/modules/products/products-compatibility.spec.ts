@@ -77,6 +77,39 @@ describe('POS compatible accessory query', () => {
       compatibleGroup: { available: 12 },
     });
   });
+  it('groupCompatible สแกนเฉพาะชิ้นที่ไม่เคยเสียหาย (POS ไม่ส่งการรับทราบความเสียหายของของแถม) · แบบไม่รวมกลุ่มคงเดิม', async () => {
+    const device = { brand: 'Apple', model: 'iPhone 15', category: 'PHONE_NEW', branchId: 'b1' };
+    const makeDb = () => ({
+      product: {
+        findFirst: jest.fn().mockResolvedValue(device),
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn(),
+      },
+      systemConfig: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+    });
+    const grouped = makeDb();
+    await new ProductsService(grouped as unknown as PrismaService).findAll({
+      compatibleWithProductId: 'phone',
+      groupCompatible: true,
+    });
+    expect(grouped.product.findMany.mock.calls[0][0].where).toMatchObject({
+      branchId: 'b1',
+      category: 'ACCESSORY',
+      status: 'IN_STOCK',
+      deletedAt: null,
+      wasPreviouslyDamaged: false,
+    });
+    const plain = makeDb();
+    await new ProductsService(plain as unknown as PrismaService).findAll({
+      compatibleWithProductId: 'phone',
+    });
+    expect(plain.product.findMany.mock.calls[0][0].where).not.toHaveProperty(
+      'wasPreviouslyDamaged',
+    );
+  });
   it('groupCompatible โดยไม่ระบุสินค้าหลัก → 400', async () => {
     const db = { product: { findFirst: jest.fn(), findMany: jest.fn() } };
     await expect(

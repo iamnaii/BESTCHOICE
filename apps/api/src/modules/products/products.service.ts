@@ -199,6 +199,9 @@ export class ProductsService {
       if (!device) throw new NotFoundException('ไม่พบสินค้าหลักในสาขานี้');
       // Filter compatibility BEFORE pagination; ten unrelated units must not hide a matching film.
       Object.assign(where, { category: 'ACCESSORY', status: 'IN_STOCK', branchId: device.branchId });
+      // The POS quick picks hand out the oldest unit of a kind and never send a damage acknowledgement
+      // for freebies — a previously damaged unit would fail every save and be picked again.
+      if (filters.groupCompatible) where.wasPreviouslyDamaged = false;
       // Scan bounded batches and retain only this page's IDs, even for large inventories.
       const pageIds: string[] = [];
       const offset = (page - 1) * limit;

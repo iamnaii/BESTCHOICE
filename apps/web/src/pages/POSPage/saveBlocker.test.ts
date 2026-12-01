@@ -7,6 +7,7 @@ const ok: SaveBlockerInput = {
   hasCustomer: true,
   saleType: 'CASH',
   priceAmount: 9000,
+  netAmount: 9000,
   creditReady: true,
   financeCompany: '',
   isGfin: false,
@@ -30,6 +31,19 @@ describe('resolveSaveBlocker', () => {
     expect(resolveSaveBlocker({ ...ok, priceAmount: null })).toBe(MISSING_PRICE_MESSAGE.CASH);
     expect(resolveSaveBlocker({ ...fin, priceAmount: null })).toBe(
       MISSING_PRICE_MESSAGE.EXTERNAL_FINANCE,
+    );
+  });
+  it('discount reaching the price blocks before anything after the price (GFIN would only say "calculating")', () => {
+    expect(resolveSaveBlocker({ ...ok, netAmount: 0 })).toBe('ส่วนลดต้องน้อยกว่าราคาขาย');
+    expect(resolveSaveBlocker({ ...ok, netAmount: -100, creditReady: false })).toBe(
+      'ส่วนลดต้องน้อยกว่าราคาขาย',
+    );
+    expect(
+      resolveSaveBlocker({ ...fin, financeCompany: 'GFIN', isGfin: true, netAmount: 0 }),
+    ).toBe('ส่วนลดต้องน้อยกว่าราคาขาย');
+    // A missing price still wins (its net is 0 too).
+    expect(resolveSaveBlocker({ ...ok, priceAmount: null, netAmount: 0 })).toBe(
+      MISSING_PRICE_MESSAGE.CASH,
     );
   });
   it('trade-in credit applies to CASH only', () => {

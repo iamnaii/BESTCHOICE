@@ -1,7 +1,7 @@
 import type { JourneyHeardFrom } from '@installment/shared';
 import { HeardFromChips } from '@/components/customer/journey/HeardFromChips';
 import { postHeardFrom } from '@/hooks/customer-journey/journeyEntries';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { UserPlus } from '@/lib/icons';
@@ -31,6 +31,8 @@ interface CustomerSearchProps {
   selectedCustomer: Customer | null;
   onSelectCustomer: (customer: Customer) => void;
   onClearCustomer: () => void;
+  /** Shown under the chosen customer only (POS: trade-in credit picker for cash sales). */
+  children?: ReactNode;
 }
 
 export default function CustomerSearch({
@@ -39,6 +41,7 @@ export default function CustomerSearch({
   selectedCustomer,
   onSelectCustomer,
   onClearCustomer,
+  children,
 }: CustomerSearchProps) {
   const debouncedCustomerSearch = useDebounce(customerSearch);
   const queryClient = useQueryClient();
@@ -116,28 +119,31 @@ export default function CustomerSearch({
   return (
     <Card className="border-border/60 shadow-sm">
       <CardHeader>
-        <div className="text-sm font-semibold text-foreground">2. เลือกลูกค้า</div>
+        <div className="text-sm font-semibold leading-snug text-foreground">3. ลูกค้า</div>
       </CardHeader>
       <CardContent>
         {selectedCustomer ? (
-          <div className="flex items-center justify-between bg-muted rounded-lg p-3">
-            <div>
-              <div className="text-sm font-medium">{selectedCustomer.name}</div>
-              <div className="text-xs text-muted-foreground">
-                {/* ผู้สนใจจากแชทที่ยังไม่มีเบอร์ → ป้ายแทนช่องว่าง · ไม่ส่ง className เข้าไป (tailwind-merge จะทับสีชิป) */}
-                <ProspectPhoneLine
-                  phone={selectedCustomer.phone}
-                  chatPlaceholder={selectedCustomer.chatPlaceholder}
-                />{' '}
-                | สัญญา {selectedCustomer._count.contracts} รายการ
+          <div className="space-y-3">
+            <div className="flex items-center justify-between bg-muted rounded-lg p-3">
+              <div>
+                <div className="text-sm font-medium">{selectedCustomer.name}</div>
+                <div className="text-xs text-muted-foreground">
+                  {/* ผู้สนใจจากแชทที่ยังไม่มีเบอร์ → ป้ายแทนช่องว่าง · ไม่ส่ง className เข้าไป (tailwind-merge จะทับสีชิป) */}
+                  <ProspectPhoneLine
+                    phone={selectedCustomer.phone}
+                    chatPlaceholder={selectedCustomer.chatPlaceholder}
+                  />{' '}
+                  | สัญญา {selectedCustomer._count.contracts} รายการ
+                </div>
               </div>
+              <button
+                onClick={onClearCustomer}
+                className="min-h-11 shrink-0 px-2 text-sm text-destructive hover:underline"
+              >
+                เปลี่ยน
+              </button>
             </div>
-            <button
-              onClick={onClearCustomer}
-              className="min-h-11 shrink-0 px-2 text-sm text-destructive hover:underline"
-            >
-              เปลี่ยน
-            </button>
+            {children}
           </div>
         ) : (
           <div className="space-y-2">

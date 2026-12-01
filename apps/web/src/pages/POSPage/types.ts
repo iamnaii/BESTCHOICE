@@ -10,6 +10,8 @@ export interface Product {
   brand: string;
   model: string;
   storage?: string | null;
+  /** `products.color` — GET /products and /products/scan return every scalar column */
+  color?: string | null;
   imeiSerial: string | null;
   /** รหัสสินค้าเดิมจากโปรแกรมเขียว — QR บนสติกเกอร์ใช้แทน IMEI เมื่อไม่มี (A5/A4) */
   legacyProductCode?: string | null;

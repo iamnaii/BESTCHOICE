@@ -7,8 +7,10 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 
 export default function TradeInCreditPicker({ customerId, branchId, productId, value, disabled,
-  onChange, onResolved }: { customerId?: string; branchId?: string; productId?: string; value: string; disabled?: boolean;
-    onChange: (id: string) => void; onResolved: (credit: AvailableTradeInCredit | null) => void }) {
+  onChange, onResolved, bare = false }: { customerId?: string; branchId?: string; productId?: string; value: string; disabled?: boolean;
+    onChange: (id: string) => void; onResolved: (credit: AvailableTradeInCredit | null) => void;
+    /** true = no frame/padding of its own (POS puts it inside the customer card) */
+    bare?: boolean }) {
   const resolve = useRef(onResolved);
   resolve.current = onResolved;
   const query = useQuery<AvailableTradeInCredit[]>({
@@ -21,7 +23,7 @@ export default function TradeInCreditPicker({ customerId, branchId, productId, v
   const selected = rows.find((row) => row.id === value) ?? null;
   useEffect(() => { resolve.current(selected); }, [selected]);
   if (!customerId || !branchId) return null;
-  return <div className="rounded-xl border p-4 space-y-2">
+  return <div className={bare ? 'space-y-2' : 'rounded-xl border p-4 space-y-2'}>
     <Label htmlFor="trade-in-credit">เครดิตเครื่องเทิร์นของลูกค้า</Label>
     <NativeSelect wrapperClassName="max-w-full w-full" id="trade-in-credit"
       value={value} disabled={disabled || query.isPending}

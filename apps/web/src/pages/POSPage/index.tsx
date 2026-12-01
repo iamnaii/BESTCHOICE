@@ -26,13 +26,15 @@ import SaleDoneDialog, { type DoneSale } from './components/SaleDoneDialog';
 import { CASH_LABEL, FINANCE_LABEL } from '@/utils/getDisplayPrices';
 import { resolvePosPrice, type PosPrice, type PosSaleType } from './posPrice';
 import { resolveSaveBlocker } from './saveBlocker';
+import { formatDeviceCode, formatDeviceTitle } from './deviceLine';
+import { deviceDisclosureHeadline } from '@/components/product/DeviceDisclosureSummary';
 
 import ProductSearch from './components/ProductSearch';
 import BundleSearch from '@/components/bundle/BundleSearch';
 import { useTenders } from '@/components/tender/TenderInput';
 import CustomerSearch from './components/CustomerSearch';
 import SaleDetailsForm from './components/SaleDetailsForm';
-import SaleSummary from './components/SaleSummary';
+import MoneySummary from './components/MoneySummary';
 
 // Only show CASH and EXTERNAL_FINANCE in POS (INSTALLMENT requires formal contract via /contracts/create)
 const posSaleTypes = Object.entries(saleTypeConfig).filter(([type]) => type !== 'INSTALLMENT') as [
@@ -119,9 +121,7 @@ export default function POSPage() {
   // render a type switch would otherwise quote GFIN with the other type's price.
   const sellingPrice = String(price.amount ?? 0);
   const discount = String(saleForm.watch('discount') || 0);
-  const amountReceived = String(saleForm.watch('amountReceived') || '');
   const downPayment = String(saleForm.watch('downPayment') || 0);
-  const contractNumber = saleForm.watch('contractNumber') ?? '';
   const financeCompany = saleForm.watch('financeCompany') ?? '';
   const isGfin = saleType === 'EXTERNAL_FINANCE' && isGfinCompany(financeCompany);
 
@@ -189,16 +189,22 @@ export default function POSPage() {
   const tenders = useTenders(tenderDue);
   tendersResetRef.current = tenders.reset;
 
-  const changeAmount = useMemo(() => {
-    const received = parseFloat(amountReceived) || 0;
-    return new Decimal(received).minus(cashDue).toNumber();
-  }, [amountReceived, cashDue]);
-
   const transferAmount = useMemo(() => {
     if (isGfin) return gfinCalculation ? Number(gfinCalculation.netTransferToShop) : null;
     const down = parseFloat(downPayment) || 0;
     return new Decimal(netAmount).minus(down).toNumber();
   }, [isGfin, gfinCalculation, netAmount, downPayment]);
+
+  // ชื่อสาขาต่อท้ายบรรทัดรหัสเฉพาะเมื่อมีสาขาที่เปิดใช้มากกว่า 1 (spec 4.9) · โหลดไม่สำเร็จ = ไม่แสดง
+  const branchesQuery = useQuery<{ id: string; isActive?: boolean }[]>({
+    queryKey: ['branches'],
+    queryFn: () => api.get('/branches').then((r) => r.data),
+    staleTime: 5 * 60 * 1000,
+  });
+  const showBranch =
+    !branchesQuery.isError &&
+    Array.isArray(branchesQuery.data) &&
+    branchesQuery.data.filter((b) => b.isActive).length > 1;
 
   // Exclude IDs for bundle search (already-selected products)
   const excludeIds = useMemo(() => {
@@ -332,6 +338,7 @@ export default function POSPage() {
     hasCustomer: !!selectedCustomer,
     saleType,
     priceAmount: price.amount,
+    netAmount,
     creditReady,
     financeCompany,
     isGfin,
@@ -345,6 +352,9 @@ export default function POSPage() {
     if (!canSubmit || createSaleMutation.isPending) return;
     if (await saleForm.trigger()) setReviewOpen(true);
   };
+  const reviewCode = selectedProduct
+    ? formatDeviceCode(selectedProduct, showBranch ? selectedProduct.branch?.name : undefined)
+    : null;
   const goTo = (id: string) => {
     const element = document.getElementById(id);
     element?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -354,7 +364,7 @@ export default function POSPage() {
   return (
     <div className="pb-24 lg:pb-0">
       <PageHeader
-        title="POS - ขายสินค้า"
+        title="ขายสินค้า"
         subtitle="เลือกสินค้า · เลือกลูกค้า · รับเงิน"
         className="py-3 mb-4"
       />
@@ -380,6 +390,14 @@ export default function POSPage() {
         <span className="text-xs text-muted-foreground leading-snug">
           {saleType === 'CASH' ? 'รับเงินสด / โอน / QR หรือจ่ายผสม' : 'GFIN และบริษัทไฟแนนซ์ภายนอก'}
         </span>
+        {/* ผ่อนในเครือไม่บันทึกที่นี่ — ทางไปหน้าสัญญาอยู่แถวเดียวกับประเภทการขาย (spec 4.1) */}
+        <button data-ui-control="button"
+          type="button"
+          onClick={() => setHandoffOpen(true)}
+          className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium leading-snug text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา <ArrowRight className="size-4" aria-hidden />
+        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] xl:grid-cols-[minmax(0,1fr)_380px] gap-4 lg:gap-6">
@@ -397,11 +415,14 @@ export default function POSPage() {
                 setBundleSearch('');
               }}
               bundleProductIds={excludeIds}
+              showBranch={showBranch}
             />
           </section>
 
           {/* Bundle / Freebie Products */}
           <BundleSearch
+            title="2. ของแถม (ไม่บังคับ)"
+            compactSelected
             quickPicks
             device={selectedProduct ?? undefined}
             branchId={selectedProduct?.branchId}
@@ -423,25 +444,28 @@ export default function POSPage() {
               selectedCustomer={selectedCustomer}
               onSelectCustomer={setSelectedCustomer}
               onClearCustomer={() => setSelectedCustomer(null)}
-            />
+            >
+              {/* เครดิตเทิร์นเป็นของลูกค้า — อยู่ใต้ลูกค้าที่เลือก เฉพาะขายเงินสด (spec 4.5) */}
+              {saleType === 'CASH' && (
+                <TradeInCreditPicker
+                  bare
+                  customerId={selectedCustomer?.id}
+                  branchId={selectedProduct?.branchId}
+                  productId={selectedProduct?.id}
+                  value={tradeInCreditId}
+                  disabled={createSaleMutation.isPending}
+                  onChange={(id) => {
+                    setTradeInCreditId(id);
+                    setTradeInCredit(null);
+                    saleForm.setValue('amountReceived', undefined);
+                  }}
+                  onResolved={setTradeInCredit}
+                />
+              )}
+            </CustomerSearch>
           </section>
 
           {/* Sale Details */}
-          {saleType === 'CASH' && (
-            <TradeInCreditPicker
-              customerId={selectedCustomer?.id}
-              branchId={selectedProduct?.branchId}
-              productId={selectedProduct?.id}
-              value={tradeInCreditId}
-              disabled={createSaleMutation.isPending}
-              onChange={(id) => {
-                setTradeInCreditId(id);
-                setTradeInCredit(null);
-                saleForm.setValue('amountReceived', undefined);
-              }}
-              onResolved={setTradeInCredit}
-            />
-          )}
           <SaleDetailsForm
             saleForm={saleForm}
             saleType={saleType}
@@ -462,43 +486,34 @@ export default function POSPage() {
           tabIndex={-1}
           className="min-w-0 self-start lg:sticky lg:top-20 scroll-mt-20 outline-hidden"
         >
-          <SaleSummary
+          <MoneySummary
+            saleType={saleType}
+            price={price}
+            discount={parseFloat(discount) || 0}
+            netAmount={netAmount}
             tradeInCredit={tradeInCredit}
             cashDue={cashDue}
-            saleType={saleType}
-            selectedProduct={selectedProduct}
-            selectedCustomer={selectedCustomer}
-            bundleProducts={bundleProducts}
-            sellingPrice={sellingPrice}
-            discount={new Decimal(discount || 0).plus(tradeInCredit?.bonusAmount ?? 0).toString()}
-            netAmount={netAmount}
-            amountReceived={amountReceived}
-            changeAmount={changeAmount}
-            transferAmount={transferAmount}
-            downPayment={downPayment}
-            financeCompany={financeCompany}
-            contractNumber={contractNumber}
+            finance={
+              saleType === 'EXTERNAL_FINANCE'
+                ? {
+                    isGfin,
+                    downPayment: parseFloat(downPayment) || 0,
+                    transferAmount,
+                    gfinCalculation,
+                    gfinError,
+                    onGfinRetry: () => {
+                      setGfinDownPct(undefined);
+                      void gfinQuery.refetch();
+                    },
+                  }
+                : undefined
+            }
+            blocker={blocker}
             isSubmitting={createSaleMutation.isPending}
-            canSubmit={canSubmit}
             onSubmit={() => void reviewSale()}
             onReset={resetForm}
           />
         </div>
-      </div>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 p-4">
-        <div className="min-w-0 flex-1 basis-64">
-          <p className="text-sm font-medium leading-snug">ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา</p>
-          <p className="mt-1 text-xs text-muted-foreground leading-snug">
-            ระบบตัดสต๊อกและออกใบขายให้เองเมื่อเปิดใช้สัญญา ไม่ต้องบันทึกที่หน้านี้ซ้ำ
-          </p>
-        </div>
-        <button data-ui-control="button"
-          type="button"
-          onClick={() => setHandoffOpen(true)}
-          className="min-h-11 inline-flex items-center gap-2 rounded-lg border border-input bg-background px-3 text-sm font-medium leading-snug hover:bg-accent"
-        >
-          ไปสร้างสัญญาผ่อนชำระ <ArrowRight className="size-4" aria-hidden />
-        </button>
       </div>
       {createPortal(
         <div
@@ -543,12 +558,15 @@ export default function POSPage() {
         onConfirm={() => createSaleMutation.mutate()}
       >
         <div className="space-y-3 text-sm leading-snug break-words">
-          <p className="font-semibold">
-            {selectedProduct?.name}
-            <span className="block font-mono text-xs text-muted-foreground">
-              IMEI: {selectedProduct?.imeiSerial ?? '—'}
-            </span>
-          </p>
+          {selectedProduct && (
+            <div>
+              <p className="font-semibold">{formatDeviceTitle(selectedProduct)}</p>
+              {reviewCode && <p className="text-xs text-muted-foreground tabular-nums">{reviewCode}</p>}
+              <p className="text-xs text-muted-foreground">
+                {deviceDisclosureHeadline(selectedProduct)}
+              </p>
+            </div>
+          )}
           <p>ลูกค้า: {selectedCustomer?.name}</p>
           <p>
             ของแถม: {bundleProducts.length ? bundleProducts.map((p) => p.name).join(', ') : 'ไม่มี'}{' '}

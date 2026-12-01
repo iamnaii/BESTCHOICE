@@ -168,7 +168,7 @@ test.describe('POS Checkout Flow', () => {
   test('should validate checkout requires product selection', async ({ page }) => {
     await page.goto('/pos', { waitUntil: 'domcontentloaded' });
     const main = page.getByRole('main');
-    await expect(main.getByText('ยังไม่ได้เลือกสินค้า', { exact: true })).toBeVisible();
+    await expect(main.getByText('ยังบันทึกไม่ได้: ยังไม่ได้เลือกสินค้า', { exact: true })).toBeVisible();
     const submitBtn = main.getByRole('button', { name: 'บันทึกการขาย', exact: true });
     await expect(submitBtn).toBeVisible();
     await expect(submitBtn).toBeDisabled();

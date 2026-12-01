@@ -167,3 +167,38 @@ describe('POS CustomerSearch — เพิ่มลูกค้าใหม่ +
     expect(mocks.post).not.toHaveBeenCalled();
   });
 });
+
+describe('POS CustomerSearch — การ์ด "3. ลูกค้า" + ช่องใต้ลูกค้าที่เลือก', () => {
+  function renderWith(selectedCustomer: Customer | null) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <CustomerSearch
+          customerSearch=""
+          setCustomerSearch={() => undefined}
+          selectedCustomer={selectedCustomer}
+          onSelectCustomer={() => undefined}
+          onClearCustomer={() => undefined}
+        >
+          <p>ช่องเครดิตเทิร์นทดสอบ</p>
+        </CustomerSearch>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('หัวการ์ดคือ "3. ลูกค้า"', () => {
+    renderWith(null);
+    expect(screen.getByText('3. ลูกค้า')).toBeVisible();
+  });
+
+  it('children แสดงใต้ลูกค้าที่เลือกแล้ว', () => {
+    renderWith(EXISTING);
+    expect(screen.getByText('ลูกค้าเดิม ทดสอบ')).toBeVisible();
+    expect(screen.getByText('ช่องเครดิตเทิร์นทดสอบ')).toBeVisible();
+  });
+
+  it('ยังไม่เลือกลูกค้า → ไม่แสดง children', () => {
+    renderWith(null);
+    expect(screen.queryByText('ช่องเครดิตเทิร์นทดสอบ')).not.toBeInTheDocument();
+  });
+});

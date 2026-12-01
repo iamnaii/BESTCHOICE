@@ -1,5 +1,6 @@
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -20,46 +21,82 @@ vi.mock('@/lib/api', () => ({
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1', role: 'SALES' } }),
 }));
-vi.mock('@/components/trade-in/TradeInCreditPicker', () => ({ default: () => null }));
+vi.mock('@/components/trade-in/TradeInCreditPicker', () => ({
+  default: ({ bare }: { bare?: boolean }) => (
+    <p>ตัวเลือกเครดิตเทิร์น{bare ? ' (ไม่มีกรอบ)' : ''}</p>
+  ),
+}));
 // Search transport is isolated; the real POS handler, form, price buttons,
 // calculation, summary and POST payload are exercised together.
 vi.mock('./components/ProductSearch', () => ({
-  default: ({ onSelectProduct }: { onSelectProduct: (product: Product) => void }) => (
-    <button onClick={() => onSelectProduct(mocks.product)}>เลือกเครื่องทดสอบ</button>
+  default: ({
+    onSelectProduct,
+    showBranch,
+  }: {
+    onSelectProduct: (product: Product) => void;
+    showBranch: boolean;
+  }) => (
+    <>
+      <button onClick={() => onSelectProduct(mocks.product)}>เลือกเครื่องทดสอบ</button>
+      <output aria-label="แสดงชื่อสาขา">{String(showBranch)}</output>
+    </>
   ),
 }));
 vi.mock('./components/CustomerSearch', () => ({
-  default: ({ onSelectCustomer }: { onSelectCustomer: (customer: Customer) => void }) => (
-    <button
-      onClick={() =>
-        onSelectCustomer({
-          id: 'c1',
-          name: 'ลูกค้าทดสอบ',
-          phone: '0800000000',
-          nationalId: '',
-          _count: { contracts: 0 },
-        })
-      }
-    >
-      เลือกลูกค้าทดสอบ
-    </button>
+  default: ({
+    onSelectCustomer,
+    children,
+  }: {
+    onSelectCustomer: (customer: Customer) => void;
+    children?: ReactNode;
+  }) => (
+    <>
+      <button
+        onClick={() =>
+          onSelectCustomer({
+            id: 'c1',
+            name: 'ลูกค้าทดสอบ',
+            phone: '0800000000',
+            nationalId: '',
+            _count: { contracts: 0 },
+          })
+        }
+      >
+        เลือกลูกค้าทดสอบ
+      </button>
+      {children}
+    </>
   ),
 }));
 vi.mock('@/components/bundle/BundleSearch', () => ({
-  default: ({ onAddBundle }: { onAddBundle: (product: Product) => void }) => (
-    <button
-      onClick={() =>
-        onAddBundle({
-          ...mocks.product,
-          id: 'acc1',
-          name: 'เคสทดสอบ',
-          category: 'ACCESSORY',
-          imeiSerial: null,
-        })
-      }
-    >
-      เพิ่มของแถมทดสอบ
-    </button>
+  default: ({
+    onAddBundle,
+    bundleProducts,
+    title,
+    compactSelected,
+  }: {
+    onAddBundle: (product: Product) => void;
+    bundleProducts: Product[];
+    title?: string;
+    compactSelected?: boolean;
+  }) => (
+    <section aria-label={title}>
+      <button
+        onClick={() =>
+          onAddBundle({
+            ...mocks.product,
+            id: 'acc1',
+            name: 'เคสทดสอบ',
+            category: 'ACCESSORY',
+            imeiSerial: null,
+          })
+        }
+      >
+        เพิ่มของแถมทดสอบ
+      </button>
+      {bundleProducts.length > 0 && <span>ของแถม ({bundleProducts.length} รายการ)</span>}
+      {compactSelected && <span>แถวของแถมแบบย่อ</span>}
+    </section>
   ),
 }));
 
@@ -237,10 +274,10 @@ describe('POS price follows the sale type', () => {
     renderPOS();
     await selectProduct();
     await userEvent.click(screen.getByRole('button', { name: 'เลือกลูกค้าทดสอบ' }));
-    await userEvent.click(screen.getByRole('button', { name: /ไปสร้างสัญญาผ่อนชำระ/ }));
+    await userEvent.click(screen.getByRole('button', { name: /ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา/ }));
     expect(screen.getByText(/ราคา ส่วนลด เครดิตเทิร์น/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'กลับมาแก้ไข' }));
-    await userEvent.click(screen.getByRole('button', { name: /ไปสร้างสัญญาผ่อนชำระ/ }));
+    await userEvent.click(screen.getByRole('button', { name: /ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา/ }));
     expect(screen.getByText(/ราคาใน POS 9,000 บาท/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'ไปสร้างสัญญาด้วยข้อมูลนี้' }));
     expect(screen.getByLabelText('current location')).toHaveTextContent(
@@ -254,7 +291,7 @@ describe('POS price follows the sale type', () => {
     await selectProduct();
     await userEvent.click(screen.getByRole('button', { name: 'เลือกลูกค้าทดสอบ' }));
     await userEvent.click(screen.getByRole('button', { name: 'เพิ่มของแถมทดสอบ' }));
-    await userEvent.click(screen.getByRole('button', { name: /ไปสร้างสัญญาผ่อนชำระ/ }));
+    await userEvent.click(screen.getByRole('button', { name: /ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา/ }));
     expect(screen.getByText(/ของแถม 1 รายการจะถูกพาไปหน้าสัญญาด้วย/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'ไปสร้างสัญญาด้วยข้อมูลนี้' }));
     expect(screen.getByLabelText('current location')).toHaveTextContent(
@@ -262,15 +299,19 @@ describe('POS price follows the sale type', () => {
     );
   });
 
-  it('ปุ่มประเภทการขายเขียนว่า "ไฟแนนซ์นอก" และบอกตรง ๆ ว่าผ่อนในเครือไม่ต้องบันทึกที่หน้านี้', async () => {
+  it('ปุ่มประเภทการขายเขียนว่า "ไฟแนนซ์นอก" · ทางไปสัญญาผ่อน BESTCHOICE อยู่ในแถวเดียวกัน ไม่มีกล่องท้ายหน้า', async () => {
     renderPOS();
     await userEvent.click(await screen.findByRole('button', { name: /ไฟแนนซ์นอก/ }));
     expect(screen.getByText('GFIN และบริษัทไฟแนนซ์ภายนอก')).toBeVisible();
     expect(screen.queryByRole('button', { name: /ผ่อนไฟแนนซ์/ })).not.toBeInTheDocument();
-    expect(screen.getByText('ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา')).toBeVisible();
-    expect(
-      screen.getByText(/ระบบตัดสต๊อกและออกใบขายให้เองเมื่อเปิดใช้สัญญา ไม่ต้องบันทึกที่หน้านี้ซ้ำ/),
-    ).toBeVisible();
+    const typeRow = screen.getByLabelText('ประเภทการขาย');
+    const handoff = within(typeRow).getByRole('button', { name: 'ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา' });
+    expect(handoff).toHaveClass('ml-auto', 'min-h-11');
+    expect(screen.queryByText(/ระบบตัดสต๊อกและออกใบขายให้เองเมื่อเปิดใช้สัญญา/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ไปสร้างสัญญาผ่อนชำระ/ })).not.toBeInTheDocument();
+    await userEvent.click(handoff);
+    expect(screen.getByRole('dialog', { name: 'ไปสร้างสัญญาผ่อนชำระ' })).toBeVisible();
+    expect(mocks.post).not.toHaveBeenCalled();
   });
 
   it('initializes CASH from the cash price and submits that exact amount', async () => {
@@ -343,6 +384,7 @@ describe('POS price follows the sale type', () => {
     await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
     expect(screen.getByLabelText('บริษัทไฟแนนซ์ *')).toHaveValue('');
     expect(saveButton()).toBeDisabled();
+    expect(summary().getByText('ยังบันทึกไม่ได้: ยังไม่ได้เลือกบริษัทไฟแนนซ์')).toBeVisible();
     expect(mocks.post).not.toHaveBeenCalled();
   });
 
@@ -405,6 +447,11 @@ describe('POS price follows the sale type', () => {
     await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
     expect(screen.getByLabelText('บริษัทไฟแนนซ์ *')).toHaveValue('GFIN');
     expect(saveButton()).toBeDisabled();
+    expect(
+      summary().getByText(
+        'ยังบันทึกไม่ได้: ยังไม่ได้ตั้งราคาผ่อนไฟแนนซ์ กรุณาตรวจราคาสินค้าก่อนบันทึก',
+      ),
+    ).toBeVisible();
     await userEvent.click(saveButton());
     expect(postedSales()).toHaveLength(0);
     // No silent fallback to the cash price: nothing is quoted either.
@@ -435,6 +482,11 @@ describe('POS price follows the sale type', () => {
     await selectProduct();
     await selectCustomer();
     expect(saveButton()).toBeDisabled();
+    expect(
+      summary().getByText(
+        'ยังบันทึกไม่ได้: ยังไม่ได้ตั้งราคาเงินสด กรุณาตรวจราคาสินค้าก่อนบันทึก',
+      ),
+    ).toBeVisible();
     await userEvent.click(saveButton());
     expect(mocks.post).not.toHaveBeenCalled();
   });
@@ -524,5 +576,113 @@ describe('POSPage — กล่องหลังขายสำเร็จ (�
     expect(screen.getByRole('button', { name: 'ส่ง LINE' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'ขายต่อ' }));
     await waitFor(() => expect(screen.queryByText('ขายสำเร็จ · TEST-SALE-1')).not.toBeInTheDocument());
+  });
+});
+
+describe('POSPage — each fact once (spec 4.1 · 4.5 · 4.7 · 4.8)', () => {
+  /** Lets the branch query resolve (or fail) and re-render before reading the prop. */
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 50)));
+  /** GET /branches served with these rows; other GETs keep the default mock. */
+  function serveBranches(branches: { id: string; name: string; isActive: boolean }[]) {
+    const fallback = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async (path: string) =>
+      path === '/branches' ? { data: branches } : fallback(path),
+    );
+  }
+
+  it('the page heading is "ขายสินค้า" without "POS -"', async () => {
+    renderPOS();
+    expect(await screen.findByRole('heading', { level: 1, name: 'ขายสินค้า' })).toBeVisible();
+    expect(screen.queryByText(/POS -/)).not.toBeInTheDocument();
+  });
+
+  it('nothing chosen → the summary says what is missing first', async () => {
+    renderPOS();
+    expect(await summary().findByText('ยังบันทึกไม่ได้: ยังไม่ได้เลือกสินค้า')).toBeVisible();
+    expect(saveButton()).toBeDisabled();
+  });
+
+  it('the summary is money only: no device, customer or gift names', async () => {
+    Object.assign(mocks.product, { model: 'iPhone 15', storage: '128GB', color: 'Black' });
+    renderPOS();
+    await selectProduct();
+    await selectCustomer();
+    await userEvent.click(screen.getByRole('button', { name: 'เพิ่มของแถมทดสอบ' }));
+    const card = document.getElementById('pos-summary') as HTMLElement;
+    expect(summary().getByText('สรุปเงิน')).toBeVisible();
+    expect(summary().getByText('ราคาเงินสด')).toBeVisible();
+    for (const text of ['เครื่องทดสอบ', 'iPhone 15', 'TEST-IMEI', 'ลูกค้าทดสอบ', 'เคสทดสอบ', 'สรุปรายการ']) {
+      expect(card, text).not.toHaveTextContent(text);
+    }
+  });
+
+  it('freebies card is "2. ของแถม (ไม่บังคับ)" with compact selected rows', async () => {
+    renderPOS();
+    const bundle = await screen.findByRole('region', { name: '2. ของแถม (ไม่บังคับ)' });
+    expect(within(bundle).getByText('แถวของแถมแบบย่อ')).toBeInTheDocument();
+  });
+
+  it('the trade-in credit picker sits inside the customer card (bare), cash sales only', async () => {
+    renderPOS();
+    await selectProduct();
+    const customer = document.getElementById('pos-customer') as HTMLElement;
+    expect(within(customer).getByText('ตัวเลือกเครดิตเทิร์น (ไม่มีกรอบ)')).toBeInTheDocument();
+    expect(screen.getAllByText(/ตัวเลือกเครดิตเทิร์น/)).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    expect(screen.queryByText(/ตัวเลือกเครดิตเทิร์น/)).not.toBeInTheDocument();
+  });
+
+  it('the review dialog shows the device line, its code and the origin/warranty headline', async () => {
+    Object.assign(mocks.product, {
+      model: 'iPhone 15', storage: '128GB', color: 'Black',
+      deviceOrigin: 'THAI', effectiveShopWarrantyDays: 60, warrantyTerms: 'เงื่อนไขประกันทดสอบ',
+    });
+    renderPOS();
+    await selectProduct();
+    await selectCustomer();
+    await userEvent.click(saveButton());
+    const dialog = screen.getByRole('dialog', { name: 'ตรวจรายการก่อนบันทึก' });
+    expect(within(dialog).getByText('iPhone 15 · 128GB · Black')).toBeVisible();
+    expect(within(dialog).getByText('IMEI: TEST-IMEI')).toBeVisible();
+    expect(within(dialog).getByText('เครื่องไทย · ประกันร้าน 60 วัน')).toBeVisible();
+    expect(dialog).not.toHaveTextContent('เงื่อนไขประกันทดสอบ');
+    expect(dialog).not.toHaveTextContent('สาขาทดสอบ');
+  });
+
+  it('more than one active branch → ProductSearch shows branches and the review line ends with the branch', async () => {
+    serveBranches([
+      { id: 'b1', name: 'สาขาทดสอบ', isActive: true },
+      { id: 'b2', name: 'สาขาทดสอบ 2', isActive: true },
+    ]);
+    renderPOS();
+    await waitFor(() => expect(screen.getByLabelText('แสดงชื่อสาขา')).toHaveTextContent('true'));
+    await selectProduct();
+    await selectCustomer();
+    await userEvent.click(saveButton());
+    const dialog = screen.getByRole('dialog', { name: 'ตรวจรายการก่อนบันทึก' });
+    expect(within(dialog).getByText('IMEI: TEST-IMEI · สาขาทดสอบ')).toBeVisible();
+  });
+
+  it('one active branch (others closed) → no branch name', async () => {
+    serveBranches([
+      { id: 'b1', name: 'สาขาทดสอบ', isActive: true },
+      { id: 'b2', name: 'สาขาปิดทดสอบ', isActive: false },
+    ]);
+    renderPOS();
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/branches'));
+    await settle();
+    expect(screen.getByLabelText('แสดงชื่อสาขา')).toHaveTextContent('false');
+  });
+
+  it('branch list fails to load → no branch name', async () => {
+    const fallback = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async (path: string) => {
+      if (path === '/branches') throw new Error('โหลดสาขาไม่สำเร็จ');
+      return fallback(path);
+    });
+    renderPOS();
+    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/branches'));
+    await settle();
+    expect(screen.getByLabelText('แสดงชื่อสาขา')).toHaveTextContent('false');
   });
 });

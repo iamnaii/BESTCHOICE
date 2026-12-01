@@ -194,6 +194,7 @@ describe('Contract Signing & Workflow', () => {
       commissionRule: { findFirst: jest.fn().mockResolvedValue(null) },
       sale: {
         create: jest.fn().mockResolvedValue({ id: 'sale-1' }),
+        update: jest.fn().mockResolvedValue({ id: 'sale-1' }),
         // ตอน activate ต้องหาของแถมจากใบขาย (Sale.bundleProductIds) เพื่อตัดสต็อก
         // ค่าเริ่มต้น = ไม่มีใบขาย ⇒ ไม่มีของแถม ⇒ JE A เหมือนเดิมทุกไบต์
         findFirst: jest.fn().mockResolvedValue(null),
@@ -564,6 +565,9 @@ describe('Contract Signing & Workflow', () => {
       txMock.contract.findUnique.mockResolvedValue(approvedContract());
 
       await workflowService.activate('contract-1', 'activation-actor');
+      const saleUpdate = txMock.sale.update.mock.calls[0][0];
+      expect(saleUpdate.where).toEqual({ id: 'sale-1' });
+      expect(saleUpdate.data.costSnapshot.update.giftCost.toFixed(2)).toBe('0.00');
       expect(prisma.$transaction).toHaveBeenCalled();
       expect(txMock.product.updateMany).toHaveBeenCalledWith({
         where: { id: 'product-1', status: 'RESERVED', deletedAt: null }, data: { status: 'SOLD_INSTALLMENT' },

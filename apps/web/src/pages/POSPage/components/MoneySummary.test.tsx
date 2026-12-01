@@ -1,0 +1,122 @@
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { GfinSaleCalculation } from '@installment/shared';
+import MoneySummary, { type MoneySummaryProps } from './MoneySummary';
+
+const base: MoneySummaryProps = {
+  saleType: 'CASH',
+  price: { amount: 9000, label: 'ราคาเงินสด' },
+  discount: 500,
+  netAmount: 8500,
+  cashDue: 8500,
+  blocker: null,
+  isSubmitting: false,
+  onSubmit: () => undefined,
+  onReset: () => undefined,
+};
+
+const calc = (applied: string): GfinSaleCalculation =>
+  ({
+    version: 2, mappingId: 'm', ruleId: 'r', deviceOrigin: null, saleNetAmount: '10000',
+    downPct: 15, shopCommissionPct: 5, gfinSubmitPrice: '9000', downDiscount: applied,
+    downDiscountApplied: applied, downAmountByFormula: '1500', downAmountActual: '1000',
+    financedAmount: '8500', shopCommissionAmount: '425', contractFee: '300',
+    grossTransferToShop: '8075', netTransferToShop: '7775',
+  }) as GfinSaleCalculation;
+
+const gfin = (over: Partial<NonNullable<MoneySummaryProps['finance']>>): MoneySummaryProps => ({
+  ...base,
+  saleType: 'EXTERNAL_FINANCE',
+  finance: { isGfin: true, downPayment: 1500, transferAmount: 7775, ...over },
+});
+
+describe('MoneySummary', () => {
+  it('เงินสด: แสดงเฉพาะตัวเลข', () => {
+    render(<MoneySummary {...base} />);
+    expect(screen.getByText('สรุปเงิน')).toBeTruthy();
+    expect(screen.getByText('ราคาเงินสด')).toBeTruthy();
+    expect(screen.getByText('9,000 ฿')).toBeTruthy();
+    expect(screen.getByText('ส่วนลด')).toBeTruthy();
+    expect(screen.getByText('-500 ฿')).toBeTruthy();
+    expect(screen.getByText('ยอดสุทธิ')).toBeTruthy();
+    expect(screen.getByText('8,500 ฿')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled).toBe(false);
+    for (const t of ['สรุปรายการ', 'สินค้าหลัก', 'ลูกค้า', 'ของแถม', 'สรุปไฟแนนซ์']) {
+      expect(screen.queryByText(t)).toBeNull();
+    }
+  });
+
+  it('ส่วนลด 0 ไม่มีแถวส่วนลด', () => {
+    render(<MoneySummary {...base} discount={0} />);
+    expect(screen.queryByText('ส่วนลด')).toBeNull();
+  });
+
+  it('ไม่มีราคา: ขีด + ปุ่มปิด + blocker', () => {
+    render(<MoneySummary {...base} price={{ amount: null, label: 'ราคาเงินสด' }} blocker="ยังไม่มีราคาเงินสด" />);
+    expect(screen.getByText('—')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'บันทึกการขาย' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain('ยังบันทึกไม่ได้: ยังไม่มีราคาเงินสด');
+  });
+
+  it('เครดิตเทิร์น', () => {
+    render(
+      <MoneySummary
+        {...base}
+        cashDue={6200}
+        tradeInCredit={{ id: 't', voucherNumber: null, deviceLabel: 'x', baseAmount: '2000', bonusAmount: '300', totalAmount: '2300' }}
+      />,
+    );
+    const bonus = screen.getByText('โบนัสเทิร์น');
+    const net = screen.getByText('ยอดสุทธิ');
+    expect(bonus.compareDocumentPosition(net) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('-300 ฿')).toBeTruthy();
+    expect(screen.getByText('ชำระด้วยมูลค่าเครื่องเทิร์น')).toBeTruthy();
+    expect(screen.getByText('-2,000 ฿')).toBeTruthy();
+    expect(screen.getByText('ยอดชำระเพิ่ม')).toBeTruthy();
+    expect(screen.getByText('6,200 ฿')).toBeTruthy();
+  });
+
+  it('GFIN ไม่มีส่วนลดดาวน์', () => {
+    render(<MoneySummary {...gfin({ gfinCalculation: calc('0') })} />);
+    expect(screen.getByText('ลูกค้าจ่ายที่ร้านวันนี้')).toBeTruthy();
+    expect(screen.getByText('เงินดาวน์ (15% ตามสัญญา)')).toBeTruthy();
+    expect(screen.queryByText('ส่วนลดดาวน์ที่ใช้')).toBeNull();
+    expect(screen.getByText('GFIN โอนให้ร้าน')).toBeTruthy();
+    for (const t of ['ราคาส่ง GFIN', 'ยอดจัด GFIN', 'ค่าคอมร้าน 5%', 'หักค่าทำสัญญา', 'ยอดโอนสุทธิจาก GFIN']) {
+      expect(screen.getByText(t)).toBeTruthy();
+    }
+  });
+
+  it('GFIN มีส่วนลดดาวน์', () => {
+    render(<MoneySummary {...gfin({ gfinCalculation: calc('500') })} />);
+    expect(screen.getByText('ดาวน์ตามสัญญา 15%')).toBeTruthy();
+    expect(screen.getByText('ส่วนลดดาวน์ที่ใช้')).toBeTruthy();
+    expect(screen.getByText('เงินดาวน์ที่ต้องรับ')).toBeTruthy();
+  });
+
+  it('GFIN กำลังคำนวณ', () => {
+    render(<MoneySummary {...gfin({})} />);
+    expect(screen.getByText('กำลังคำนวณยอด GFIN…')).toBeTruthy();
+  });
+
+  it('GFIN error + ลองใหม่', () => {
+    const retry = vi.fn();
+    render(<MoneySummary {...gfin({ gfinError: 'คำนวณไม่ได้', onGfinRetry: retry })} />);
+    expect(screen.getByRole('alert').textContent).toContain('คำนวณไม่ได้');
+    fireEvent.click(screen.getByRole('button', { name: 'ลองใหม่' }));
+    expect(retry).toHaveBeenCalled();
+  });
+
+  it('ไฟแนนซ์บริษัทอื่น', () => {
+    render(<MoneySummary {...gfin({ isGfin: false, downPayment: 1000, transferAmount: 7500 })} />);
+    expect(screen.getByText('เงินดาวน์')).toBeTruthy();
+    expect(screen.getByText('ยอดที่ไฟแนนซ์ต้องโอน')).toBeTruthy();
+    expect(screen.queryByText('GFIN โอนให้ร้าน')).toBeNull();
+  });
+
+  it('กำลังบันทึก', () => {
+    render(<MoneySummary {...base} isSubmitting />);
+    const b = screen.getByRole('button', { name: /กำลังบันทึก/ }) as HTMLButtonElement;
+    expect(b.disabled).toBe(true);
+  });
+});

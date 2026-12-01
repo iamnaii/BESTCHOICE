@@ -77,11 +77,13 @@ describe('หน้า /contract/early-payoff (กระดาน 9)', () => {
     });
     renderPayoff();
     await user.click(await screen.findByRole('button', { name: 'ชำระเพื่อปิดสัญญาทันที' }));
-    expect(post).toHaveBeenCalledWith('/api/shop/account/pay', {
-      contractId: CONTRACT_ID,
-      purpose: 'PAYOFF',
-      expectedAmount: 10126.65,
-    });
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/shop/account/pay', {
+        contractId: CONTRACT_ID,
+        purpose: 'PAYOFF',
+        expectedAmount: 10126.65,
+      }),
+    );
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pay.example.test/x'));
     expect(readPendingPay()).toEqual({
       trackingId: TRACKING_ID,

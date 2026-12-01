@@ -70,11 +70,13 @@ describe('เริ่มชำระค่างวด (กระดาน 7)',
     });
     renderPay({ contractId: CONTRACT_ID });
     await user.click(await screen.findByRole('button', { name: 'ชำระด้วย QR' }));
-    expect(post).toHaveBeenCalledWith('/api/shop/account/pay', {
-      contractId: CONTRACT_ID,
-      purpose: 'INSTALLMENT',
-      expectedAmount: 1515.83,
-    });
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/shop/account/pay', {
+        contractId: CONTRACT_ID,
+        purpose: 'INSTALLMENT',
+        expectedAmount: 1515.83,
+      }),
+    );
     await waitFor(() => expect(assign).toHaveBeenCalledWith(PAYMENT_URL));
     expect(readPendingPay()).toEqual({
       trackingId: TRACKING_ID,

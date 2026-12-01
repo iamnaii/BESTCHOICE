@@ -76,7 +76,9 @@ describe('หน้า /contract/verify', () => {
     routePost(post, { 'otp/request': OTP_SENT });
     renderVerify();
     await sendPhone(user);
-    expect(post).toHaveBeenCalledWith('/api/shop/account/otp/request', { phone: '0812345678' });
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/api/shop/account/otp/request', { phone: '0812345678' }),
+    );
     expect(
       await screen.findByRole('heading', { level: 1, name: 'กรอกรหัส 6 หลัก' }),
     ).toBeInTheDocument();

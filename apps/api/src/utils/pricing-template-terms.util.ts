@@ -57,3 +57,18 @@ export async function loadTemplateTerms(
   }
   return out;
 }
+
+/**
+ * ดาวน์เรท 1 ของราคากลาง — ใช้เฉพาะเมื่อราคาผ่อนของเครื่องเท่าราคาผ่อน BESTCHOICE ของราคากลาง
+ * (กติกาเดียวของหน้าสต๊อก หน้าร้าน และหน้ารายละเอียด) · ราคาต่าง / ไม่มีแถว / ไม่มีดาวน์ = null
+ */
+export function templateRate1Down(
+  terms: TemplateTerms | null | undefined,
+  installmentPrice: { toString(): string } | number | null | undefined,
+): number | null {
+  if (!terms || installmentPrice == null) return null;
+  const price = positiveDecimal(installmentPrice.toString());
+  const bcPrice = positiveDecimal(terms.bcPrice);
+  if (!price || !bcPrice || !bcPrice.equals(price)) return null;
+  return positiveDecimal(terms.rate1DownPayment)?.toNumber() ?? null;
+}

@@ -13,7 +13,8 @@ import { resolveBcConfigForCategory } from '../../utils/bc-installment-config.ut
 import type { BcConfig } from '../../utils/installment-calc.types';
 import { parseAccessories, parseQcChecklist, QcCheckItem } from './product-unit-detail.util';
 import { parseDeviceQuery } from '../../utils/device-query-normalize.util';
-import { loadTemplateTerms } from '../../utils/pricing-template-terms.util';
+import { templateRate1Down, type TemplateTerms } from '../../utils/pricing-template-terms.util';
+import { loadShopTemplateTerms, modelDownFloor, SHOP_MAX_DOWN_RATIO } from './shop-template-terms.util';
 import {
   loadShopGfinContext,
   quoteCardRate2,
@@ -165,9 +166,6 @@ interface SortableCard {
 
 /** Upper bound on used-device rows pulled for one catalog page. */
 const MAX_UNIT_SCAN = 2000;
-
-/** เพดานเงินดาวน์เรท 1 = 90% ของราคาผ่อน ปัดลงเป็นบาทเต็ม — ค่าเดียวกับ MAX_DOWN_PCT ของหน้ารายละเอียด (web-shop) */
-const MAX_CARD_DOWN_RATIO = new Decimal('0.90');
 
 // B0 §2.3: เงื่อนไขขึ้นเว็บมาจาก util ตัวเดียว (brand/category/สถานะ/ราคา/รูป/เกรด/[DEMO])
 // fragment ใช้คีย์ `AND` เท่านั้น → ประกอบต่อกับเงื่อนไข search (Task 7) ที่ต่อเข้า
@@ -363,7 +361,7 @@ export class ShopCatalogService {
           })));
     const samples = new Map((await hydrateListingGalleries(this.prisma, rawSamples.filter((p): p is NonNullable<typeof p> => !!p))).map(p => [p.id, p]));
     // แผนเรท 2 ของทุกการ์ด — อ่านตั้งค่าครั้งเดียวต่อคำขอ (สเปค 2026-11-25 หัวข้อ 8)
-    const rate2For = await this.rate2Quoter([
+    const cardProducts = [
       ...unitRows.map((u: any) => ({
         id: u.id as string,
         brand: u.brand as string | null,
@@ -394,7 +392,13 @@ export class ShopCatalogService {
           },
         ];
       }),
-    ], budget);
+    ];
+    const terms = await loadShopTemplateTerms(
+      this.prisma,
+      cardProducts.map((p) => ({ ...p, brand: p.brand ?? '' })),
+      this.logger,
+    );
+    const rate2For = await this.rate2Quoter(cardProducts, budget, terms);
     const groupItems: SortableCard[] = await Promise.all(
         groups.map(async (g: any, index: number) => {
           const sample = samples.get(rawSamples[index]?.id ?? '');
@@ -402,7 +406,10 @@ export class ShopCatalogService {
           const minInstallment =
             g._min?.installmentPrice != null ? Number(g._min.installmentPrice) : null;
           const stockCount = g._count?.id ?? 0;
-          const rate1 = this.rate1For(minInstallment, configs.get(g.category) ?? null, rate1Opts);
+          const rate1 = this.rate1For(minInstallment, configs.get(g.category) ?? null, {
+            ...rate1Opts,
+            modelDown: templateRate1Down(sample ? terms?.get(sample.id) : null, minInstallment),
+          });
           const quote = rate1.quote;
           const r2 = sample ? rate2For(sample.id) : { card: null, minDown: null };
           return {
@@ -441,11 +448,11 @@ export class ShopCatalogService {
     const usedConfig = configs.get('PHONE_USED') ?? null;
     const unitItems = unitRows.map((u: any) => {
       const price = u.cashPrice != null ? Number(u.cashPrice) : null;
-      const rate1 = this.rate1For(
-        u.installmentPrice != null ? Number(u.installmentPrice) : null,
-        usedConfig,
-        rate1Opts,
-      );
+      const unitInstallment = u.installmentPrice != null ? Number(u.installmentPrice) : null;
+      const rate1 = this.rate1For(unitInstallment, usedConfig, {
+        ...rate1Opts,
+        modelDown: templateRate1Down(terms?.get(u.id), unitInstallment),
+      });
       const quote = rate1.quote;
       const r2 = rate2For(u.id);
       return {
@@ -686,6 +693,26 @@ export class ShopCatalogService {
           },
         })));
     const samples = new Map((await hydrateListingGalleries(this.prisma, rawSamples.filter((p): p is NonNullable<typeof p> => !!p))).map(p => [p.id, p]));
+    const relatedTerms = await loadShopTemplateTerms(
+      this.prisma,
+      groups.flatMap((g, index) => {
+        const sample = samples.get(rawSamples[index]?.id ?? '');
+        if (!sample) return [];
+        return [
+          {
+            id: sample.id,
+            brand: g.brand ?? '',
+            model: g.model,
+            storage: g.storage ?? null,
+            category: g.category,
+            deviceOrigin: g.deviceOrigin ?? null,
+            warrantyExpired: sample.warrantyExpired ?? null,
+            warrantyExpireDate: sample.warrantyExpireDate ?? null,
+          },
+        ];
+      }),
+      this.logger,
+    );
     return Promise.all(
       groups.map(async (g, index) => {
         const sample = samples.get(rawSamples[index]?.id ?? '');
@@ -707,7 +734,9 @@ export class ShopCatalogService {
           : sample?.installmentPrice != null
             ? Number(sample.installmentPrice)
             : null;
-        const quote = this.installmentFor(installment, configs.get(g.category) ?? null);
+        const quote = this.installmentFor(installment, configs.get(g.category) ?? null, {
+          modelDown: templateRate1Down(sample ? relatedTerms?.get(sample.id) : null, installment),
+        });
         return {
           kind: (isNew ? 'GROUP' : 'UNIT') as 'GROUP' | 'UNIT',
           deviceOrigin: g.deviceOrigin ?? null,
@@ -857,17 +886,13 @@ export class ShopCatalogService {
       financePrice: unknown;
     }>,
     budget: number | null,
+    terms: Map<string, TemplateTerms | null> | null,
   ): Promise<(id: string) => { card: CardRate2 | null; minDown: number | null }> {
     const none = { card: null, minDown: null };
-    if (products.length === 0) return () => none;
+    // อ่านราคากลางไม่ได้ = ไม่มีกล่องเรท 2 (เหมือนเดิม — log/Sentry อยู่ที่ loadShopTemplateTerms แล้ว)
+    if (products.length === 0 || terms === null) return () => none;
     try {
-      const [ctx, terms] = await Promise.all([
-        loadShopGfinContext(this.prisma),
-        loadTemplateTerms(
-          this.prisma,
-          products.map((p) => ({ ...p, brand: p.brand ?? '' })),
-        ),
-      ]);
+      const ctx = await loadShopGfinContext(this.prisma);
       const byId = new Map<string, { card: CardRate2 | null; minDown: number | null }>();
       for (const p of products) {
         // ไม่มีราคาผ่อน = หน้ารายละเอียดไม่แสดงเครื่องคิดเลย → การ์ดห้ามเสนอแผนเรท 2
@@ -899,6 +924,7 @@ export class ShopCatalogService {
 
   /**
    * กล่องเรท 1 ของการ์ด · `budget` = เงินดาวน์เป็นบาทที่ลูกค้าใส่ (สถานะ ②)
+   * - ดาวน์ขั้นต่ำเรท 1 = ค่าที่มากกว่าระหว่างดาวน์รายรุ่น (ราคากลาง) กับขั้นต่ำ %
    * - ต่ำกว่าดาวน์ขั้นต่ำเรท 1 ของเครื่อง (ตัวเลขเดียวกับที่การ์ดโชว์ตอนไม่ใส่อะไร) → คิดที่ขั้นต่ำ + `atMinimum`
    *   (สเปค 2026-11-30 — เดิมไม่มีกล่องเรท 1)
    * - ไม่งั้นดาวน์ = เงินที่ใส่ ไม่เกินเพดาน 90%
@@ -907,7 +933,7 @@ export class ShopCatalogService {
   private rate1For(
     installmentPrice: number | null,
     config: BcConfig | null,
-    opts: { downPct?: number; months?: number; budget: number | null },
+    opts: { downPct?: number; months?: number; budget: number | null; modelDown?: number | null },
   ): {
     quote: { monthly: number; downAmount: number; months: number } | null;
     minDown: number | null;
@@ -918,12 +944,16 @@ export class ShopCatalogService {
         quote: this.installmentFor(installmentPrice, config, {
           downPct: opts.downPct,
           months: opts.months,
+          modelDown: opts.modelDown,
         }),
         minDown: null,
         atMinimum: false,
       };
     }
-    const floor = this.installmentFor(installmentPrice, config, { months: opts.months });
+    const floor = this.installmentFor(installmentPrice, config, {
+      months: opts.months,
+      modelDown: opts.modelDown,
+    });
     if (!floor) return { quote: null, minDown: null, atMinimum: false };
     if (opts.budget < floor.downAmount) {
       return { quote: floor, minDown: floor.downAmount, atMinimum: true };
@@ -951,7 +981,7 @@ export class ShopCatalogService {
   private installmentFor(
     installmentPrice: number | null,
     config: BcConfig | null,
-    opts?: { downPct?: number; months?: number; downAmount?: number },
+    opts?: { downPct?: number; months?: number; downAmount?: number; modelDown?: number | null },
   ): { monthly: number; downAmount: number; months: number } | null {
     if (installmentPrice == null || installmentPrice <= 0) return null;
     if (!config || config.allowedMonths.length === 0) return null;
@@ -965,10 +995,11 @@ export class ShopCatalogService {
         : config.allowedMonths[config.allowedMonths.length - 1];
 
     const price = new Decimal(installmentPrice);
+    const cap = price.mul(SHOP_MAX_DOWN_RATIO).floor();
     const down =
       opts?.downAmount != null
         ? // เงินดาวน์เป็นบาท: เกินเพดานใช้เพดาน — ส่งเป็น customDownAmount แบบเดียวกับหน้ารายละเอียด
-          { customDownAmount: Decimal.min(opts.downAmount, price.mul(MAX_CARD_DOWN_RATIO).floor()) }
+          { customDownAmount: Decimal.min(opts.downAmount, cap) }
         : {
             downPct: Decimal.max(
               opts?.downPct != null ? new Decimal(opts.downPct).div(100) : config.minDownPct,
@@ -976,7 +1007,14 @@ export class ShopCatalogService {
             ),
           };
 
-    const result = calcBcInstallment({ installmentPrice: price, months, config, ...down });
+    let result = calcBcInstallment({ installmentPrice: price, months, config, ...down });
+    // ดาวน์ขั้นต่ำรายรุ่น (ราคากลาง) — ดาวน์จาก % ต่ำกว่าก็ยกขึ้น (สเปค 2026-11-30 ดาวน์รายรุ่น)
+    if (opts?.downAmount == null && result.isValid) {
+      const raise = modelDownFloor(price, result.downAmount, opts?.modelDown);
+      if (raise) {
+        result = calcBcInstallment({ installmentPrice: price, months, config, customDownAmount: raise });
+      }
+    }
     if (!result.isValid) return null;
     return {
       monthly: Math.ceil(result.monthlyPayment.toNumber()),

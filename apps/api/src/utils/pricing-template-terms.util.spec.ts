@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { loadTemplateTerms } from './pricing-template-terms.util';
+import { loadTemplateTerms, templateRate1Down, type TemplateTerms } from './pricing-template-terms.util';
 
 const D = (n: string) => new Prisma.Decimal(n);
 const TEMPLATE = (over: Record<string, unknown> = {}) => ({
@@ -56,5 +56,31 @@ describe('loadTemplateTerms — เงื่อนไขผ่อนของร
     const terms = await loadTemplateTerms({ pricingTemplate: { findMany } } as never, [UNIT('acc', { category: 'ACCESSORY' })]);
     expect(findMany).not.toHaveBeenCalled();
     expect(terms.get('acc')).toBeNull();
+  });
+});
+
+const termsOf = (over: Partial<TemplateTerms> = {}): TemplateTerms => ({
+  bcPrice: '19900',
+  rate1TermMonths: 12,
+  rate1DownPayment: '5000',
+  rate2TermMonths: null,
+  ...over,
+});
+
+describe('templateRate1Down — ดาวน์เรท 1 ของราคากลาง ใช้เมื่อราคาผ่อนตรง', () => {
+  it('ราคาผ่อนเท่าราคากลาง → ดาวน์ของราคากลาง (รับได้ทั้ง number / Decimal)', () => {
+    expect(templateRate1Down(termsOf(), 19900)).toBe(5000);
+    expect(templateRate1Down(termsOf(), new Prisma.Decimal('19900.00'))).toBe(5000);
+  });
+  it('ราคาผ่อนต่างจากราคากลาง → null', () => {
+    expect(templateRate1Down(termsOf(), 18900)).toBeNull();
+  });
+  it('ไม่มีราคากลาง / ไม่มีราคาผ่อน / ราคากลางไม่มีราคาผ่อนหรือดาวน์ → null', () => {
+    expect(templateRate1Down(null, 19900)).toBeNull();
+    expect(templateRate1Down(undefined, 19900)).toBeNull();
+    expect(templateRate1Down(termsOf(), null)).toBeNull();
+    expect(templateRate1Down(termsOf({ bcPrice: null }), 19900)).toBeNull();
+    expect(templateRate1Down(termsOf({ rate1DownPayment: null }), 19900)).toBeNull();
+    expect(templateRate1Down(termsOf({ rate1DownPayment: '0' }), 19900)).toBeNull();
   });
 });

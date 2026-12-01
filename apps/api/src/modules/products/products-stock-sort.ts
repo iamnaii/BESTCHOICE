@@ -1,5 +1,4 @@
-import { loadTemplateTerms } from '../../utils/pricing-template-terms.util';
-import { positiveDecimal } from '../../utils/pricing-template-match.util';
+import { loadTemplateTerms, templateRate1Down } from '../../utils/pricing-template-terms.util';
 import { Prisma } from '@prisma/client';
 import Decimal from 'decimal.js';
 import {
@@ -114,10 +113,7 @@ export async function sortedStockPageKeys(
         configs.get(row.category),
         {
           months: template?.rate1TermMonths,
-          downAmount:
-            price && positiveDecimal(template?.bcPrice)?.equals(price)
-              ? positiveDecimal(template?.rate1DownPayment)?.toNumber()
-              : null,
+          downAmount: templateRate1Down(template, price),
         },
       );
       row.value = (key === 'downPayment' ? quote?.downAmount : quote?.monthlyPayment) ?? null;

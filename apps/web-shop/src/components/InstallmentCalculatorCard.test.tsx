@@ -656,3 +656,65 @@ describe('เปิดด้วยจำนวนงวดจากการ์�
     expect(requests[0].params.get('months')).toBe('12');
   });
 });
+
+describe('ดาวน์ขั้นต่ำเรท 1 รายรุ่นจาก server (minDownAmount ของเรท 1)', () => {
+  // ราคาผ่อน 19,900 · 15% = 3,000 · ดาวน์รายรุ่น 5,000
+  it('ยังไม่แตะช่อง → ช่องขึ้นเป็น 5,000 บาท · เรท 1 ขอใหม่ด้วย customDownAmount=5000 · เรท 2 ยังไม่ส่งดาวน์', async () => {
+    setup('device-1', 19900);
+    await answer([requests[0]], 1900, { downAmount: 5000, minDownPct: 15, minDownAmount: 5000 });
+    await answer([requests[1]], 1800, {
+      downAmount: 0,
+      minDownAmount: 0,
+      months: 15,
+      allowedMonths: [12, 15],
+      defaultMonths: 15,
+    });
+    await waitFor(() => expect(screen.getByLabelText('เงินดาวน์ เป็นบาท')).toHaveValue(5000));
+    expect(screen.getByLabelText('เงินดาวน์ เป็นเปอร์เซ็นต์')).toHaveValue(25);
+    const lastBc = requests.filter((r) => provider(r) === 'BC').at(-1)!;
+    expect(lastBc.params.get('customDownAmount')).toBe('5000');
+    expect(
+      requests.filter((r) => provider(r) === 'GFIN').every((r) => !r.params.has('customDownAmount')),
+    ).toBe(true);
+  });
+
+  it('ข้อความขั้นต่ำเป็นบาทของเรท 1 (ไม่ใช่ 15%) เมื่อเรท 2 คิดไม่ได้', async () => {
+    setup('device-1', 19900);
+    await answer([requests[0]], 1900, { downAmount: 5000, minDownPct: 15, minDownAmount: 5000 });
+    await act(async () => requests[1].resolve({ data: { available: false } }));
+    expect(
+      await screen.findByText('พิมพ์เป็น % หรือเป็นบาทก็ได้ · ขั้นต่ำ ฿5,000'),
+    ).toBeInTheDocument();
+  });
+
+  it('เรท 2 ไม่ต้องวางดาวน์ → ข้อความ "ขั้นต่ำ เรท 1 ฿5,000 · เรท 2 ไม่ต้องวางดาวน์"', async () => {
+    setup('device-1', 19900);
+    await answer([requests[0]], 1900, { downAmount: 5000, minDownPct: 15, minDownAmount: 5000 });
+    await answer([requests[1]], 1800, { downAmount: 0, minDownAmount: 0 });
+    expect(
+      await screen.findByText('พิมพ์เป็น % หรือเป็นบาทก็ได้ · ขั้นต่ำ เรท 1 ฿5,000 · เรท 2 ไม่ต้องวางดาวน์'),
+    ).toBeInTheDocument();
+  });
+
+  it('เรท 2 ขั้นต่ำสูงกว่า → พิมพ์ 20% (3,980→4,000) เตือนแล้วปรับเป็น 25% (฿5,000)', async () => {
+    setup('device-1', 19900);
+    await answer([requests[0]], 1900, { downAmount: 5000, minDownPct: 15, minDownAmount: 5000 });
+    await answer([requests[1]], 1800, { downAmount: 6000, minDownAmount: 6000 });
+    const pct = screen.getByLabelText('เงินดาวน์ เป็นเปอร์เซ็นต์');
+    fireEvent.change(pct, { target: { value: '20' } });
+    expect(await screen.findByText('ต่ำกว่าขั้นต่ำ — กำลังปรับขึ้นเป็น 25% (฿5,000)')).toBeInTheDocument();
+    fireEvent.blur(pct);
+    expect(pct).toHaveValue(25);
+  });
+
+  it('server ส่ง minDownAmount ไม่สูงกว่าขั้นต่ำ % → พฤติกรรมเดิม (ช่องเป็น %)', async () => {
+    setup('device-1', 19900);
+    await answer([requests[0]], 1900, { downAmount: 3000, minDownPct: 15, minDownAmount: 3000 });
+    await answer([requests[1]], 1800, { downAmount: 0, minDownAmount: 0 });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByLabelText('เงินดาวน์ เป็นเปอร์เซ็นต์')).toHaveValue(15);
+    expect(requests.filter((r) => provider(r) === 'BC')).toHaveLength(1);
+  });
+});

@@ -145,8 +145,9 @@ export default function ProductDetailPage() {
   // ลิงก์ของเครื่องที่ขายแล้ว (ไม่อยู่ในรายการพร้อมขาย) พาไปหน้ารุ่น — ตามที่หน้าแผนบอกเจ้าของ
   const requestedGone = !!data && !flatUnits.some((u) => u.id === id);
 
-  // Real "ผ่อนเริ่ม" figure from the pricing engine (12 งวด ดาวน์ 15% = default
-  // shown in the calculator below) — never estimate with a made-up multiplier.
+  // Real "ผ่อนเริ่ม" figure from the pricing engine (12 งวด ที่ดาวน์ขั้นต่ำเรท 1 —
+  // % ของตั้งค่าดอกเบี้ย หรือดาวน์รายรุ่นของราคากลางที่ server ยกให้ · ตัวเดียวกับเครื่องคิดด้านล่าง)
+  // — never estimate with a made-up multiplier.
   // Re-keyed by the selected unit so the hero figure stays in sync with the
   // unit picker instead of a page-level representative price.
   const previewId = selectedUnit?.id ?? id;

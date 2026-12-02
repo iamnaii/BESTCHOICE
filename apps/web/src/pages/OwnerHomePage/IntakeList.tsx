@@ -15,6 +15,7 @@ export const sourceLabels = {
   TRADE_IN: 'รับซื้อ / เทิร์น',
   DIRECT_STOCK: 'ลงรับตรงในทะเบียน',
   TRANSFER: 'รับโอนจากสาขาอื่น',
+  TOOLTIFY_HISTORY: 'ประวัติจากระบบเก่า',
 } as const;
 
 export function IntakeList({
@@ -213,13 +214,15 @@ export function IntakeList({
                           {categoryLabels[row.category]}
                           {row.identifierSuffix && ' · เลขท้าย ' + row.identifierSuffix}
                         </p>
-                        <Link
-                          to={row.href}
-                          className="inline-flex min-h-11 min-w-11 max-w-full items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-                        >
-                          <span>{row.documentNumber}</span>
-                          <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
-                        </Link>
+                        {row.href && (
+                          <Link
+                            to={row.href}
+                            className="inline-flex min-h-11 min-w-11 max-w-full items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                          >
+                            <span>{row.documentNumber}</span>
+                            <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+                          </Link>
+                        )}
                       </th>
                       <td className="px-3 py-2 tabular-nums">{row.storage || 'ไม่ระบุ'}</td>
                       <td className="px-3 py-2">{row.color || 'ไม่ระบุ'}</td>
@@ -236,7 +239,8 @@ export function IntakeList({
                         <p>
                           {row.source === 'TRADE_IN'
                             ? 'รับจากลูกค้า'
-                            : row.supplierName || 'ไม่ระบุ'}
+                            : row.supplierName ||
+                              (row.source === 'TOOLTIFY_HISTORY' ? '—' : 'ไม่ระบุ')}
                         </p>
                         <p className="text-xs text-muted-foreground">{sourceLabels[row.source]}</p>
                       </td>

@@ -34,6 +34,8 @@ export interface OwnerProfitMonth {
   partial: boolean;
   perCompany: Partial<Record<OwnerMoneyCompany, number>>;
   shopGross?: number;
+  /** Tooltify sale price minus cost in this month window. Not a ledger figure. */
+  legacyProfit?: number;
   consolidated?: {
     status: 'ready' | 'review' | 'unavailable';
     amount: number | null;

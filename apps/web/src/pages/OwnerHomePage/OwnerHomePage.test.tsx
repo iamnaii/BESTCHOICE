@@ -35,6 +35,12 @@ vi.mock('@/components/layout/LayoutContext', () => ({
 }));
 
 const asOf = '2026-12-01T17:30:00.000Z'; // 00:30 on 2 December in Bangkok
+// Owner-approved wording (2 Dec 2026) — pinned so any change is deliberate.
+const LEGACY_FOOTNOTE =
+  'ช่วงก่อน 1 ธ.ค. 2569 ใช้ยอดขาย กำไร และเครื่องรับเข้าจากระบบเก่า (Tooltify) — กำไรของระบบเก่าคือราคาขายลบต้นทุนตามที่ระบบเก่าบันทึก ไม่ใช่กำไรตามบัญชี';
+const RECEIVED_NOTE =
+  'รับเข้านับเครื่องจากผู้จัดจำหน่าย เครื่องรับซื้อหรือเทิร์น และเครื่องที่ลงรับตรงในทะเบียน ส่วนเครื่องโอนระหว่างสาขาดูได้ในรายการรับเข้า';
+const RECEIVED_HISTORY = ' · ช่วงก่อน 1 ธ.ค. 2569 นับจากประวัติรับเข้าของระบบเก่า';
 const ok = <T,>(data: T): OwnerSection<T> => ({ status: 'ready', data });
 const emptyQueue = ok<OwnerWorkItem>({ label: '', count: 0, amount: null, href: '/' });
 const intake: OwnerHomeIntake = {
@@ -348,6 +354,208 @@ describe('ภาพรวมเจ้าของ', () => {
       '/owner-home/profit',
       expect.objectContaining({ params: { asOf }, signal: expect.any(AbortSignal) }),
     );
+  });
+
+  it('marks Tooltify periods, explains them once per table and tags old-system salespeople', async () => {
+    if (home.shop?.status !== 'ready' || home.shop.data.sales.status !== 'ready')
+      throw Error('shop fixture');
+    const sales = home.shop.data.sales.data;
+    mocks.get.mockResolvedValue({
+      data: {
+        ...home,
+        legacyHistory: { periods: ['previousMonth'] },
+        shop: ok({
+          ...home.shop.data,
+          sales: ok({
+            ...sales,
+            employeesByPeriod: {
+              ...sales.employeesByPeriod,
+              previousMonth: [
+                { id: 'tooltify:สมชาย', name: 'สมชาย', amount: 39800, units: 3 },
+                ...sales.employeesByPeriod.previousMonth,
+              ],
+            },
+          }),
+        }),
+      },
+    });
+    show(<OwnerHomePage />);
+    const comparison = within(
+      await screen.findByRole('region', { name: 'ยอดขาย รับเข้า และกำไรสุทธิ' }),
+    );
+    expect(
+      within(comparison.getByRole('row', { name: /^เดือนที่แล้วเต็มเดือน/ })).getByText(
+        'ข้อมูลจากระบบเก่า',
+      ),
+    ).toBeVisible();
+    for (const period of [/^วันนี้/, /^เดือนนี้ถึงวันนี้/])
+      expect(
+        within(comparison.getByRole('row', { name: period })).queryByText('ข้อมูลจากระบบเก่า'),
+      ).not.toBeInTheDocument();
+    expect(comparison.getAllByText(LEGACY_FOOTNOTE)).toHaveLength(1);
+    expect(comparison.getByText(RECEIVED_NOTE + RECEIVED_HISTORY)).toBeVisible();
+    expect(comparison.queryByText(/ยังระบุสาขาไม่ได้/)).not.toBeInTheDocument();
+
+    const staff = within(screen.getByRole('region', { name: 'ยอดขายรายพนักงาน' }));
+    const prior = within(staff.getByRole('rowgroup', { name: 'เดือนที่แล้วเต็มเดือน' }));
+    expect(prior.getByRole('row', { name: 'สมชาย · ระบบเก่า 3 39,800' })).toBeVisible();
+    expect(prior.getByRole('row', { name: 'พนักงานทดสอบ 25 93,000' })).toBeVisible();
+    expect(prior.getByText('ข้อมูลจากระบบเก่า')).toBeVisible();
+    expect(
+      within(staff.getByRole('rowgroup', { name: 'วันนี้' })).queryByText('ข้อมูลจากระบบเก่า'),
+    ).not.toBeInTheDocument();
+    expect(staff.getAllByText(LEGACY_FOOTNOTE)).toHaveLength(1);
+  });
+
+  it('shows no old-system label or note when no period uses Tooltify history', async () => {
+    mocks.get.mockResolvedValue({ data: home });
+    show(<OwnerHomePage />);
+    await screen.findByRole('region', { name: 'ยอดขาย รับเข้า และกำไรสุทธิ' });
+    expect(screen.queryByText('ข้อมูลจากระบบเก่า')).not.toBeInTheDocument();
+    expect(screen.queryByText(LEGACY_FOOTNOTE)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ระบบเก่า/)).not.toBeInTheDocument();
+    expect(screen.getByText(RECEIVED_NOTE)).toBeVisible();
+  });
+
+  it('says how many old-system devices could not be placed in a branch yet', async () => {
+    mocks.get.mockResolvedValue({
+      data: {
+        ...home,
+        legacyHistory: {
+          periods: ['previousToDate', 'previousMonth'],
+          unattributedDevices: { previousToDate: 4, previousMonth: 2 },
+        },
+      },
+    });
+    const view = show(<OwnerHomePage />);
+    const comparison = within(
+      await screen.findByRole('region', { name: 'ยอดขาย รับเข้า และกำไรสุทธิ' }),
+    );
+    expect(
+      comparison.getByText(
+        'ประวัติ 2 เครื่องในช่วงนี้ยังระบุสาขาไม่ได้ จึงยังไม่รวมในจำนวนขายได้ (ยอดขายและกำไรรวมแล้ว)',
+      ),
+    ).toBeVisible();
+    view.unmount();
+    mocks.get.mockResolvedValue({
+      data: {
+        ...home,
+        legacyHistory: {
+          periods: ['previousToDate', 'previousMonth'],
+          unattributedDevices: { previousToDate: 4 },
+        },
+      },
+    });
+    show(<OwnerHomePage />);
+    expect(
+      await screen.findByText(
+        'ประวัติ 4 เครื่องในช่วงนี้ยังระบุสาขาไม่ได้ จึงยังไม่รวมในจำนวนขายได้ (ยอดขายและกำไรรวมแล้ว)',
+      ),
+    ).toBeVisible();
+  });
+
+  it('shows the pre-cutover periods as not loaded when the old-system read failed', async () => {
+    const devices = home.devices!;
+    mocks.get.mockResolvedValue({
+      data: {
+        ...home,
+        devices: {
+          ...devices,
+          sold: ok({ today: 1, monthToDate: 7, previousToDate: null, previousMonth: null }),
+        },
+        legacyHistory: { periods: [], unavailable: ['previousToDate', 'previousMonth'] },
+      },
+    });
+    show(<OwnerHomePage />);
+    const comparison = within(
+      await screen.findByRole('region', { name: 'ยอดขาย รับเข้า และกำไรสุทธิ' }),
+    );
+    const prior = comparison.getByRole('row', { name: /^เดือนที่แล้วเต็มเดือน/ });
+    expect(within(prior).getAllByRole('cell')[0]).toHaveTextContent('โหลดไม่ได้');
+    expect(
+      within(comparison.getByRole('row', { name: /^วันนี้/ })).getAllByRole('cell')[0],
+    ).toHaveTextContent('1 เครื่อง');
+    expect(comparison.getByRole('button', { name: 'โหลดจำนวนเครื่องอีกครั้ง' })).toBeVisible();
+    const staff = within(screen.getByRole('region', { name: 'ยอดขายรายพนักงาน' }));
+    expect(
+      within(staff.getByRole('rowgroup', { name: 'เดือนที่แล้วเต็มเดือน' })).getByText(
+        'โหลดยอดขายช่วงนี้ไม่ได้',
+      ),
+    ).toBeVisible();
+    expect(
+      within(staff.getByRole('rowgroup', { name: 'วันนี้' })).getByRole('row', {
+        name: 'พนักงานทดสอบ 1 12,000',
+      }),
+    ).toBeVisible();
+  });
+
+  it('adds Tooltify profit inside that month’s total in the profit detail, labelled', async () => {
+    if (home.profit.status !== 'ready') throw Error('profit fixture');
+    const ledger = {
+      ...home.profit.data.current,
+      consolidated: { amount: 300, count: 0, eliminated: 0, status: 'ready' as const, issues: [] },
+    };
+    const report = {
+      ...home.profit.data,
+      current: ledger,
+      trend: [{ ...ledger, month: '2026-11', partial: false, legacyProfit: 2550.5 }, ledger],
+    };
+    mocks.get.mockResolvedValueOnce({ data: home }).mockResolvedValueOnce({ data: ok(report) });
+    show(<OwnerHomePage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'ดูรายละเอียดกำไร' }));
+    const modal = within(await screen.findByRole('dialog'));
+    const november = (await modal.findByText(/พฤศจิกายน/)).closest('summary')!;
+    expect(november).toHaveTextContent('2,850.5 บาท');
+    expect(november).toHaveTextContent('ข้อมูลจากระบบเก่า');
+    const december = modal.getByText(/ธันวาคม 2569 · เดือนยังไม่ครบ ·/).closest('summary')!;
+    expect(december).toHaveTextContent('300 บาท');
+    expect(december).not.toHaveTextContent('ข้อมูลจากระบบเก่า');
+    expect(modal.getByText('กำไรจากระบบเก่า (Tooltify)').parentElement).toHaveTextContent(
+      '2,550.5 บาท',
+    );
+    expect(modal.getAllByText(LEGACY_FOOTNOTE)).toHaveLength(1);
+  });
+
+  it('lists a Tooltify receipt with only the fields the old system recorded', async () => {
+    mocks.get.mockResolvedValue({
+      data: {
+        ...home,
+        intake: ok({
+          ...intake,
+          totalRows: 1,
+          counts: { total: 1, phones: 1, tablets: 0, unknown: 0 },
+          rows: [
+            {
+              id: 'TOOLTIFY_HISTORY:r1',
+              productId: '',
+              source: 'TOOLTIFY_HISTORY',
+              receivedAt: asOf,
+              category: 'PHONE',
+              brand: '',
+              model: 'iPhone 13',
+              storage: null,
+              color: null,
+              unitCost: 9000,
+              supplierId: null,
+              supplierName: null,
+              identifierSuffix: '1234',
+              branchId: 'west',
+              branchName: 'สาขาตะวันตก',
+              documentNumber: '',
+              href: '',
+            },
+          ],
+        }),
+      },
+    });
+    show(<OwnerHomePage />);
+    const devices = within(await screen.findByRole('table', { name: 'รายการรายเครื่อง' }));
+    const row = within(devices.getByRole('rowheader', { name: /iPhone 13/ }).closest('tr')!);
+    expect(row.getByText('มือถือ · เลขท้าย 1234')).toBeVisible();
+    expect(row.getByText('ประวัติจากระบบเก่า')).toBeVisible();
+    expect(row.getByText('—')).toBeVisible();
+    expect(row.getByText('9,000 บาท')).toBeVisible();
+    expect(row.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('opens the branch and business date of the exact cash close, including an earlier day', async () => {

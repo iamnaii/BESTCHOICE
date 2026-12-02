@@ -1,6 +1,11 @@
 import type { OwnerDeviceCounts, OwnerPeriod } from '@installment/shared';
 import { Prisma } from '@prisma/client';
-import { bangkokCalendarParts, bangkokMidnight, bangkokStartOfDay } from '../../utils/date.util';
+import {
+  bangkokCalendarParts,
+  bangkokDateString,
+  bangkokMidnight,
+  bangkokStartOfDay,
+} from '../../utils/date.util';
 
 export function ownerPeriods(now: Date) {
   const { year, month } = bangkokCalendarParts(now);
@@ -15,6 +20,31 @@ export function ownerPeriods(now: Date) {
   };
 }
 export type DevicePeriods = ReturnType<typeof ownerPeriods>;
+
+/** Calendar months ending with the month of `now`; the last month ends at `now`. */
+export function ownerProfitMonths(now: Date, monthCount: number) {
+  const { year, month } = bangkokCalendarParts(now);
+  return Array.from({ length: monthCount }, (_, index) => {
+    const start = bangkokMidnight(year, month - monthCount + 1 + index, 1);
+    const end =
+      index === monthCount - 1
+        ? now
+        : new Date(bangkokMidnight(year, month - monthCount + 2 + index, 1).getTime() - 1);
+    return { month: bangkokDateString(start).slice(0, 7), start, end };
+  });
+}
+
+/** The owner overview's profit change: current minus prior, percent only over a positive prior. */
+export function profitChange(current: number | null, prior: number | null) {
+  const delta = current == null || prior == null ? null : new Prisma.Decimal(current).minus(prior);
+  return {
+    changeAmount: delta?.toNumber() ?? null,
+    changePercent:
+      delta && prior != null && prior > 0
+        ? delta.times(100).div(prior).toDecimalPlaces(2).toNumber()
+        : null,
+  };
+}
 
 export function periodEntries(periods: DevicePeriods) {
   return Object.entries(periods) as [OwnerPeriod, { start: Date; end: Date }][];

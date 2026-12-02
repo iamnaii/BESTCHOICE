@@ -11,8 +11,12 @@ import {
   ownerPeriodLabel,
   profitText,
   ready,
+  unattributedDeviceCount,
   visibleOwnerPeriods,
+  LEGACY_RECEIVED_NOTE,
+  type LegacyHistory,
 } from './owner-home';
+import { LegacyFootnote, LegacyPeriodLabel } from './LegacyHistory';
 
 function change(
   delta: number | null | undefined,
@@ -85,13 +89,19 @@ export function OwnerComparison({
   companies,
   openProfit,
   retry,
+  legacy,
 }: {
   devices?: OwnerDeviceActivity;
   report?: OwnerHomeProfit;
   companies: Company[];
   openProfit: () => void;
   retry: () => void;
+  /** Tooltify history before the cutover (`OwnerHomeResponse.legacyHistory`). */
+  legacy?: LegacyHistory;
 }) {
+  const legacyPeriods = legacy?.periods ?? [];
+  const unavailable = legacy?.unavailable ?? [];
+  const unattributed = unattributedDeviceCount(legacy);
   const sold = ready(devices?.sold);
   const received = ready(devices?.received);
   const profit = report?.comparison;
@@ -169,13 +179,14 @@ export function OwnerComparison({
                       {ownerPeriodLabel(periods[key], key !== 'previousMonth')}
                     </span>
                   )}
+                  {legacyPeriods.includes(key) && <LegacyPeriodLabel />}
                 </th>
                 <Cell
                   label="ขายได้"
                   n={sold?.[key]}
                   unit="เครื่อง"
                   prominent={current}
-                  status={sold ? 'รอตรวจยอด' : 'โหลดไม่ได้'}
+                  status={sold && !unavailable.includes(key) ? 'รอตรวจยอด' : 'โหลดไม่ได้'}
                   difference={deviceChange(sold)}
                 />
                 <Cell
@@ -204,11 +215,19 @@ export function OwnerComparison({
           ยอดเพิ่มหรือลดเทียบกับ{fullPrior ? 'ยอดเต็มเดือนก่อน' : 'วันและเวลาเดียวกันของเดือนก่อน'}
         </p>
         <p>ขายได้นับทุกเครื่องในบิลขายสดและขายผ่อน รวมเครื่องแถม</p>
+        {legacyPeriods.length > 0 && <LegacyFootnote />}
+        {unattributed > 0 && (
+          <p className="leading-snug">
+            ประวัติ {unattributed.toLocaleString('th-TH')} เครื่องในช่วงนี้ยังระบุสาขาไม่ได้
+            จึงยังไม่รวมในจำนวนขายได้ (ยอดขายและกำไรรวมแล้ว)
+          </p>
+        )}
         <p>
           รับเข้านับเครื่องจากผู้จัดจำหน่าย เครื่องรับซื้อหรือเทิร์น และเครื่องที่ลงรับตรงในทะเบียน
           ส่วนเครื่องโอนระหว่างสาขาดูได้ในรายการรับเข้า
+          {legacyPeriods.length > 0 && LEGACY_RECEIVED_NOTE}
         </p>
-        {(!sold || !received) && (
+        {(!sold || !received || unavailable.length > 0) && (
           <Button size="sm" variant="outline" onClick={retry}>
             โหลดจำนวนเครื่องอีกครั้ง
           </Button>

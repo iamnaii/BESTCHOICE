@@ -3,6 +3,7 @@ import {
   resolveCompanyAccess,
   type Company,
   type OwnerHomeProfit,
+  type OwnerHomeResponse,
   type OwnerPeriod,
   type OwnerProfitWindow,
   type OwnerSection,
@@ -90,4 +91,29 @@ const periodOptions: { key: OwnerPeriod; label: string }[] = [
 
 export function visibleOwnerPeriods(fullPrior: boolean) {
   return periodOptions.filter(({ key }) => key !== 'previousToDate' || !fullPrior);
+}
+
+// Tooltify history before the 1 Dec 2026 cutover (owner decision 2 Dec 2026 to include it).
+// Owner-approved wording (2 Dec 2026).
+export const LEGACY_LABEL = 'ข้อมูลจากระบบเก่า';
+export const LEGACY_FOOTNOTE =
+  'ช่วงก่อน 1 ธ.ค. 2569 ใช้ยอดขาย กำไร และเครื่องรับเข้าจากระบบเก่า (Tooltify) — กำไรของระบบเก่าคือราคาขายลบต้นทุนตามที่ระบบเก่าบันทึก ไม่ใช่กำไรตามบัญชี';
+export const LEGACY_RECEIVED_NOTE = ' · ช่วงก่อน 1 ธ.ค. 2569 นับจากประวัติรับเข้าของระบบเก่า';
+
+export type LegacyHistory = NonNullable<OwnerHomeResponse['legacyHistory']>;
+
+/**
+ * Old-system devices sold in marked periods that are not in the sold count yet (no verified
+ * branch). Shows the previous full month when it has any, otherwise the largest marked period.
+ */
+export function unattributedDeviceCount(legacy?: LegacyHistory) {
+  const counts = legacy?.unattributedDevices ?? {};
+  const marked = legacy?.periods ?? [];
+  if (marked.includes('previousMonth') && (counts.previousMonth ?? 0) > 0)
+    return counts.previousMonth!;
+  return Math.max(0, ...marked.map((period) => counts[period] ?? 0));
+}
+/** The API names old-system salespeople `tooltify:<name>`. */
+export function employeeLabel(employee: { id: string; name: string }) {
+  return employee.id.startsWith('tooltify:') ? employee.name + ' · ระบบเก่า' : employee.name;
 }

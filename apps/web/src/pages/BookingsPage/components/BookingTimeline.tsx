@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils';
+import { staffDisplayName } from '@installment/shared';
 import type { BookingEvent } from '../types';
 import { fmtBangkokDateShort, fmtBangkokTime, fmtMoneyShort } from '../utils';
 
@@ -76,7 +77,7 @@ export function eventActorLabel(e: BookingEvent): string {
   const bySystem =
     e.kind === 'BOOKING_AUTO_EXPIRED' ||
     (e.kind === 'BOOKING_UNLOCK_SKIPPED' && e.data?.flow === 'auto-expire');
-  return bySystem ? 'ระบบ' : (e.actor?.name ?? '—');
+  return bySystem ? 'ระบบ' : staffDisplayName(e.actor) || '—';
 }
 
 const DOT: Record<string, string> = {

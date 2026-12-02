@@ -3,7 +3,7 @@ import { confirmationStatusLabel } from './ConfirmationMessage';
 import { getRequestCompany } from '@/lib/company-scope';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { hasCompanyAccess } from '@installment/shared';
+import { hasCompanyAccess, staffDisplayName } from '@installment/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
@@ -72,7 +72,7 @@ export default function CustomerAppointments({
                 {thaiTime(a.startsAt)}–{thaiTime(a.endsAt)}
               </p>
               <p className="text-xs text-muted-foreground">
-                {a.branch.name} · ผู้รับนัด {a.staff.name}
+                {a.branch.name} · ผู้รับนัด {staffDisplayName(a.staff)}
               </p>
               <p className="text-xs text-muted-foreground">เลขนัด {a.reference}</p>
               {a.assignmentIssue && (

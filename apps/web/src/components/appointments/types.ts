@@ -29,7 +29,7 @@ export interface Visit {
 export interface StaffVisit extends Visit {
   confirmations?: Confirmation[];
   customer: { id: string; name: string };
-  staff: { id: string; name: string };
+  staff: { id: string; name: string; nickname?: string | null };
   branchId: string;
   assignmentIssue: boolean;
   creditEligible?: boolean;

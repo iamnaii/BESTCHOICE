@@ -51,6 +51,7 @@ const managed: AccessEmployee = {
   ...legacy,
   id: 'managed',
   name: 'พนักงานระบบใหม่',
+  nickname: 'ใหม่',
   accessManaged: true,
   canReverseOverride: null,
   accessAssignments: [
@@ -100,7 +101,7 @@ const history: EmployeeAccessHistoryPage = {
       entityId: position.id,
       action: 'ACCESS_POSITION_UPDATED',
       createdAt: '2026-11-24T07:00:00Z',
-      actor: { id: 'owner', name: 'เจ้าของตัวอย่าง' },
+      actor: { id: 'owner', name: 'เจ้าของตัวอย่าง', nickname: 'บอส' },
       before: { ...position, permissions: ['sales.create'] },
       after: { ...position, permissions: ['sales.read'] },
     },
@@ -301,6 +302,8 @@ describe('EmployeeAccessPage', () => {
     expect(screen.queryByRole('button', { name: 'แก้ไขการมอบหมาย' })).toBeNull();
     await user.click(button(/พนักงานระบบใหม่/));
     expect(await screen.findByText(/เฉพาะรายการที่ได้รับมอบหมาย/)).toBeVisible();
+    // ชื่อพนักงาน (รายการ + หัวแผงขวา) = "ชื่อ (ชื่อเล่น)"
+    expect(screen.getByRole('heading', { name: 'พนักงานระบบใหม่ (ใหม่)' })).toBeVisible();
     expect(screen.getByText('ตำแหน่งเก่า (ปิดใช้งาน)')).toBeVisible();
     expect(screen.getByText(/ต้องได้รับมอบหมายรายการนั้นจริง/)).toBeVisible();
     const grant = screen.getByText(position.name);
@@ -486,7 +489,8 @@ describe('EmployeeAccessPage', () => {
     await screen.findByRole('alert');
     data.historyFailure = false;
     await user.click(button('ลองใหม่'));
-    expect(await screen.findByText('เจ้าของตัวอย่าง')).toBeVisible();
+    // ผู้ดำเนินการ = "ชื่อ (ชื่อเล่น)" (2 ธ.ค. 2569)
+    expect(await screen.findByText('เจ้าของตัวอย่าง (บอส)')).toBeVisible();
     await user.click(screen.getByText('ดูรายละเอียด'));
     expect(
       within(screen.getByRole('region', { name: 'ก่อนเปลี่ยน' })).getByText('สร้างการขาย'),

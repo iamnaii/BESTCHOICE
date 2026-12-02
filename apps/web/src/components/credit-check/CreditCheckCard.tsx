@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { getStatusBadgeProps, creditCheckStatusMap } from '@/lib/status-badges';
 import { formatDateShort, formatDateTime } from '@/utils/formatters';
 import { Brain, Pencil, FileText, CheckCircle2, AlertTriangle } from '@/lib/icons';
+import { staffDisplayName } from '@installment/shared';
 import type { AiAnalysisData } from './types';
 import { creditHeadline } from '@/pages/UnifiedInboxPage/components/credit-statement';
 import type { CreditApprovalSnapshot } from './CreditAffordabilityForm';
@@ -20,7 +21,7 @@ export interface CreditCheckItem {
   aiRecommendation: string | null;
   aiAnalysis: Record<string, unknown> | null;
   reviewNotes: string | null;
-  checkedBy: { id: string; name: string } | null;
+  checkedBy: { id: string; name: string; nickname?: string | null } | null;
   checkedAt?: string | null;
   contract: { id: string; contractNumber: string } | null;
   createdAt: string;
@@ -124,7 +125,7 @@ export default function CreditCheckCard({
       {cc.approvals?.[0] && <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
         <p className="font-semibold">อนุมัติค่างวดไม่เกิน {Number(cc.approvals[0].approvedMonthlyPayment).toLocaleString('th-TH')} บาท/เดือน</p>
         <p>ชำระ{cc.approvals[0].salaryPayDay === 31 ? 'ทุกสิ้นเดือน' : `วันที่ ${cc.approvals[0].salaryPayDay} ของเดือน`}</p>
-        <p className="text-xs text-muted-foreground">{cc.approvals[0].supersededAt ? 'ผลนี้ถูกแทนที่แล้ว' : cc.approvals[0].usedByContractId ? 'นำไปใช้กับสัญญาแล้ว' : 'สำหรับสัญญาใหม่หนึ่งฉบับ'}{cc.approvals[0].approvedBy && ` · ผู้อนุมัติ ${cc.approvals[0].approvedBy.name}`}</p>
+        <p className="text-xs text-muted-foreground">{cc.approvals[0].supersededAt ? 'ผลนี้ถูกแทนที่แล้ว' : cc.approvals[0].usedByContractId ? 'นำไปใช้กับสัญญาแล้ว' : 'สำหรับสัญญาใหม่หนึ่งฉบับ'}{cc.approvals[0].approvedBy && ` · ผู้อนุมัติ ${staffDisplayName(cc.approvals[0].approvedBy)}`}</p>
       </div>}
 
       {chatSource && <div className="space-y-1 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
@@ -246,7 +247,7 @@ export default function CreditCheckCard({
 
       {cc.checkedBy && (
         <div className="text-xs text-primary pt-1 border-t border-border/40">
-          ตรวจสอบโดย: <span className="font-medium">{cc.checkedBy.name}</span>
+          ตรวจสอบโดย: <span className="font-medium">{staffDisplayName(cc.checkedBy)}</span>
           {cc.checkedAt && <span className="text-muted-foreground"> · {formatDateTime(cc.checkedAt)}</span>}
           {cc.reviewNotes && <div className="text-xs text-muted-foreground mt-0.5">หมายเหตุ: {cc.reviewNotes}</div>}
         </div>

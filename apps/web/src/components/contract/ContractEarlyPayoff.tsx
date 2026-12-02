@@ -32,6 +32,7 @@ import api, { getErrorMessage } from '@/lib/api';
 import { formatDateShort, formatNumber, formatNumberDecimal } from '@/utils/formatters';
 import { CashAccountSelect, KBANK_ONLY_CODES } from '@/components/CashAccountSelect';
 import { useAuth } from '@/contexts/AuthContext';
+import { staffDisplayName } from '@installment/shared';
 import { invalidatePaymentQueries } from '@/pages/PaymentsPage/invalidatePaymentQueries';
 
 /* ─── Types ───────────────────────────────────────── */
@@ -1090,7 +1091,7 @@ export function EarlyPayoffOverlay({
                 </div>
                 <div className="flex justify-between gap-3 px-3 py-2">
                   <dt className="text-muted-foreground">ผู้ทำรายการ</dt>
-                  <dd>{user?.name ?? '—'} · ไม่ผ่านคิวอนุมัติ (สลิปตรง)</dd>
+                  <dd>{staffDisplayName(user) || '—'} · ไม่ผ่านคิวอนุมัติ (สลิปตรง)</dd>
                 </div>
               </dl>
               <p className="text-xs text-muted-foreground leading-snug">

@@ -1,4 +1,5 @@
 import { NumberInput } from '@/components/ui/NumberInput';
+import { staffDisplayName } from '@installment/shared';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useId as useFieldId } from 'react';
 import { useMemo, useState, useEffect } from 'react';
@@ -263,7 +264,7 @@ export default function UserDetailPage() {
               <div className="mt-4">
                 <StaffLineLinkCard
                   userId={detail.data.id}
-                  userName={detail.data.name}
+                  userName={staffDisplayName(detail.data)}
                   lineStaffUserId={detail.data.lineStaffUserId ?? null}
                   linkCode={detail.data.lineLinkCode}
                   linkCodeExpiresAt={detail.data.lineLinkCodeExpiresAt}
@@ -271,7 +272,7 @@ export default function UserDetailPage() {
                 <div className="mt-4">
                   <AttendancePinCard
                     userId={detail.data.id}
-                    userName={detail.data.name}
+                    userName={staffDisplayName(detail.data)}
                     hasPin={detail.data.hasAttendancePin ?? false}
                   />
                 </div>
@@ -335,7 +336,7 @@ export default function UserDetailPage() {
         open={confirmRemove}
         onOpenChange={setConfirmRemove}
         title="นำพนักงานออกจากระบบจ่าย"
-        description={`นำ ${u?.name ?? ''} ออกจากทะเบียนพนักงาน payroll? (ประวัติ payroll เดิมยังอยู่)`}
+        description={`นำ ${staffDisplayName(u)} ออกจากทะเบียนพนักงาน payroll? (ประวัติ payroll เดิมยังอยู่)`}
         confirmLabel="นำออก"
         variant="destructive"
         loading={removeFromPayroll.isPending}

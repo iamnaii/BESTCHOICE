@@ -24,3 +24,18 @@ describe('UserTable HR column', () => {
     expect(screen.getAllByText('ทำงาน').length).toBeGreaterThan(0);
   });
 });
+
+describe('UserTable — ชื่อ "ชื่อ นามสกุล (ชื่อเล่น)" (2 ธ.ค. 2569)', () => {
+  it('ช่องชื่อแสดงชื่อเต็ม + ชื่อเล่น ผ่านตัวจัดรูปกลาง (มี title ชื่อเต็ม)', () => {
+    render(
+      <MemoryRouter>
+        <UserTable users={[{ ...baseUser, name: 'สมชาย ใจดี', nickname: 'ชาย' }]} branches={[]} isLoading={false}
+          isError={false} error={null} onRetry={() => {}} onEdit={vi.fn()} onResetPassword={vi.fn()}
+          onToggleActive={() => {}} onBulkDeactivate={() => {}} />
+      </MemoryRouter>,
+    );
+    const cells = screen.getAllByTitle('สมชาย ใจดี (ชาย)');
+    expect(cells.length).toBeGreaterThan(0);
+    expect(cells[0]).toHaveTextContent(/^สมชาย ใจดี \(ชาย\)$/);
+  });
+});

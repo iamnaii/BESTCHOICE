@@ -69,7 +69,12 @@ function withPayrollView<
     status: string;
     paidAt: Date | null;
     clawbackAmount: Prisma.Decimal | null;
-    salesperson?: { id: string; name: string; employeeProfile?: { resignedDate: Date | null } | null } | null;
+    salesperson?: {
+      id: string;
+      name: string;
+      nickname?: string | null;
+      employeeProfile?: { resignedDate: Date | null } | null;
+    } | null;
     payrollItems?: LinkItem[];
   },
 >(row: T, now: Date) {
@@ -94,7 +99,9 @@ function withPayrollView<
   const resignedDate = salesperson?.employeeProfile?.resignedDate ?? null;
   return {
     ...rest,
-    salesperson: salesperson ? { id: salesperson.id, name: salesperson.name } : salesperson,
+    salesperson: salesperson
+      ? { id: salesperson.id, name: salesperson.name, nickname: salesperson.nickname ?? null }
+      : salesperson,
     payrollLinks,
     clawbackOutstanding,
     salespersonResigned: resignedDate !== null && resignedDate.getTime() <= now.getTime(),
@@ -211,10 +218,10 @@ export class CommissionService {
         skip,
         take: limit,
         include: {
-          salesperson: { select: { id: true, name: true, employeeProfile: { select: { resignedDate: true } } } },
+          salesperson: { select: { id: true, name: true, nickname: true, employeeProfile: { select: { resignedDate: true } } } },
           contract: { select: { id: true, contractNumber: true } },
           sale: { select: { id: true, saleNumber: true } },
-          approvedBy: { select: { id: true, name: true } },
+          approvedBy: { select: { id: true, name: true, nickname: true } },
           payrollItems: COMMISSION_PAYROLL_LINKS_SELECT,
         },
       }),
@@ -237,7 +244,7 @@ export class CommissionService {
     const commissions = await this.prisma.salesCommission.findMany({
       where,
       include: {
-        salesperson: { select: { id: true, name: true } },
+        salesperson: { select: { id: true, name: true, nickname: true } },
       },
       take: 10000, // safety cap — prevent unbounded memory usage
       orderBy: { createdAt: 'desc' },
@@ -249,7 +256,7 @@ export class CommissionService {
     const grouped = new Map<
       string,
       {
-        salesperson: { id: string; name: string };
+        salesperson: { id: string; name: string; nickname: string | null };
         totalSales: Prisma.Decimal;
         totalCommission: Prisma.Decimal;
         count: number;
@@ -595,9 +602,9 @@ export class CommissionService {
         skip,
         take: limit,
         include: {
-          salesperson: { select: { id: true, name: true } },
-          approvedBy: { select: { id: true, name: true } },
-          paidBy: { select: { id: true, name: true } },
+          salesperson: { select: { id: true, name: true, nickname: true } },
+          approvedBy: { select: { id: true, name: true, nickname: true } },
+          paidBy: { select: { id: true, name: true, nickname: true } },
         },
       }),
       this.prisma.commissionPayout.count({ where }),
@@ -613,7 +620,7 @@ export class CommissionService {
     const payouts = await this.prisma.commissionPayout.findMany({
       where: { period, deletedAt: null },
       include: {
-        salesperson: { select: { id: true, name: true } },
+        salesperson: { select: { id: true, name: true, nickname: true } },
       },
       orderBy: { totalCommission: 'desc' },
     });
@@ -671,8 +678,8 @@ export class CommissionService {
         ...(dto.notes !== undefined && { notes: dto.notes }),
       },
       include: {
-        salesperson: { select: { id: true, name: true } },
-        approvedBy: { select: { id: true, name: true } },
+        salesperson: { select: { id: true, name: true, nickname: true } },
+        approvedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
   }

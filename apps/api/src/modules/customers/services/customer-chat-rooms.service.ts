@@ -70,7 +70,7 @@ export class CustomerChatRoomsService {
           channel: true,
           lastMessageAt: true,
           lastCustomerAt: true,
-          assignedTo: { select: { id: true, name: true } },
+          assignedTo: { select: { id: true, name: true, nickname: true } },
         },
       });
 

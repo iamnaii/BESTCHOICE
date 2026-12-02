@@ -96,7 +96,7 @@ export class FinanceReceivableContactLogsService {
       orderBy: { contactedAt: 'desc' },
       include: {
         contact: { select: { id: true, name: true, position: true, phone: true } },
-        contactedBy: { select: { id: true, name: true } },
+        contactedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
   }
@@ -224,7 +224,7 @@ export class FinanceReceivableContactLogsService {
         include: {
           receivable: { select: { id: true, financeRefNumber: true, expectedAmount: true } },
           contact: { select: { id: true, name: true, position: true } },
-          contactedBy: { select: { id: true, name: true } },
+          contactedBy: { select: { id: true, name: true, nickname: true } },
         },
         skip: (safePage - 1) * safeLimit,
         take: safeLimit,

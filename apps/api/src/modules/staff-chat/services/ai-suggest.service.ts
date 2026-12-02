@@ -40,7 +40,7 @@ export class AiSuggestService {
       where: { roomId },
       orderBy: { createdAt: 'desc' },
       take: 20,
-      include: { staff: { select: { name: true } } },
+      include: { staff: { select: { name: true, nickname: true } } },
     });
 
     if (messages.length === 0) {

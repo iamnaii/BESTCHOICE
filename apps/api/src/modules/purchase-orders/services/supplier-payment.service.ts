@@ -32,6 +32,7 @@ import {
 import { bangkokCalendarParts } from '../../../utils/date.util';
 import { closeDepositRejectTodos } from './po-deposit-reject-todo';
 import { formatDateShort, formatMonthName } from '../../../utils/thai-date.util';
+import { StaffRef } from '../../../common/helpers/staff-ref-select';
 
 /**
  * จ่ายเงินผู้จัดจำหน่าย / มัดจำ (ก้อน 2 · คำตัดสินเจ้าของ 2026-10-05 · คำตอบฝ่ายบัญชี 2026-10-05 ข้อ 4 "ให้โปรแกรมสร้างเมนู
@@ -94,10 +95,10 @@ export interface SupplierPaymentView {
   receivingId: string | null;
   journalEntryId: string | null;
   journalEntryNo: string | null;
-  createdBy: { id: string; name: string } | null;
+  createdBy: StaffRef | null;
   createdAt: Date;
   voidedAt: Date | null;
-  voidedBy: { id: string; name: string } | null;
+  voidedBy: StaffRef | null;
   voidReason: string | null;
   reversalJournalEntryId: string | null;
   reversalJournalEntryNo: string | null;
@@ -618,9 +619,9 @@ export class SupplierPaymentService {
 
   private async userNames(tx: Prisma.TransactionClient, ids: (string | null | undefined)[]) {
     const wanted = [...new Set(ids.filter((id): id is string => !!id))];
-    if (wanted.length === 0) return new Map<string, { id: string; name: string }>();
-    const users = await tx.user.findMany({ where: { id: { in: wanted } }, select: { id: true, name: true } });
-    return new Map(users.map((u) => [u.id, { id: u.id, name: u.name }]));
+    if (wanted.length === 0) return new Map<string, StaffRef>();
+    const users = await tx.user.findMany({ where: { id: { in: wanted } }, select: { id: true, name: true, nickname: true } });
+    return new Map<string, StaffRef>(users.map((u) => [u.id, { id: u.id, name: u.name, nickname: u.nickname }]));
   }
 
   private todayString(now: Date) {
@@ -647,8 +648,8 @@ export class SupplierPaymentService {
     extra: {
       journalEntryNo: string | null;
       reversalJournalEntryNo: string | null;
-      createdBy: { id: string; name: string } | null;
-      voidedBy: { id: string; name: string } | null;
+      createdBy: StaffRef | null;
+      voidedBy: StaffRef | null;
     },
   ): SupplierPaymentView {
     return {

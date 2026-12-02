@@ -21,7 +21,7 @@ export const RECEIPT_SALE_INCLUDE = {
   customer: { select: { name: true, phone: true, legacyMemberCode: true } },
   product: { select: { name: true, brand: true, model: true, storage: true, imeiSerial: true, serialNumber: true, category: true } },
   branch: { select: { name: true } },
-  salesperson: { select: { name: true } },
+  salesperson: { select: { name: true, nickname: true } },
   shopTenders: SALE_TENDERS_SELECT,
   booking: { select: bookingReceiptSelect },
 } satisfies Prisma.SaleInclude;

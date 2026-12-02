@@ -376,7 +376,7 @@ export class TradeInLifecycleService {
       },
       include: {
         customer: { select: { id: true, name: true, phone: true } },
-        appraisedBy: { select: { id: true, name: true } },
+        appraisedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
   }

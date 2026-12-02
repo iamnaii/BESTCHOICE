@@ -299,7 +299,7 @@ export class AuditService {
         skip: (page - 1) * limit,
         take: limit,
         include: {
-          user: { select: { id: true, name: true, email: true } },
+          user: { select: { id: true, name: true, nickname: true, email: true } },
         },
       }),
       this.prisma.auditLog.count({ where }),
@@ -414,7 +414,7 @@ export class AuditService {
         skip: (page - 1) * limit,
         take: limit,
         include: {
-          user: { select: { id: true, name: true, email: true, role: true } },
+          user: { select: { id: true, name: true, nickname: true, email: true, role: true } },
         },
       }),
       this.prisma.auditLog.count({ where }),

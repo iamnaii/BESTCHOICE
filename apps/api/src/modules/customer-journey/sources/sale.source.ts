@@ -7,6 +7,7 @@ import {
   whenAny,
   type JourneySource,
 } from './journey-window';
+import { STAFF_REF_SELECT } from '../../../common/helpers/staff-ref-select';
 
 const productLabel = (
   p: { brand: string | null; model: string | null; storage: string | null } | null,
@@ -22,7 +23,7 @@ const base = { group: 'sale', origin: 'SOURCE' } as const;
  */
 export const saleSource: JourneySource = async (prisma, customerIds, window) => {
   currentJourney(prisma);
-  const who = { select: { id: true, name: true } };
+  const who = { select: STAFF_REF_SELECT };
   const family = { customerId: { in: customerIds } };
   const [
     bookings,

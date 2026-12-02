@@ -128,6 +128,7 @@ export const appointmentInclude = {
     select: {
       id: true,
       name: true,
+      nickname: true,
       isActive: true,
       deletedAt: true,
       branchId: true,

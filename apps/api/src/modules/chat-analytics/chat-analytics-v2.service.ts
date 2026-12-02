@@ -153,7 +153,7 @@ export class ChatAnalyticsV2Service {
         // Only acknowledged human replies appear in performance rows. Owner at open is a separate drilldown field.
         const rows = await tx.$queryRaw<
           (ChatStaffMetrics & { total: number })[]
-        >`${evidence} SELECT first_human_staff_id AS "staffId", COALESCE(MAX(u.name),CASE WHEN first_human_staff_id IS NULL THEN 'ไม่ทราบผู้ตอบ' ELSE 'พนักงานเดิม' END) AS name, ${responseAggregate}, COUNT(*) OVER()::integer AS total FROM live LEFT JOIN users u ON u.id=live.first_human_staff_id WHERE human_at IS NOT NULL GROUP BY first_human_staff_id ORDER BY first_human_staff_id NULLS LAST LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}`;
+        >`${evidence} SELECT first_human_staff_id AS "staffId", COALESCE(MAX(u.name),CASE WHEN first_human_staff_id IS NULL THEN 'ไม่ทราบผู้ตอบ' ELSE 'พนักงานเดิม' END) AS name, MAX(u.nickname) AS nickname, ${responseAggregate}, COUNT(*) OVER()::integer AS total FROM live LEFT JOIN users u ON u.id=live.first_human_staff_id WHERE human_at IS NOT NULL GROUP BY first_human_staff_id ORDER BY first_human_staff_id NULLS LAST LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}`;
         // A separate grouped count handles pages past the end without inventing a zero total.
         const [count] = await tx.$queryRaw<
           { total: number }[]
@@ -350,14 +350,14 @@ export class ChatAnalyticsV2Service {
           ...(branchId ? { branchId } : {}),
           role: { in: ['OWNER', 'BRANCH_MANAGER', 'FINANCE_MANAGER', 'SALES'] },
         },
-        select: { id: true, name: true, role: true, accessibleCompanies: true },
+        select: { id: true, name: true, nickname: true, role: true, accessibleCompanies: true },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
       return {
         branches,
         staff: users
           .filter((u) => hasCompanyAccess(u.role, u.accessibleCompanies, q.company))
-          .map(({ id, name }) => ({ id, name })),
+          .map(({ id, name, nickname }) => ({ id, name, nickname })),
       };
     });
   }

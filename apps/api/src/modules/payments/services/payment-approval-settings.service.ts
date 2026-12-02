@@ -30,7 +30,7 @@ export class PaymentApprovalSettingsService {
           isSystemUser: false,
           role: { in: PAYMENT_APPROVAL_USER_ROLES },
         },
-        select: { id: true, name: true, role: true },
+        select: { id: true, name: true, nickname: true, role: true },
         orderBy: [{ role: 'asc' }, { name: 'asc' }, { id: 'asc' }],
       }),
       client.systemConfig.findFirst({

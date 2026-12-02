@@ -134,8 +134,8 @@ export class LateFeeWaiverService {
             branch: { select: { id: true, name: true } },
           },
         },
-        requester: { select: { id: true, name: true } },
-        approver: { select: { id: true, name: true } },
+        requester: { select: { id: true, name: true, nickname: true } },
+        approver: { select: { id: true, name: true, nickname: true } },
       },
     });
   }

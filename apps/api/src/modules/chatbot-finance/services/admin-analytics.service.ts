@@ -212,7 +212,7 @@ export class AdminAnalyticsService {
         take: params.limit,
         include: {
           customer: { select: { id: true, name: true, phone: true } },
-          handoffStaff: { select: { id: true, name: true } },
+          handoffStaff: { select: { id: true, name: true, nickname: true } },
         },
       }),
       this.prisma.chatRoom.count({ where }),
@@ -226,7 +226,7 @@ export class AdminAnalyticsService {
       where: { id: roomId },
       include: {
         customer: { select: { id: true, name: true, phone: true } },
-        handoffStaff: { select: { id: true, name: true } },
+        handoffStaff: { select: { id: true, name: true, nickname: true } },
         messages: {
           orderBy: { createdAt: 'asc' },
           take: 200, // limit ป้องกัน load หนัก

@@ -89,7 +89,7 @@ export class PdpaBackfillService {
     const run = await this.prisma.pdpaBackfillRun.findUnique({
       where: { id },
       include: {
-        triggeredByUser: { select: { id: true, name: true } },
+        triggeredByUser: { select: { id: true, name: true, nickname: true } },
       },
     });
     if (!run) throw new NotFoundException('ไม่พบประวัติ Backfill');
@@ -102,7 +102,7 @@ export class PdpaBackfillService {
       take: limit,
       orderBy: { startedAt: 'desc' },
       include: {
-        triggeredByUser: { select: { id: true, name: true } },
+        triggeredByUser: { select: { id: true, name: true, nickname: true } },
       },
     });
   }

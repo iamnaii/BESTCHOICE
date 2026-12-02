@@ -35,7 +35,7 @@ const HISTORY_SELECT = {
   entityId: true,
   oldValue: true,
   newValue: true,
-  user: { select: { id: true, name: true } },
+  user: { select: { id: true, name: true, nickname: true } },
 } satisfies Prisma.AuditLogSelect;
 
 type HistoryRow = Prisma.AuditLogGetPayload<{ select: typeof HISTORY_SELECT }>;
@@ -108,7 +108,7 @@ function projectHistory(row: HistoryRow): EmployeeAccessHistoryItem | null {
   const header = {
     id: row.id,
     createdAt: row.createdAt.toISOString(),
-    actor: user ? { id: user.id, name: user.name } : null,
+    actor: user ? { id: user.id, name: user.name, nickname: user.nickname ?? null } : null,
     entityId,
   };
   if (entity === 'access_position') {

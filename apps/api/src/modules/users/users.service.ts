@@ -41,7 +41,7 @@ export class UsersService {
         role: { in: [UserRole.OWNER, UserRole.FINANCE_MANAGER, UserRole.BRANCH_MANAGER, UserRole.ACCOUNTANT] },
         email: { notIn: SYSTEM_USER_EMAILS },
       },
-      select: { id: true, name: true, role: true },
+      select: { id: true, name: true, nickname: true, role: true },
       orderBy: { name: 'asc' },
     });
   }
@@ -193,6 +193,7 @@ export class UsersService {
         id: true,
         email: true,
         name: true,
+        nickname: true,
         role: true,
         canReverseOverride: true,
       },

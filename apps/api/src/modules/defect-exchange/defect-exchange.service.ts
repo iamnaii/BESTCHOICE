@@ -775,7 +775,7 @@ export class DefectExchangeService {
       select: {
         id: true, createdAt: true, userId: true, entityId: true, newValue: true,
         ...(ctx && direct ? { entity: true } : {}),
-        user: { select: { id: true, email: true, name: true } },
+        user: { select: { id: true, email: true, name: true, nickname: true } },
       },
     });
     let rows = await fetchBatch();

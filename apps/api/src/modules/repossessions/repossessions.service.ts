@@ -192,7 +192,7 @@ export class RepossessionsService {
               status: true,
             },
           },
-          appraisedBy: { select: { id: true, name: true } },
+          appraisedBy: { select: { id: true, name: true, nickname: true } },
         },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
@@ -565,7 +565,7 @@ export class RepossessionsService {
           },
         },
         product: { include: { prices: true } },
-        appraisedBy: { select: { id: true, name: true } },
+        appraisedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
     if (!repo) throw new NotFoundException('ไม่พบข้อมูลการยึดคืน');

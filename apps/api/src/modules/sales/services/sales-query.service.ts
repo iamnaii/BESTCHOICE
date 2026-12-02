@@ -220,10 +220,10 @@ export class SalesQueryService {
   async getSalespersons(actor: SalesReadActor) {
     const ctx = currentDomainAccess();
     if (ctx) {
-      const candidates = await ctx.client.user.findMany({ where: { isActive: true, deletedAt: null, isSystemUser: false }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
+      const candidates = await ctx.client.user.findMany({ where: { isActive: true, deletedAt: null, isSystemUser: false }, select: { id: true, name: true, nickname: true }, orderBy: { name: 'asc' } });
       const branches = await ctx.client.branch.findMany({ where: { isActive: true, deletedAt: null, company: { companyCode: 'SHOP', isActive: true, deletedAt: null } }, select: { id: true } });
       const snapshots = new AccessSnapshotService(this.basePrisma);
-      const allowed: Array<{ id: string; name: string }> = [];
+      const allowed: Array<{ id: string; name: string; nickname: string | null }> = [];
       for (const candidate of candidates) {
         const access = await snapshots.forUserInTransaction(ctx.client, candidate.id);
         if (access.managed && branches.some(b => canAccess(ctx.snapshot, 'sales.read', { company: 'SHOP', branchId: b.id, assignedUserIds: [candidate.id] }) && canAccess(access, 'sales.create', { company: 'SHOP', branchId: b.id, assignedUserIds: [candidate.id] }))) allowed.push(candidate);
@@ -233,7 +233,7 @@ export class SalesQueryService {
     const where = { isActive: true, deletedAt: null, ...salesBranchWhere(actor) };
     return this.prisma.user.findMany({
       where,
-      select: { id: true, name: true },
+      select: { id: true, name: true, nickname: true },
       orderBy: { name: 'asc' },
     });
   }
@@ -355,7 +355,7 @@ export class SalesQueryService {
       include: {
         customer: { select: { name: true } },
         product: { select: { name: true, brand: true, model: true } },
-        salesperson: { select: { name: true } },
+        salesperson: { select: { name: true, nickname: true } },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });

@@ -239,7 +239,7 @@ export class MdmLockService {
       where: { id: requestId, deletedAt: null },
       include: {
         contract: { select: { id: true, contractNumber: true, branchId: true } },
-        proposedBy: { select: { id: true, name: true } },
+        proposedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
     if (!req) throw new NotFoundException('ไม่พบคำขอ');
@@ -388,7 +388,7 @@ export class MdmLockService {
             branch: { select: { id: true, name: true } },
           },
         },
-        proposedBy: { select: { id: true, name: true } },
+        proposedBy: { select: { id: true, name: true, nickname: true } },
       },
       orderBy: { proposedAt: 'asc' },
       take: 200,

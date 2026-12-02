@@ -38,7 +38,7 @@ export class CollectionsSessionService {
               },
             },
             branch: { select: { id: true, name: true } },
-            assignedTo: { select: { id: true, name: true } },
+            assignedTo: { select: { id: true, name: true, nickname: true } },
           },
         },
       },

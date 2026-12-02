@@ -1,5 +1,6 @@
 import type { PartyJourneyPlan } from '../employee-access/access-party-journey-plan';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { staffDisplayName } from '@installment/shared';
 
 /**
  * แหล่ง event ของสัญญา (โทรติดตาม · ชำระ · แจ้งเตือน · สถานะ/MDM · หนังสือ) — แยกออกมาจาก OverdueTimelineService.getFullTimeline
@@ -115,7 +116,7 @@ export async function contractEventSources(
         contractId: { in: allowed('collectionContract') },
         ...(range ? { calledAt: range } : {}),
       },
-      include: { caller: { select: { id: true, name: true } } },
+      include: { caller: { select: { id: true, name: true, nickname: true } } },
       orderBy: { calledAt: 'desc' },
       take,
     }),
@@ -196,7 +197,7 @@ export async function contractEventSources(
         type: 'CALL',
         timestamp: c.calledAt.toISOString(),
         title: CALL_RESULT_LABELS[c.result] ?? (journey ? 'ติดตาม' : c.result),
-        subtitle: c.caller?.name ?? undefined,
+        subtitle: staffDisplayName(c.caller) || undefined,
         metadata: {
           result:
             journey && !Object.prototype.hasOwnProperty.call(CALL_RESULT_LABELS, c.result)

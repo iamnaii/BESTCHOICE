@@ -22,7 +22,7 @@ export class StockCountService {
         where,
         include: {
           branch: { select: { id: true, name: true } },
-          countedBy: { select: { id: true, name: true } },
+          countedBy: { select: { id: true, name: true, nickname: true } },
           _count: { select: { items: true } },
         },
         orderBy: { createdAt: 'desc' },
@@ -40,7 +40,7 @@ export class StockCountService {
       where: { id },
       include: {
         branch: { select: { id: true, name: true } },
-        countedBy: { select: { id: true, name: true } },
+        countedBy: { select: { id: true, name: true, nickname: true } },
         items: {
           include: {
             product: {
@@ -105,7 +105,7 @@ export class StockCountService {
         },
         include: {
           branch: { select: { id: true, name: true } },
-          countedBy: { select: { id: true, name: true } },
+          countedBy: { select: { id: true, name: true, nickname: true } },
           _count: { select: { items: true } },
         },
       });
@@ -152,7 +152,7 @@ export class StockCountService {
         },
         include: {
           branch: { select: { id: true, name: true } },
-          countedBy: { select: { id: true, name: true } },
+          countedBy: { select: { id: true, name: true, nickname: true } },
           items: {
             include: {
               product: {

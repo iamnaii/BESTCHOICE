@@ -66,7 +66,7 @@ export class DraftAlertsCron {
           createdById: true,
           documentType: true,
           createdAt: true,
-          createdBy: { select: { email: true, name: true } },
+          createdBy: { select: { email: true, name: true, nickname: true } },
         },
       });
 

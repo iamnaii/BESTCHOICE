@@ -5,6 +5,7 @@ import { bangkokCalendarParts, bangkokMidnight } from '../../utils/date.util';
 export interface LeaderboardRow {
   collectorId: string;
   name: string;
+  nickname: string | null;
   assignedCount: number;
   promiseKeptPercent: number;
   avgDaysToFirstContact: number;
@@ -14,6 +15,7 @@ export interface LeaderboardRow {
 interface RawLeaderboardRow {
   collector_id: string;
   name: string;
+  nickname: string | null;
   assigned_count: bigint;
   promise_kept: bigint;
   promise_total: bigint;
@@ -49,7 +51,7 @@ export class AnalyticsLeaderboardService {
       const monthStart = bangkokMidnight(year, month, 1);
       const rows = await this.prisma.$queryRawUnsafe<RawLeaderboardRow[]>(`
         WITH active_collectors AS (
-          SELECT u.id AS collector_id, u.name
+          SELECT u.id AS collector_id, u.name, u.nickname
           FROM users u
           WHERE u.deleted_at IS NULL
             AND u.role IN ('OWNER', 'BRANCH_MANAGER', 'FINANCE_MANAGER', 'SALES')
@@ -93,6 +95,7 @@ export class AnalyticsLeaderboardService {
         SELECT
           ac.collector_id,
           ac.name,
+          ac.nickname,
           COALESCE(a.assigned_count, 0) AS assigned_count,
           COALESCE(p.kept, 0) AS promise_kept,
           COALESCE(p.total, 0) AS promise_total,
@@ -116,6 +119,7 @@ export class AnalyticsLeaderboardService {
         return {
           collectorId: r.collector_id,
           name: r.name,
+          nickname: r.nickname ?? null,
           assignedCount: Number(r.assigned_count),
           promiseKeptPercent: total > 0 ? Math.round((kept / total) * 1000) / 10 : 0,
           avgDaysToFirstContact:

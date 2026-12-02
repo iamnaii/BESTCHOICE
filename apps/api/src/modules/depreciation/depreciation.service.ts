@@ -78,7 +78,7 @@ export class DepreciationService {
       orderBy: { period: 'desc' },
       take: 5000,
       include: {
-        reversedBy: { select: { name: true } },
+        reversedBy: { select: { name: true, nickname: true } },
       },
     });
 

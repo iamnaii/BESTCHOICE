@@ -74,7 +74,7 @@ export class CreditCheckAiAnalysisService {
       },
       include: {
         customer: { select: { id: true, name: true, phone: true, salary: true, occupation: true } },
-        checkedBy: { select: { id: true, name: true } },
+        checkedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
     await this.recordAiScored(updated);
@@ -128,7 +128,7 @@ export class CreditCheckAiAnalysisService {
       },
       include: {
         customer: { select: { id: true, name: true, phone: true, salary: true, occupation: true } },
-        checkedBy: { select: { id: true, name: true } },
+        checkedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
     await this.recordAiScored(updatedCheck);

@@ -41,7 +41,7 @@ export class AiAssistantService {
           text: true,
           createdAt: true,
           staffId: true,
-          staff: { select: { name: true } },
+          staff: { select: { name: true, nickname: true } },
         },
       });
 

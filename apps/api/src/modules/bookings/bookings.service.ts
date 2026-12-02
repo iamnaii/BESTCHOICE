@@ -97,7 +97,7 @@ export interface BookingEvent {
   id: string;
   kind: BookingEventKind;
   at: string;
-  actor: { id: string; name: string } | null;
+  actor: { id: string; name: string; nickname: string | null } | null;
   data: Prisma.JsonValue | null;
 }
 
@@ -140,8 +140,8 @@ const BOOKING_DEFAULT_INCLUDE = {
     },
   },
   branch: { select: { id: true, name: true, companyId: true, shopCashAccountCode: true } },
-  createdBy: { select: { id: true, name: true, email: true } },
-  canceledBy: { select: { id: true, name: true } },
+  createdBy: { select: { id: true, name: true, nickname: true, email: true } },
+  canceledBy: { select: { id: true, name: true, nickname: true } },
   convertedToSale: { select: { id: true, saleNumber: true, saleType: true } },
 } as const;
 
@@ -350,13 +350,13 @@ export class BookingsService {
     const logs = await this.prisma.auditLog.findMany({
       where: { entity: 'booking', entityId: id, action: { in: [...BOOKING_EVENT_ACTIONS] } },
       orderBy: { createdAt: 'asc' },
-      select: { id: true, action: true, createdAt: true, newValue: true, user: { select: { id: true, name: true } } },
+      select: { id: true, action: true, createdAt: true, newValue: true, user: { select: { id: true, name: true, nickname: true } } },
     });
     const events: BookingEvent[] = logs.map((log) => ({
       id: log.id,
       kind: log.action as BookingEventKind,
       at: log.createdAt.toISOString(),
-      actor: log.user ? { id: log.user.id, name: log.user.name } : null,
+      actor: log.user ? { id: log.user.id, name: log.user.name, nickname: log.user.nickname } : null,
       data: log.newValue,
     }));
     return { ...booking, events };

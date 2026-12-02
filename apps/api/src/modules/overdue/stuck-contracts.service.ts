@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { staffDisplayName } from '@installment/shared';
 
 export interface StuckContractRow {
   contractId: string;
@@ -23,6 +24,7 @@ interface RawRow {
   branch_name: string;
   assigned_to_id: string | null;
   assigned_to_name: string | null;
+  assigned_to_nickname: string | null;
   last_activity: Date | null;
   outstanding: number | string | null;
   status: string;
@@ -82,6 +84,7 @@ export class StuckContractsService {
           b.name AS branch_name,
           c.assigned_to_id,
           u.name AS assigned_to_name,
+          u.nickname AS assigned_to_nickname,
           la.last_activity,
           COALESCE(o.amt, 0) AS outstanding,
           c.status::text AS status
@@ -111,7 +114,8 @@ export class StuckContractsService {
           customerPhone: r.customer_phone,
           branchName: r.branch_name,
           assignedToId: r.assigned_to_id,
-          assignedToName: r.assigned_to_name,
+          assignedToName:
+            staffDisplayName({ name: r.assigned_to_name, nickname: r.assigned_to_nickname }) || null,
           daysIdle: Math.floor(idleMs / 86400000),
           outstanding: r.outstanding == null ? 0 : Number(r.outstanding),
           status: r.status,

@@ -98,7 +98,7 @@ export class CreditCheckCrudService {
         include: {
           customer: { select: { id: true, name: true, phone: true, salary: true, occupation: true } },
           contract: { select: { id: true, contractNumber: true } },
-          checkedBy: { select: { id: true, name: true } },
+          checkedBy: { select: { id: true, name: true, nickname: true } },
           approvals: approvalHistoryInclude,
         },
       }),
@@ -156,7 +156,7 @@ export class CreditCheckCrudService {
       where: actor ? { contractId, AND: creditHistoryAccess(actor) } : { contractId },
       include: {
         customer: { select: { id: true, name: true, phone: true, salary: true, occupation: true } },
-        checkedBy: { select: { id: true, name: true } },
+        checkedBy: { select: { id: true, name: true, nickname: true } },
           approvals: approvalHistoryInclude,
       },
     });
@@ -171,7 +171,7 @@ export class CreditCheckCrudService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         contract: { select: { id: true, contractNumber: true } },
-        checkedBy: { select: { id: true, name: true } },
+        checkedBy: { select: { id: true, name: true, nickname: true } },
           approvals: approvalHistoryInclude,
       },
     });
@@ -180,7 +180,7 @@ export class CreditCheckCrudService {
   async findLatestByCustomer(customerId: string, actor?: CreditHistoryActor) {
     const include = {
       customer: { select: { id: true, name: true, phone: true, salary: true, occupation: true } },
-      checkedBy: { select: { id: true, name: true } },
+      checkedBy: { select: { id: true, name: true, nickname: true } },
           approvals: approvalHistoryInclude,
     };
 
@@ -226,7 +226,7 @@ export class CreditCheckCrudService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       include: {
         customer: { select: { id: true, name: true, phone: true, salary: true, occupation: true } },
-        checkedBy: { select: { id: true, name: true } },
+        checkedBy: { select: { id: true, name: true, nickname: true } },
           approvals: approvalHistoryInclude,
       },
     });
@@ -244,7 +244,7 @@ export class CreditCheckCrudService {
       },
       include: {
         customer: { select: { id: true, name: true, phone: true, salary: true, occupation: true } },
-        checkedBy: { select: { id: true, name: true } },
+        checkedBy: { select: { id: true, name: true, nickname: true } },
           approvals: approvalHistoryInclude,
       },
       });
@@ -296,7 +296,7 @@ export class CreditCheckCrudService {
         },
         include: {
           customer: { select: { id: true, name: true, phone: true, salary: true, occupation: true } },
-          checkedBy: { select: { id: true, name: true } },
+          checkedBy: { select: { id: true, name: true, nickname: true } },
           approvals: approvalHistoryInclude,
         },
       });
@@ -314,7 +314,7 @@ export class CreditCheckCrudService {
       },
       include: {
         customer: { select: { id: true, name: true, phone: true, salary: true, occupation: true } },
-        checkedBy: { select: { id: true, name: true } },
+        checkedBy: { select: { id: true, name: true, nickname: true } },
           approvals: approvalHistoryInclude,
       },
       });
@@ -375,7 +375,7 @@ export class CreditCheckCrudService {
       data: updateData,
       include: {
         customer: { select: { id: true, name: true, phone: true, salary: true, occupation: true } },
-        checkedBy: { select: { id: true, name: true } },
+        checkedBy: { select: { id: true, name: true, nickname: true } },
           approvals: approvalHistoryInclude,
       },
     });

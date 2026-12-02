@@ -322,7 +322,7 @@ export class ProductsService {
         totalMonths: true,
         monthlyPayment: true,
         customer: { select: { name: true } },
-        salesperson: { select: { name: true } },
+        salesperson: { select: { name: true, nickname: true } },
         payments: { where: { deletedAt: null }, select: { status: true, dueDate: true } },
       },
     });
@@ -799,13 +799,13 @@ export class ProductsService {
     const product = await this.prisma.product.findUnique({
       where: { id: productId },
       include: {
-        po: { select: { id: true, poNumber: true, status: true, approvedBy: { select: { name: true } } } },
+        po: { select: { id: true, poNumber: true, status: true, approvedBy: { select: { name: true, nickname: true } } } },
         branch: { select: { id: true, name: true, isMainWarehouse: true } },
         supplier: { select: { id: true, name: true } },
         receivingItem: {
           select: {
             id: true, status: true, createdAt: true,
-            receiving: { select: { receivedBy: { select: { name: true } } } },
+            receiving: { select: { receivedBy: { select: { name: true, nickname: true } } } },
           },
         },
         productPhotos: { select: { id: true, isCompleted: true } },

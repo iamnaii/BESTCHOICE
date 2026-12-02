@@ -152,7 +152,7 @@ export class InviteService {
           usedAt: true,
           createdAt: true,
           branch: { select: { id: true, name: true } },
-          inviter: { select: { id: true, name: true } },
+          inviter: { select: { id: true, name: true, nickname: true } },
         },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,

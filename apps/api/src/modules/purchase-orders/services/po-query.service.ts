@@ -53,9 +53,9 @@ export class PoQueryService {
         where,
         include: {
           supplier: { select: { id: true, name: true, contactName: true, phone: true, hasVat: true } },
-          createdBy: { select: { id: true, name: true } },
-          approvedBy: { select: { id: true, name: true } },
-          closedBy: { select: { id: true, name: true } },
+          createdBy: { select: { id: true, name: true, nickname: true } },
+          approvedBy: { select: { id: true, name: true, nickname: true } },
+          closedBy: { select: { id: true, name: true, nickname: true } },
           items: true,
           _count: { select: { products: currentProductReadWhere() ? { where: currentProductReadWhere() } : true } },
         },
@@ -74,9 +74,9 @@ export class PoQueryService {
       where: { id },
       include: {
         supplier: true,
-        createdBy: { select: { id: true, name: true } },
-        approvedBy: { select: { id: true, name: true } },
-        closedBy: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true, nickname: true } },
+        approvedBy: { select: { id: true, name: true, nickname: true } },
+        closedBy: { select: { id: true, name: true, nickname: true } },
         items: {
           include: {
             receivingItems: {
@@ -92,7 +92,7 @@ export class PoQueryService {
         },
         goodsReceivings: {
           include: {
-            receivedBy: { select: { id: true, name: true } },
+            receivedBy: { select: { id: true, name: true, nickname: true } },
             items: true,
           },
           orderBy: { createdAt: 'desc' },
@@ -227,7 +227,7 @@ export class PoQueryService {
       this.prisma.goodsReceiving.findMany({
         where,
         include: {
-          receivedBy: { select: { id: true, name: true } },
+          receivedBy: { select: { id: true, name: true, nickname: true } },
           items: {
             where: Object.keys(itemFilter).length > 0 ? itemFilter : undefined,
             include: {
@@ -251,7 +251,7 @@ export class PoQueryService {
       where: { id: receivingId, poId },
       include: {
         po: { select: { id: true, poNumber: true, supplierId: true, supplier: { select: { id: true, name: true } } } },
-        receivedBy: { select: { id: true, name: true } },
+        receivedBy: { select: { id: true, name: true, nickname: true } },
         items: {
           include: {
             poItem: { select: { id: true, brand: true, model: true, color: true, storage: true, category: true, accessoryType: true, accessoryBrand: true, quantity: true, receivedQty: true } },

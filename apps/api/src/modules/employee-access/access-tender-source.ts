@@ -270,10 +270,10 @@ export class TenderSourcePlan {
       .$queryRaw`SELECT id FROM access_positions WHERE id IN (SELECT position_id FROM employee_access_assignments WHERE user_id IN (SELECT id FROM users WHERE access_managed = true AND is_active = true AND deleted_at IS NULL AND is_system_user = false)) ORDER BY id FOR SHARE`;
     const users = await this.tx.user.findMany({
       where: { accessManaged: true, isActive: true, deletedAt: null, isSystemUser: false },
-      select: { id: true, name: true },
+      select: { id: true, name: true, nickname: true },
       orderBy: { name: 'asc' },
     });
-    const result: { id: string; name: string; role: null }[] = [];
+    const result: { id: string; name: string; nickname: string | null; role: null }[] = [];
     for (const user of users) {
       const snapshot = await snapshots.forUserInTransaction(this.tx, user.id);
       if (tenderAllows(snapshot, 'shop-tenders.count', branchId))

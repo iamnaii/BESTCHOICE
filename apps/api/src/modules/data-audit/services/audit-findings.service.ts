@@ -54,7 +54,7 @@ export class AuditFindingsService {
       },
       orderBy: { executedAt: 'asc' },
       include: {
-        acknowledgedBy: { select: { id: true, name: true } },
+        acknowledgedBy: { select: { id: true, name: true, nickname: true } },
       },
       take: 200,
     });

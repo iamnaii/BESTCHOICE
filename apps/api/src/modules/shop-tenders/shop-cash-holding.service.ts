@@ -28,7 +28,7 @@ export const HOLDING_SOURCE_LABEL: Record<CashDepositSource, string> = { BRANCH_
 
 const DEPOSIT_INCLUDE = {
   branch: { select: { id: true, name: true } },
-  depositedBy: { select: { id: true, name: true } },
+  depositedBy: { select: { id: true, name: true, nickname: true } },
 } satisfies Prisma.ShopCashDepositInclude;
 type DepositRow = Prisma.ShopCashDepositGetPayload<{ include: typeof DEPOSIT_INCLUDE }>;
 

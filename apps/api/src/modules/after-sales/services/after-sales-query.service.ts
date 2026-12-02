@@ -13,6 +13,7 @@ import { hasCrossBranchAccess } from '../../auth/branch-access.util';
 import { deriveStage, isStale, stageSince } from '../utils/after-sales-stage.util';
 import { reconcileStage } from './after-sales-stage-reconcile';
 import { ListCasesDto } from '../dto/list-cases.dto';
+import { staffDisplayName } from '@installment/shared';
 
 type ReqUser = { id: string; role: string; branchId?: string | null };
 
@@ -67,7 +68,7 @@ const ROW_SELECT = {
   approvedAt: true, // R25 (d) — stageSince(READY_FOR_PICKUP) นับอายุจากอนุมัติ ไม่ใช่ตอนรับเรื่อง
   customer: { select: { id: true, name: true, phone: true } },
   branch: { select: { id: true, name: true } },
-  receivedBy: { select: { id: true, name: true } },
+  receivedBy: { select: { id: true, name: true, nickname: true } },
   repairTicket: {
     select: {
       id: true,
@@ -122,7 +123,7 @@ interface ExchangeAttachInput {
   replacementProductId?: string | null;
   replacementContractId?: string | null;
   saleId?: string | null; // PR 5 — ใบขายของเคสขายสด
-  receivedBy?: { id: string; name: string } | null;
+  receivedBy?: { id: string; name: string; nickname?: string | null } | null;
   exchangeRequest?: {
     status: ExchangeRequestStatus;
     mode: ExchangeMode;
@@ -157,7 +158,7 @@ export interface CaseExchangeInfo {
   replacementContract: { id: string; contractNumber: string; status: string } | null;
   /** PR 5 — ใบขายที่ถูกสลับเครื่อง (เคสขายสด) */
   sale: { id: string; saleNumber: string } | null;
-  requestedBy: { id: string; name: string } | null;
+  requestedBy: { id: string; name: string; nickname?: string | null } | null;
 }
 
 /** เคสไหนถือ "เปลี่ยนเครื่อง" — ใช้ตัดสิน exchange sub-object ของ CaseRow · รวม CASH_SAME_MODEL_EXCHANGE
@@ -319,7 +320,9 @@ export class AfterSalesQueryService {
           : null,
         replacementContract,
         sale: kind === 'SAME_MODEL' && r.saleId ? (saleById.get(r.saleId) ?? null) : null,
-        requestedBy: r.receivedBy ? { id: r.receivedBy.id, name: r.receivedBy.name } : null,
+        requestedBy: r.receivedBy
+          ? { id: r.receivedBy.id, name: r.receivedBy.name, nickname: r.receivedBy.nickname ?? null }
+          : null,
       });
     }
     return out;
@@ -513,13 +516,13 @@ export class AfterSalesQueryService {
         // lineIdShop: เจ้าของ LINE ฝั่งร้านของลูกค้า — ดูหมายเหตุที่ lineLinked ด้านล่าง
         customer: { select: { id: true, name: true, phone: true, lineIdShop: true } },
         branch: { select: { id: true, name: true } },
-        receivedBy: { select: { id: true, name: true } },
+        receivedBy: { select: { id: true, name: true, nickname: true } },
         repairTicket: {
           include: {
             repairSupplier: { select: { id: true, name: true } },
             statusLogs: {
               orderBy: { createdAt: 'asc' },
-              include: { changedBy: { select: { name: true } } },
+              include: { changedBy: { select: { name: true, nickname: true } } },
             },
             expenseDocument: { select: { id: true, number: true } },
             otherIncome: { select: { id: true, docNumber: true } },
@@ -562,10 +565,10 @@ export class AfterSalesQueryService {
     const actors = actorIds.length
       ? await this.prisma.user.findMany({
           where: { id: { in: actorIds } },
-          select: { id: true, name: true },
+          select: { id: true, name: true, nickname: true },
         })
       : [];
-    const actorNameById = new Map(actors.map((a) => [a.id, a.name] as const));
+    const actorNameById = new Map(actors.map((a) => [a.id, staffDisplayName(a)] as const));
     // Task 7 — เหตุการณ์ของคำขอเปลี่ยนเครื่องมีราคา (PRICED_EXCHANGE เท่านั้น — SAME_MODEL ไม่มี
     // ContractExchangeRequest ผูกอยู่) รวมเข้าไทม์ไลน์เดียวกันแล้ว sort ตามเวลาจริง ไม่ใช่ต่อท้าย
     const req = reconciled.exchangeRequest;
@@ -632,7 +635,7 @@ export class AfterSalesQueryService {
           at: l.createdAt,
           kind: `REPAIR_${l.toStatus}`,
           note: l.note,
-          actorName: l.changedBy?.name,
+          actorName: l.changedBy ? staffDisplayName(l.changedBy) : undefined,
         })),
       ...exchangeEvents,
     ].sort((a, b) => a.at.getTime() - b.at.getTime());

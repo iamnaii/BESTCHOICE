@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { reportDayEnd, reportDayStart } from '../../../utils/date.util';
+import { staffDisplayName } from '@installment/shared';
 
 /**
  * Revenue-domain read reports extracted from ReportsService.
@@ -89,20 +90,20 @@ export class RevenueReportService {
     const contracts = await this.prisma.contract.findMany({
       where: { createdAt: { gte: start, lte: end }, deletedAt: null, ...branchFilter },
       include: {
-        salesperson: { select: { id: true, name: true } },
+        salesperson: { select: { id: true, name: true, nickname: true } },
         branch: { select: { name: true } },
       },
     });
 
     const staffMap = new Map<string, {
-      name: string; branch: string; totalContracts: number;
+      name: string; nickname: string | null; branch: string; totalContracts: number;
       totalSales: number; overdueCount: number;
     }>();
 
     for (const c of contracts) {
       const key = c.salespersonId;
       const existing = staffMap.get(key) || {
-        name: c.salesperson.name, branch: c.branch.name,
+        name: c.salesperson.name, nickname: c.salesperson.nickname, branch: c.branch.name,
         totalContracts: 0, totalSales: 0, overdueCount: 0,
       };
       existing.totalContracts++;
@@ -151,7 +152,7 @@ export class RevenueReportService {
               branch: { select: { name: true } },
             },
           },
-          recordedBy: { select: { name: true } },
+          recordedBy: { select: { name: true, nickname: true } },
         },
         orderBy: { paidDate: 'asc' },
         skip: (page - 1) * safeLimit,
@@ -196,7 +197,7 @@ export class RevenueReportService {
         installmentNo: p.installmentNo,
         amountPaid: new Prisma.Decimal(p.amountPaid ?? 0).toNumber(),
         method: p.paymentMethod,
-        recordedBy: p.recordedBy?.name || '-',
+        recordedBy: staffDisplayName(p.recordedBy) || '-',
         paidAt: p.paidDate,
       })),
       total,

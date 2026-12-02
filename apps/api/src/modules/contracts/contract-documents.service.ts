@@ -386,7 +386,7 @@ export class ContractDocumentsService {
         skip: (page - 1) * safeLimit,
         take: safeLimit,
         include: {
-          uploadedBy: { select: { id: true, name: true } },
+          uploadedBy: { select: { id: true, name: true, nickname: true } },
         },
       }),
       this.db.contractDocument.count({ where }),
@@ -582,7 +582,7 @@ export class ContractDocumentsService {
           uploadedById: userId,
         },
         include: {
-          uploadedBy: { select: { id: true, name: true } },
+          uploadedBy: { select: { id: true, name: true, nickname: true } },
         },
       });
 

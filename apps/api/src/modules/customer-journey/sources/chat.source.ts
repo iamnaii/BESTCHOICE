@@ -189,7 +189,7 @@ async function roomEvents(
         dueDate: true,
         createdAt: true,
         completedAt: true,
-        createdBy: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true, nickname: true } },
       },
     }),
   ]);

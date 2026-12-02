@@ -92,7 +92,7 @@ export const MANUAL_ENTRY_EVENT_SELECT = {
   outcome: true,
   lostReason: true,
   heardFrom: true,
-  actorUser: { select: { id: true, name: true } },
+  actorUser: { select: { id: true, name: true, nickname: true } },
 } satisfies Prisma.CustomerJourneyEntrySelect;
 
 /** ช่องขั้นต่ำที่ตัวแปลงอ่าน — แถวจาก entries.source.ts (select กว้างกว่า) และจาก MANUAL_ENTRY_EVENT_SELECT เข้ารูปนี้ได้ทั้งคู่ */
@@ -109,7 +109,7 @@ export interface ManualEntryEventRow {
   outcome: string | null;
   lostReason: string | null;
   heardFrom: string | null;
-  actorUser: { id: string; name: string } | null;
+  actorUser: { id: string; name: string; nickname?: string | null } | null;
 }
 
 const MANUAL_KINDS: ReadonlySet<string> = new Set<string>(JOURNEY_ENTRY_KINDS.MANUAL);
@@ -162,7 +162,9 @@ export function manualEntryToEvent(
         : null,
     timestamp: row.occurredAt.toISOString(),
     title: manualEntryTitle(row),
-    actor: row.actorUser ? { type, id: row.actorUser.id, name: row.actorUser.name } : { type },
+    actor: row.actorUser
+      ? { type, id: row.actorUser.id, name: row.actorUser.name, nickname: row.actorUser.nickname ?? null }
+      : { type },
     reliability: 'exact',
     origin: row.origin === 'MANUAL' ? 'MANUAL' : 'SYSTEM_ENTRY',
     ...(href ? { href } : {}),

@@ -45,7 +45,7 @@ describe('SideConversationService', () => {
     it('includes staff info in response', async () => {
       await service.addMessage('room-1', 'u-1', 'note');
       const include = prisma.chatSideMessage.create.mock.calls[0][0].include;
-      expect(include.staff.select).toEqual({ id: true, name: true, role: true });
+      expect(include.staff.select).toEqual({ id: true, name: true, nickname: true, role: true });
     });
   });
 

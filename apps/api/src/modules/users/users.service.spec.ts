@@ -138,7 +138,7 @@ describe('UsersService.findApprovers — lean 4-eyes approver lookup', () => {
 
     // The endpoint is exposed to every role — the select is the PII guard.
     // GET /users stays OWNER-only precisely because findAll returns PII.
-    expect(arg.select).toEqual({ id: true, name: true, role: true });
+    expect(arg.select).toEqual({ id: true, name: true, nickname: true, role: true });
   });
 
   it('hides system/service accounts from the approver list', async () => {

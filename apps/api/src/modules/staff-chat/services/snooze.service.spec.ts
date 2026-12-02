@@ -95,7 +95,7 @@ describe('SnoozeService', () => {
       await service.getRoomSnoozes('room-1');
       const args = prisma.chatSnooze.findMany.mock.calls[0][0];
       expect(args.where.roomId).toBe('room-1');
-      expect(args.include.staff.select).toEqual({ id: true, name: true });
+      expect(args.include.staff.select).toEqual({ id: true, name: true, nickname: true });
     });
 
     it('orders by createdAt desc (most recent first)', async () => {

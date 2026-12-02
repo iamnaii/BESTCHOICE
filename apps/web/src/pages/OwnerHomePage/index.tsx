@@ -164,7 +164,7 @@ function Overview({
           companies={companies}
           retry={retry}
           openProfit={() => setDetail('profit')}
-          legacyPeriods={home.legacyHistory?.periods}
+          legacy={home.legacyHistory}
         />
       ) : (
         <ProfitComparison
@@ -178,7 +178,7 @@ function Overview({
           sales={sales}
           periods={home.devices?.periods}
           retry={retry}
-          legacyPeriods={home.legacyHistory?.periods}
+          legacy={home.legacyHistory}
         />
       )}
       <section

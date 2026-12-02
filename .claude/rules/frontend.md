@@ -68,3 +68,17 @@
   `apps/web/src/pages/StockPage/` ด้วย
 - API client: `apps/web/src/lib/api.ts`
 - Auth context: `apps/web/src/contexts/AuthContext.tsx`
+
+## หน้า "สัญญาของฉัน" ในหน้าร้าน (`apps/web-shop` `/contract*` · CRM ก้อน 3)
+
+- prefix ของหน้าและ API อยู่ที่เดียว `apps/web-shop/src/lib/portal-paths.ts` (`isPortalPagePath` · `isPortalApiUrl`) — ห้ามเขียน `'/contract'` / `'/api/shop/account'` ซ้ำในไฟล์อื่น
+- เรียก API ผ่าน `portalApi` (`lib/portal-api.ts`) + hooks `hooks/useShopAccount.ts` เท่านั้น · `lib/api.ts` ไม่แนบ `Authorization: Bearer` ของล็อกอิน LINE ให้เส้น `/api/shop/account/*` และ 401 ใต้เส้นนี้**ไม่**ทำให้ล็อกอิน LINE หลุด (พากลับ `/contract/verify` แทน)
+- หน้าสัญญาไม่โหลด/ไม่ยิง GA4 · Meta Pixel และไม่ส่ง `/api/shop/track` (`analytics.ts` `onPortalPage` · `portalSeen` · `syncAnalyticsForRoute` · `RouteTracker` ใน `App.tsx`) · **ทางเข้าและทางออกเป็นการโหลดหน้าใหม่ทั้งหน้า**: เข้า = `Link reloadDocument` (ทางเข้าใหม่ต้องเป็นแบบเดียวกัน) · ออก = `syncTrackers` reload เองเมื่อ document เคยแสดงหน้าสัญญา — ห้ามโหลดตัวติดตามเข้า document ที่มี `/contract*` ในประวัติ (GA4/Meta ส่ง page view ของ URL นั้นเองตอนกดย้อนกลับ)
+- ไม่มีข้อมูลลูกค้าใน URL ของหน้า — ส่งค่าระหว่างหน้าด้วย router state (`lib/portal-route-state.ts`) · storage เก็บแค่ธงเคยยืนยัน + เลขติดตามการชำระ (`lib/portal-storage.ts`) ไม่มีชื่อ/เบอร์/ยอด
+- noindex = header `X-Robots-Tag` ใน `firebase.json` + meta จาก `PortalPage` · **ห้ามใส่ `Disallow: /contract` ใน robots.txt** (Google อ่าน noindex ของหน้าที่ถูกบล็อกไม่ได้) · ไม่อยู่ใน sitemap / llms.txt / prerender — ปักด้วย `src/test/contract-portal-exclusions.test.ts` · สอง rule เดียวกันใน `firebase.json` ส่ง `Referrer-Policy: strict-origin` ด้วย (ส่งแค่โดเมน ไม่ส่ง path ของหน้าสัญญาไปหน้าถัดไป/GA4) และต้องอยู่**หลัง** rule catch-all `**` เพื่อให้ชนะ
+- เบอร์ของลูกค้าบนจอซ่อนกลาง `081-XXX-5678` ทุกหน้า (`maskThaiPhone` — คำตัดสินเจ้าของ 30 พ.ย.) · ป้าย "ใหม่" ของเมนูหัวเว็บหมดเองตั้งแต่ 1 ก.พ. 2570 เวลาไทย (`lib/contract-menu-badge.ts`)
+- ข้อความทั้งหมดอยู่ `lib/portal-copy.ts` · เบอร์จาก `PORTAL_PHONES` ที่เดียว (รหัส/ค่างวด/ชำระ/ปิดยอด = 063-134-6356 `FINANCE_BRANCH_PHONE` · เครื่อง/ประกัน/ซ่อม = 095-567-8887) · 400 ของ `POST pay` แสดงข้อความ server ตามตัวอักษร
+- สูตร/ชนิดที่หน้า LINE การเงินใช้ร่วม (แถบสถานะสัญญา · แถบเวลาประกัน · ข้อความส่วนลดปิดยอด · ยอดปิด · ป้ายใบเสร็จ · เคสหลังการขาย · เบอร์การเงิน) อยู่ `packages/shared` — แก้ที่เดียว สองหน้าได้ผลเดียวกัน
+- ฝั่งพนักงาน: แถว "เข้าระบบหน้าร้าน" (`apps/web/src/components/customer/ShopAccessStatusRow.tsx`) อยู่ในฟอร์มแก้ไขลูกค้าสองที่ ต่อจากแถว LINE น้องเบส · สิทธิ์ปุ่มยกเลิก = prop เดียวกับปุ่มยกเลิกผูก LINE (`canUnlinkFinanceLine`)
+- ปุ่ม `Button` ของหน้าร้าน prop `loading` ใส่แค่ `pointer-events-none` **ไม่ได้ disable** — Enter/Space/กดซ้ำเร็วยิงซ้ำได้ ⇒ ทุกปุ่มที่ยิง mutation (ขอรหัส · ยืนยันรหัส · ชำระ/ปิดยอด (เพดาน QR 5 ครั้ง/สัญญา/24 ชม.) · ออกจากระบบ) ต้องมี `disabled={m.isPending}` + `useRef` กันซ้ำแบบทันทีใน handler (ดูแบบที่ `pages/contract/pay/PayStartView.tsx`) และมีเทสกดซ้ำใน `act` เดียว = POST ครั้งเดียว
+- ตัวเช็คเส้นทางหน้าสัญญา (`isPortalPagePath`) ไม่สนตัวพิมพ์และอ่าน URL ทุกรูป เพราะ react-router จับคู่แบบไม่สนตัวพิมพ์ — ด่านความเป็นส่วนตัวต้องกว้างเท่าตัวเรนเดอร์หน้า

@@ -1,6 +1,7 @@
 import { currentDomainAccess, domainAccessClient } from '../employee-access/access-execution-context';
 import { AuditService } from '../audit/audit.service';
 import { Injectable, Optional } from '@nestjs/common';
+import { previewGfinSale } from './services/gfin-sale-quote';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateSaleDto } from './dto/sale.dto';
 import { InterCompanyService } from '../inter-company/inter-company.service';
@@ -31,6 +32,9 @@ import type { SalesReadActor, SalesReadFilters } from './sales-read.types';
  */
 @Injectable()
 export class SalesService {
+  gfinQuote(dto: import('./dto/gfin-sale-quote.dto').GfinSaleQuoteDto, actor: SalesReadActor) {
+    return previewGfinSale(this.prisma, dto, actor);
+  }
   private readonly query: SalesQueryService;
   private readonly writer: SaleWriterService;
   private readonly creation: SaleCreationService;
@@ -65,7 +69,7 @@ export class SalesService {
   }
 
   async findAll(filters: SalesReadFilters, actor: SalesReadActor) {
-    return this.query.findAll(filters, actor);
+    return this.query.reportPage(filters, actor);
   }
 
   async exportRows(filters: SalesReadFilters, actor: SalesReadActor) {

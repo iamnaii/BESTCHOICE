@@ -104,6 +104,15 @@ jobs:
       - name: Test Web
         run: npm run test --workspace=apps/web
 
+      # CRM ก้อน 3 (PR ข-2) — ย้ายตัวช่วย/เทสกลางมาไว้ใน packages/shared และเพิ่มหน้า "สัญญาของฉัน"
+      # ของหน้าร้าน แต่เทสของสองแห่งนี้ไม่เคยรันใน pipeline ใดมาก่อน · vitest ของทั้งสองชี้
+      # @installment/shared ไปที่ src (alias) จึงไม่ต้อง build shared ก่อน
+      - name: Test Shared
+        run: npm run test --workspace=@installment/shared
+
+      - name: Test Web Shop
+        run: npm run test --workspace=apps/web-shop
+
   test-api:
     name: Test API
     runs-on: ubuntu-24.04

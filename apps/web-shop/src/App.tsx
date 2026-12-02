@@ -1,8 +1,11 @@
-import { useEffect } from 'react';
+import { lazy, useEffect, type ReactNode } from 'react';
 import { Routes, Route, useLocation, useParams, Navigate } from 'react-router';
 import { trackPageView } from './lib/tracking';
+import { syncAnalyticsForRoute } from './lib/analytics';
+import { isPortalPagePath } from './lib/portal-paths';
 import { ScrollToTop } from './components/ScrollToTop';
 import ConsentUi from './components/consent/ConsentUi';
+import { PortalGate, PortalSuspense } from './components/contract/PortalGate';
 import HomePage from './pages/HomePage';
 import CatalogPage from './pages/CatalogPage';
 import ProductRoute from './pages/ProductRoute';
@@ -28,6 +31,25 @@ import UsedIphoneLopburiPage from './pages/landing/UsedIphoneLopburiPage';
 import NoCreditCardPage from './pages/landing/NoCreditCardPage';
 import NotFoundPage from './pages/NotFoundPage';
 
+// CRM ก้อน 3 — หน้า "สัญญาของฉัน" (lazy · ไม่ prerender · noindex · ไม่อยู่ใน sitemap/llms.txt)
+const VerifyPage = lazy(() => import('./pages/contract/VerifyPage'));
+const ContractHomePage = lazy(() => import('./pages/contract/ContractHomePage'));
+const PayPage = lazy(() => import('./pages/contract/PayPage'));
+const EarlyPayoffPage = lazy(() => import('./pages/contract/EarlyPayoffPage'));
+const HistoryPage = lazy(() => import('./pages/contract/HistoryPage'));
+const ReceiptsPage = lazy(() => import('./pages/contract/ReceiptsPage'));
+const WarrantyPage = lazy(() => import('./pages/contract/WarrantyPage'));
+const ProfilePage = lazy(() => import('./pages/contract/ProfilePage'));
+
+/** หน้าที่ต้องมี session หน้าร้าน (cookie `__session`) */
+function portal(page: ReactNode) {
+  return (
+    <PortalSuspense>
+      <PortalGate>{page}</PortalGate>
+    </PortalSuspense>
+  );
+}
+
 function RedirectPreserveSearch({ to }: { to: string }) {
   const location = useLocation();
   return <Navigate to={{ pathname: to, search: location.search }} replace />;
@@ -42,7 +64,10 @@ function RedirectWithId({ base }: { base: string }) {
 function RouteTracker() {
   const location = useLocation();
   useEffect(() => {
-    trackPageView(location.pathname);
+    const reloading = syncAnalyticsForRoute(location.pathname);
+    // CRM ก้อน 3 — หน้า "สัญญาของฉัน" ไม่นับสถิติหน้าร้าน (คำตัดสินเจ้าของ 30 พ.ย. 2026)
+    // กำลัง reload (ออกจากหน้าสัญญา) = ไม่นับใน document เดิม — document ใหม่นับเอง
+    if (!reloading && !isPortalPagePath(location.pathname)) trackPageView(location.pathname);
   }, [location.pathname]);
   return null;
 }
@@ -99,6 +124,22 @@ export default function App() {
         <Route path="/ผ่อนมือถือไม่ใช้บัตรเครดิต" element={<NoCreditCardPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/auth/line-callback" element={<LineCallbackPage />} />
+        {/* CRM ก้อน 3 — สัญญาของฉัน: path ตัวอักษรตรง (tools/typography-audit อ่าน) · ห้ามใส่ใน sitemap/prerender/llms.txt */}
+        <Route
+          path="/contract/verify"
+          element={
+            <PortalSuspense>
+              <VerifyPage />
+            </PortalSuspense>
+          }
+        />
+        <Route path="/contract" element={portal(<ContractHomePage />)} />
+        <Route path="/contract/pay" element={portal(<PayPage />)} />
+        <Route path="/contract/early-payoff" element={portal(<EarlyPayoffPage />)} />
+        <Route path="/contract/history" element={portal(<HistoryPage />)} />
+        <Route path="/contract/receipts" element={portal(<ReceiptsPage />)} />
+        <Route path="/contract/warranty" element={portal(<WarrantyPage />)} />
+        <Route path="/contract/profile" element={portal(<ProfilePage />)} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
       <ConsentUi />

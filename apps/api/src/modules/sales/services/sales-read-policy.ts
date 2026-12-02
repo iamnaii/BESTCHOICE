@@ -1,4 +1,5 @@
 import { currentDomainAccess } from '../../employee-access/access-execution-context';
+import { Prisma } from '@prisma/client';
 import { ForbiddenException } from '@nestjs/common';
 import { getBranchScope } from '../../auth/branch-access.util';
 import { bangkokDateRange, bangkokDateString } from '../../../utils/date.util';
@@ -27,13 +28,22 @@ export function salesBranchWhere(
 }
 
 export function projectSaleForActor<T extends {
-  costSnapshot?: { mainProductCost: unknown } | null;
+  costSnapshot?: { mainProductCost: unknown; giftCost?: unknown } | null;
+  financeReceivable?: { netExpectedAmount: Prisma.Decimal; receivedAmount: Prisma.Decimal | null; deletedAt: Date | null } | null;
+  bundleProductIds?: string[];
+  netAmount?: unknown;
+  shopSaleAdjustment?: unknown;
   product: { costPrice?: unknown };
   customer: { id: string; nationalId?: string | null };
 }>(sale: T, actor: SalesReadActor) {
-  if (actor.role === 'OWNER' && currentDomainAccess()) {
-    return { ...sale, costPriceSnapshot: sale.costSnapshot?.mainProductCost ?? null };
-  }
+  const { financeReceivable, ...saleFields } = sale;
+  const pendingTransfer = financeReceivable && !financeReceivable.deletedAt
+    ? Prisma.Decimal.max(0, financeReceivable.netExpectedAmount.minus(financeReceivable.receivedAmount ?? 0)) : null;
+  const giftCostSnapshot = sale.costSnapshot?.giftCost ?? (sale.bundleProductIds?.length ? null : 0);
+  const earnedAmount = new Prisma.Decimal(String(sale.netAmount ?? 0)).plus(String(sale.shopSaleAdjustment ?? 0));
+  const profit = sale.costSnapshot && giftCostSnapshot != null
+    ? earnedAmount.minus(String(sale.costSnapshot.mainProductCost)).minus(String(giftCostSnapshot)) : null;
+  if (actor.role === 'OWNER' && currentDomainAccess()) return { ...saleFields, pendingTransfer, giftCostSnapshot, earnedAmount, profit, costPriceSnapshot: sale.costSnapshot?.mainProductCost ?? null, customer: actor.role === 'SALES' && sale.customer.nationalId ? { ...sale.customer, nationalId: maskNationalId(sale.customer.nationalId) } : sale.customer };
   const productWithoutCost = { ...sale.product };
   delete productWithoutCost.costPrice;
   const customer = actor.role === 'SALES' && sale.customer.nationalId
@@ -41,9 +51,9 @@ export function projectSaleForActor<T extends {
     : sale.customer;
   // ใบเสร็จขายสด (ก้อน 4): token ลิงก์สาธารณะเป็น bearer credential ของเอกสารลูกค้า — ออกให้ผ่าน
   // POST /sales/:id/receipt/share เท่านั้น ห้ามรั่วไปกับ payload รายการ/รายละเอียด
-  const { costSnapshot, receiptToken: _token, receiptTokenExpiresAt: _tokenExpiry, ...safeSale } = sale as T & {
+  const { costSnapshot, receiptToken: _token, receiptTokenExpiresAt: _tokenExpiry, ...safeSale } = saleFields as typeof saleFields & {
     receiptToken?: unknown;
     receiptTokenExpiresAt?: unknown;
   };
-  return { ...safeSale, ...(actor.role === 'OWNER' ? { costPriceSnapshot: costSnapshot?.mainProductCost ?? null } : currentDomainAccess() ? { costPriceSnapshot: null } : {}), customer, product: actor.role === 'OWNER' ? sale.product : productWithoutCost };
+  return { ...safeSale, earnedAmount, ...(actor.role === 'OWNER' ? { pendingTransfer, giftCostSnapshot, profit, costPriceSnapshot: costSnapshot?.mainProductCost ?? null } : currentDomainAccess() ? { costPriceSnapshot: null } : {}), customer, product: actor.role === 'OWNER' ? sale.product : productWithoutCost };
 }

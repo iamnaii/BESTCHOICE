@@ -231,7 +231,7 @@ describe('SaleWriterService — createCashSale JE wiring', () => {
     // JE allocation block calls findMany({where:{id:{in:['p1','p2']}},...}) — return both with full data
     tx.product.findMany
       .mockResolvedValueOnce([
-        { branchId: 'br-1', deletedAt: null, wasPreviouslyDamaged: false, id: 'p2', status: 'IN_STOCK', name: 'Case', category: 'ACCESSORY', brand: 'Apple', model: 'iPhone 15' },
+        { branchId: 'br-1', deletedAt: null, wasPreviouslyDamaged: false, id: 'p2', status: 'IN_STOCK', name: 'Case', costPrice: new Decimal(400), category: 'ACCESSORY', brand: 'Apple', model: 'iPhone 15' },
       ])
       .mockResolvedValueOnce([
         { branchId: 'br-1', deletedAt: null, wasPreviouslyDamaged: false, id: 'p1', category: 'PHONE_NEW', costPrice: new Decimal(6000), status: 'IN_STOCK', name: 'Phone' },
@@ -360,7 +360,7 @@ describe('SaleWriterService — createCashSale JE wiring', () => {
     // JE allocation block calls findMany({where:{id:{in:['p1','p2']}},...}) — return both with full data
     tx.product.findMany
       .mockResolvedValueOnce([
-        { branchId: 'br-1', deletedAt: null, wasPreviouslyDamaged: false, id: 'p2', status: 'IN_STOCK', name: 'Case', category: 'ACCESSORY', brand: 'Apple', model: 'iPhone 15' },
+        { branchId: 'br-1', deletedAt: null, wasPreviouslyDamaged: false, id: 'p2', status: 'IN_STOCK', name: 'Case', costPrice: new Decimal(0), category: 'ACCESSORY', brand: 'Apple', model: 'iPhone 15' },
       ])
       .mockResolvedValueOnce([
         { branchId: 'br-1', deletedAt: null, wasPreviouslyDamaged: false, id: 'p1', category: 'PHONE_NEW', costPrice: new Decimal(7000), status: 'IN_STOCK', name: 'Phone' },
@@ -415,7 +415,7 @@ describe('SaleWriterService — createCashSale JE wiring', () => {
 
   it('(e) createCashSale: ตัด hold ของเครื่องหลัก + ของแถม ภายใน tx เดียวกัน', async () => {
     tx.product.findMany
-      .mockResolvedValueOnce([{ branchId: 'br-1', deletedAt: null, wasPreviouslyDamaged: false, id: 'p2', status: 'IN_STOCK', name: 'Case', category: 'ACCESSORY', brand: 'Apple', model: 'iPhone 15' }])
+      .mockResolvedValueOnce([{ branchId: 'br-1', deletedAt: null, wasPreviouslyDamaged: false, id: 'p2', status: 'IN_STOCK', name: 'Case', costPrice: new Decimal(500), category: 'ACCESSORY', brand: 'Apple', model: 'iPhone 15' }])
       .mockResolvedValueOnce([
         { id: 'p1', category: 'PHONE_NEW', costPrice: new Decimal(7000) },
         { id: 'p2', category: 'ACCESSORY', costPrice: new Decimal(500) },
@@ -458,7 +458,7 @@ describe('SaleWriterService — createCashSale JE wiring', () => {
     await service.createExternalFinanceSale(
       {
         productId: 'p1', branchId: 'br-1', customerId: 'c1', sellingPrice: 15000,
-        bundleProductIds: [], financeCompany: 'GFIN', downPayment: 2000, paymentMethod: 'CASH',
+        bundleProductIds: [], financeCompany: 'OTHER FINANCE', downPayment: 2000, paymentMethod: 'CASH',
       } as any,
       'sp-1', 15000, 0, { role: 'SALES', branchId: 'br-1' },
     );
@@ -577,7 +577,7 @@ describe('SaleWriterService — createCashSale JE wiring', () => {
       const result = await service.createExternalFinanceSale(
         {
           productId: 'p1', branchId: 'br-1', customerId: 'c1', sellingPrice: 15000,
-          bundleProductIds: [], financeCompany: 'GFIN', downPayment: 2000, paymentMethod: 'CASH',
+          bundleProductIds: [], financeCompany: 'OTHER FINANCE', downPayment: 2000, paymentMethod: 'CASH',
         } as any,
         'sp-1', 15000, 0, { role: 'SALES', branchId: 'br-1' },
       );
@@ -656,7 +656,7 @@ describe('SaleWriterService — createCashSale JE wiring', () => {
     tx.payment = { createMany: jest.fn().mockResolvedValue({ count: 12 }) };
     tx.financeReceivable = { create: jest.fn().mockResolvedValue({}) };
     tx.externalFinanceCompany = { upsert: jest.fn().mockResolvedValue({ id: 'ef-1' }) };
-    const dto = { productId: 'p1', branchId: 'br-1', customerId: 'c1', sellingPrice: 20000, bundleProductIds: [], paymentMethod: 'CASH', downPayment: 3000, totalMonths: 12, financeCompany: 'GFIN' } as any;
+    const dto = { productId: 'p1', branchId: 'br-1', customerId: 'c1', sellingPrice: 20000, bundleProductIds: [], paymentMethod: 'CASH', downPayment: 3000, totalMonths: 12, financeCompany: 'OTHER FINANCE' } as any;
     if (saleType === 'CASH') await service.createCashSale(dto, 'sp-1', 20000, 0, { role: 'OWNER' });
     else await service.createExternalFinanceSale(dto, 'sp-1', 20000, 0, { role: 'OWNER' });
     const saleData = tx.sale.create.mock.calls[0][0].data;

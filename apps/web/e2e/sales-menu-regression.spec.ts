@@ -279,13 +279,18 @@ for (const width of [1440, 390]) {
       await fixture(page, 'SALES');
       await page.goto('/pos');
       await page.getByRole('textbox', { name: 'ค้นหาสินค้า รุ่น หรือ IMEI' }).fill('TEST');
-      await page.getByRole('button').filter({ hasText: 'TEST PHONE' }).first().click();
-      await expect(page.getByLabel(/ราคาขาย/)).toHaveValue('9,000');
+      // POS rows show "รุ่น · ความจุ · สี" only (no brand) — the fixture model is PHONE.
+      await page.getByRole('button').filter({ hasText: 'PHONE' }).first().click();
+      // The price follows the sale type and appears once, in the money summary.
+      const summary = page.locator('#pos-summary');
+      await expect(summary).toContainText('ราคาเงินสด');
+      await expect(summary).toContainText('9,000 ฿');
       await page.getByRole('button', { name: /^ไฟแนนซ์นอก/ }).click();
-      await expect(page.getByLabel(/ราคาขาย/)).toHaveValue('10,000');
+      await expect(summary).toContainText('ราคาผ่อน BESTCHOICE');
+      await expect(summary).toContainText('10,000 ฿');
       await page.getByRole('textbox', { name: 'ค้นหาลูกค้า', exact: true }).fill('ลูกค้าตัวอย่าง 000');
       await page.getByRole('button', { name: /ลูกค้าตัวอย่าง 000 0800000000/ }).click();
-      await page.getByRole('button', { name: /ไปสร้างสัญญาผ่อนชำระ/ }).click();
+      await page.getByRole('button', { name: /ผ่อนกับ BESTCHOICE ทำที่หน้าสัญญา/ }).click();
       await expect(page.getByRole('dialog')).toContainText('ลูกค้า: ลูกค้าตัวอย่าง 000');
       await expect(page.getByRole('dialog')).toContainText('เครื่อง: เครื่องตัวอย่าง');
       await expect(page.getByText(/ราคา ส่วนลด เครดิตเทิร์น/)).toBeVisible();

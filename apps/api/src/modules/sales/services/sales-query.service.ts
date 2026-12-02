@@ -1,3 +1,4 @@
+import { importedReportBills } from './imported-report-bills';
 import { FINANCE_CONTRACT_READ_LIMIT, lockFinanceContractReadSources } from '../../employee-access/access-party-source.service';
 import { currentFinanceReadWhere } from '../../employee-access/access-contract-read-scope';
 import { setSaleAggregateWhere } from '../../employee-access/access-sales-aggregate-context';
@@ -10,7 +11,7 @@ import { currentDomainAccess, domainAccessClient } from '../../employee-access/a
 import { completedSaleWhere } from './completed-sale-policy';
 import { assertExportRowCount, EXPORT_ROW_LIMIT, readExportSnapshot } from '../../../common/helpers/export-snapshot';
 import { bookingReceipt, bookingReceiptSelect } from './booking-receipt';
-import { bangkokDateRange } from '../../../utils/date.util';
+import { bangkokDateRange, reportAsOf } from '../../../utils/date.util';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -40,7 +41,7 @@ export class SalesQueryService {
 
   constructor(private readonly basePrisma: PrismaService) {}
 
-  async findAll(filters: SalesReadFilters, actor: SalesReadActor, db: Prisma.TransactionClient = this.prisma) {
+  async findAll(filters: SalesReadFilters, actor: SalesReadActor, db: Prisma.TransactionClient = this.prisma, window?: { skip: number; take: number }) {
     const { saleType, branchId, search, startDate, endDate, paymentMethod, salespersonId, contractStatus, includeVoided, page = 1, limit = 50 } = filters;
     const where: Record<string, unknown> = { ...salesBranchWhere(actor, branchId) };
     // ใบที่ยกเลิก (void = soft delete) ถูกซ่อนจากรายการ+ยอดสรุปโดย default —
@@ -60,13 +61,16 @@ export class SalesQueryService {
     else where.AND = [completedSaleWhere];
 
     if (startDate !== undefined || endDate !== undefined || filters.asOf) {
-      where.createdAt = { ...bangkokDateRange(startDate, endDate), ...(filters.asOf && { lte: new Date(filters.asOf) }) };
+      where.createdAt = { ...bangkokDateRange(startDate, endDate), ...(filters.asOf && { lte: reportAsOf(filters.asOf) }) };
     }
     if ((filters.ownerShopSales || filters.missingCost) && (actor.role !== 'OWNER' || !actor.accessibleCompanies?.includes('SHOP'))) {
       throw new ForbiddenException('เฉพาะเจ้าของเท่านั้น');
     }
     if (filters.ownerShopSales) where.branch = { deletedAt: null, company: { companyCode: 'SHOP', deletedAt: null } };
-    if (filters.missingCost) where.costSnapshot = { is: null };
+    const knownCost: Prisma.SaleWhereInput = { costSnapshot: { isNot: null }, OR: [
+      { bundleProductIds: { isEmpty: true } }, { costSnapshot: { giftCost: { not: null } } },
+    ] };
+    if (filters.missingCost) where.NOT = knownCost;
 
     if (search) {
       where.OR = [
@@ -98,12 +102,13 @@ export class SalesQueryService {
 
     if (limit > 200) assertExportRowCount(await db.sale.count({ where }));
 
+    const summaryWhere = filters.includeHistory ? { AND: [where, { deletedAt: null }, completedSaleWhere] } : where;
     const [data, total, agg, groupBySaleType] = await Promise.all([
       db.sale.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip: (page - 1) * limit,
-        take: limit,
+        skip: window?.skip ?? (page - 1) * limit,
+        take: window?.take ?? limit,
         include: {
           customer: { select: { id: true, name: true, phone: true } },
           product: { select: { id: true, name: true, brand: true, model: true, imeiSerial: true, serialNumber: true, costPrice: actor.role === 'OWNER' } },
@@ -111,7 +116,8 @@ export class SalesQueryService {
           salesperson: { select: { id: true, name: true } },
           contract: { select: CONTRACT_SALE_SELECT },
           booking: { select: bookingReceiptSelect },
-          costSnapshot: actor.role === 'OWNER' ? { select: { mainProductCost: true } } : false,
+          ...(actor.role === 'OWNER' && (!currentDomainAccess() || currentDomainAccess()?.snapshot.isOwner) ? { financeReceivable: { select: { netExpectedAmount: true, receivedAmount: true, deletedAt: true } } } : {}),
+          costSnapshot: actor.role === 'OWNER' ? { select: { mainProductCost: true, giftCost: true } } : false,
           // ชื่อผู้ยกเลิก — หน้ารายการแสดงบนแถวที่ถูกยกเลิกเมื่อเปิด includeVoided
           // (deletedAt / voidReason เป็น scalar มากับ include อยู่แล้ว)
           voidedBy: { select: { id: true, name: true } },
@@ -122,14 +128,14 @@ export class SalesQueryService {
       }),
       db.sale.count({ where }),
       db.sale.aggregate({
-        where,
-        _sum: { netAmount: true, discount: true },
+        where: summaryWhere,
+        _sum: { shopSaleAdjustment: true, netAmount: true, discount: true },
       }),
       db.sale.groupBy({
         by: ['saleType'],
-        where,
+        where: summaryWhere,
         _count: true,
-        _sum: { netAmount: true },
+        _sum: { shopSaleAdjustment: true, netAmount: true },
       }),
     ]);
 
@@ -140,42 +146,74 @@ export class SalesQueryService {
     let missingCostCount: number | null = null;
     if (actor.role === 'OWNER') {
       const [known, cost, missing] = await Promise.all([
-        db.sale.aggregate({ where: { AND: [where, { costSnapshot: { isNot: null } }] }, _sum: { netAmount: true } }),
-        db.saleCostSnapshot.aggregate({ where: { sale: where }, _sum: { mainProductCost: true } }),
-        db.sale.count({ where: { AND: [where, { costSnapshot: { is: null } }] } }),
+        db.sale.aggregate({ where: { AND: [summaryWhere, knownCost] }, _sum: { shopSaleAdjustment: true, netAmount: true } }),
+        db.saleCostSnapshot.aggregate({ where: { sale: { AND: [summaryWhere, knownCost] } }, _sum: { mainProductCost: true, giftCost: true } }),
+        db.sale.count({ where: { AND: [summaryWhere, { NOT: knownCost }] } }),
       ]);
-      totalProfit = new Prisma.Decimal(known._sum.netAmount ?? 0).minus(cost._sum.mainProductCost ?? 0).toNumber();
+      totalProfit = new Prisma.Decimal(known._sum.netAmount ?? 0).plus(known._sum.shopSaleAdjustment ?? 0).minus(cost._sum.mainProductCost ?? 0).minus(cost._sum.giftCost ?? 0).toNumber();
       missingCostCount = missing;
     }
 
     const summary = {
-      totalAmount: new Prisma.Decimal(agg._sum.netAmount ?? 0).toNumber(),
+      billCount: groupBySaleType.reduce((count, group) => count + group._count, 0),
+      totalAmount: new Prisma.Decimal(agg._sum.netAmount ?? 0).plus(agg._sum.shopSaleAdjustment ?? 0).toNumber(),
       totalDiscount: new Prisma.Decimal(agg._sum.discount ?? 0).toNumber(),
       totalProfit,
       missingCostCount,
       cashCount: getGroup('CASH')?._count || 0,
-      cashAmount: new Prisma.Decimal(getGroup('CASH')?._sum.netAmount ?? 0).toNumber(),
+      cashAmount: new Prisma.Decimal(getGroup('CASH')?._sum.netAmount ?? 0).plus(getGroup('CASH')?._sum.shopSaleAdjustment ?? 0).toNumber(),
       installmentCount: getGroup('INSTALLMENT')?._count || 0,
-      installmentAmount: new Prisma.Decimal(getGroup('INSTALLMENT')?._sum.netAmount ?? 0).toNumber(),
+      installmentAmount: new Prisma.Decimal(getGroup('INSTALLMENT')?._sum.netAmount ?? 0).plus(getGroup('INSTALLMENT')?._sum.shopSaleAdjustment ?? 0).toNumber(),
       financeCount: getGroup('EXTERNAL_FINANCE')?._count || 0,
-      financeAmount: new Prisma.Decimal(getGroup('EXTERNAL_FINANCE')?._sum.netAmount ?? 0).toNumber(),
+      financeAmount: new Prisma.Decimal(getGroup('EXTERNAL_FINANCE')?._sum.netAmount ?? 0).plus(getGroup('EXTERNAL_FINANCE')?._sum.shopSaleAdjustment ?? 0).toNumber(),
     };
 
-    if (actor.role === 'OWNER' && currentDomainAccess()) setSaleAggregateWhere(summary, where);
+    if (actor.role === 'OWNER' && currentDomainAccess()) setSaleAggregateWhere(summary, summaryWhere);
 
     const responseData = data.map(sale => projectSaleForActor({ ...sale, receiptBreakdown: bookingReceipt(sale) }, actor));
 
     return { data: responseData, total, page, limit, totalPages: Math.ceil(total / limit), summary };
   }
 
+  async reportPage(filters: SalesReadFilters, actor: SalesReadActor, db: Prisma.TransactionClient = this.prisma) {
+    const history = await importedReportBills(db, filters, actor);
+    if (!history.length) return this.findAll(filters, actor, db);
+    const { page = 1, limit = 50 } = filters;
+    const skip = (page - 1) * limit;
+    // These native rows precede this page even if every imported bill sorts ahead of them.
+    const nativeSkip = Math.max(0, skip - history.length);
+    const native = await this.findAll(filters, actor, db, { skip: nativeSkip, take: skip - nativeSkip + limit });
+    const total = native.total + history.length;
+    if (limit > 200) assertExportRowCount(total);
+    const summary = native.summary;
+    const add = (a: number, b: Prisma.Decimal) => b.plus(a).toNumber();
+    summary.billCount += history.length;
+    for (const bill of history) {
+      summary.totalAmount = add(summary.totalAmount, bill.earnedAmount);
+      summary.totalProfit = add(summary.totalProfit, bill.profit);
+      const group = { CASH: 'cash', INSTALLMENT: 'installment', EXTERNAL_FINANCE: 'finance' } as const;
+      summary.totalDiscount = add(summary.totalDiscount, bill.discount);
+      for (const { channel, amount } of bill.channels) {
+        const prefix = group[channel as keyof typeof group];
+        if (!prefix || (amount.isZero() && bill.channels.length > 1)) continue;
+        summary[`${prefix}Count`]++;
+        summary[`${prefix}Amount`] = add(summary[`${prefix}Amount`], amount);
+      }
+    }
+    const data = [...native.data, ...history].sort((a,b) =>
+      b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+    ).slice(skip - nativeSkip, skip - nativeSkip + limit);
+    return { ...native, data, total, totalPages: Math.ceil(total / limit) };
+  }
+
   exportRows(filters: SalesReadFilters, actor: SalesReadActor) {
     if (currentDomainAccess()) return (async () => {
-      const result = await this.findAll({ ...filters, page: 1, limit: EXPORT_ROW_LIMIT + 1 }, actor);
+      const result = await this.reportPage({ ...filters, page: 1, limit: EXPORT_ROW_LIMIT + 1 }, actor);
       assertExportRowCount(result.total);
       const [clock] = await this.prisma.$queryRaw<Array<{ asOf: Date }>>`SELECT transaction_timestamp() AS "asOf"`;
       return { data: result.data, total: result.total, asOf: clock.asOf.toISOString() };
     })();
-    return readExportSnapshot(this.prisma, (tx) => this.findAll({ ...filters, page: 1, limit: EXPORT_ROW_LIMIT + 1 }, actor, tx));
+    return readExportSnapshot(this.prisma, (tx) => this.reportPage({ ...filters, page: 1, limit: EXPORT_ROW_LIMIT + 1 }, actor, tx));
   }
 
   async getSalespersons(actor: SalesReadActor) {
@@ -224,7 +262,8 @@ export class SalesQueryService {
         // link through its own authorized endpoint for anything beyond this summary.
         contract: { select: CONTRACT_SALE_SELECT },
           booking: { select: bookingReceiptSelect },
-          costSnapshot: actor.role === 'OWNER' ? { select: { mainProductCost: true } } : false,
+          ...(actor.role === 'OWNER' && (!currentDomainAccess() || currentDomainAccess()?.snapshot.isOwner) ? { financeReceivable: { select: { netExpectedAmount: true, receivedAmount: true, deletedAt: true } } } : {}),
+          costSnapshot: actor.role === 'OWNER' ? { select: { mainProductCost: true, giftCost: true } } : false,
       },
     });
     if (!sale) throw new NotFoundException('ไม่พบใบขาย');

@@ -23,4 +23,7 @@ export class SalesListQueryDto extends PaginationDto {
   @Transform(({ value }) => value === 'true' ? true : value === 'false' ? false : value)
   @IsBoolean()
   includeVoided?: boolean;
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' ? true : value === 'false' ? false : value)
+  @IsBoolean() includeHistory?: boolean;
 }

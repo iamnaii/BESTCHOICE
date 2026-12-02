@@ -27,4 +27,9 @@ export class StockListPaginationDto extends PaginationDto {
   @IsOptional()
   @Matches(/^[a-f0-9]{32}$/, { message: 'รหัสกลุ่มอุปกรณ์ไม่ถูกต้อง' })
   accessoryGroupId?: string;
+
+  /** POS freebies: one row per compatible accessory kind (requires compatibleWithProductId). */
+  @IsOptional()
+  @IsIn(['true', 'false'], { message: 'รูปแบบการรวมของแถมไม่ถูกต้อง' })
+  groupCompatible?: string;
 }

@@ -33,6 +33,29 @@ describe('Trade-in credit choice', () => {
     expect(await screen.findByText(/เครดิตที่เลือกยังไม่พร้อมใช้/)).toBeVisible();
     expect(onResolved).toHaveBeenLastCalledWith(null);
   });
+  it('keeps its own frame by default; bare drops it (POS puts it inside the customer card)', () => {
+    vi.mocked(api.get).mockResolvedValue({ data: [] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const picker = (bare?: boolean) => (
+      <QueryClientProvider client={client}>
+        <TradeInCreditPicker
+          customerId="customer-1"
+          branchId="branch-1"
+          value=""
+          onChange={vi.fn()}
+          onResolved={vi.fn()}
+          bare={bare}
+        />
+      </QueryClientProvider>
+    );
+    const { container, rerender } = render(picker());
+    expect(container.firstElementChild).toHaveClass('rounded-xl', 'border', 'p-4');
+    rerender(picker(true));
+    expect(container.firstElementChild).not.toHaveClass('rounded-xl');
+    expect(container.firstElementChild).not.toHaveClass('border');
+    expect(container.firstElementChild).not.toHaveClass('p-4');
+    expect(screen.getByLabelText('เครดิตเครื่องเทิร์นของลูกค้า')).toBeInTheDocument();
+  });
   it('lets staff remove a selected credit when availability cannot be checked', async () => {
     vi.mocked(api.get).mockRejectedValue(new Error('offline'));
     const { onChange, onResolved } = setup();

@@ -4,7 +4,8 @@ import { ShopTenderRecorder } from '../../shop-tenders/shop-tender.recorder';
 import { normalizeTenders } from '../../shop-tenders/shop-tender.util';
 import { assertSaleProductEligible, type SaleProductActor } from './sale-product-policy';
 import { assertBundleIsAccessory } from './bundle-policy';
-import { isAccessoryCompatible, type AccessoryDevice } from '@installment/shared';
+import { isAccessoryCompatible, isGfinCompany, type AccessoryDevice } from '@installment/shared';
+import { gfinSaleQuote } from './gfin-sale-quote';
 import { TradeInCreditService } from '../../trade-in/services/trade-in-credit.service';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { captureProductDisclosure } from '../../../utils/product-disclosure.util';
@@ -151,11 +152,11 @@ export class SaleWriterService {
     actor: SaleProductActor,
     acknowledged = false,
   ) {
-    if (!bundleProductIds.length) return;
+    if (!bundleProductIds.length) return new Decimal(0);
     // Verify all bundle products are IN_STOCK
     const products = await tx.product.findMany({
       where: { id: { in: bundleProductIds }, deletedAt: null },
-      select: { id: true, status: true, name: true, brand: true, model: true, branchId: true, deletedAt: true, wasPreviouslyDamaged: true, category: true },
+      select: { id: true, costPrice: true, status: true, name: true, brand: true, model: true, branchId: true, deletedAt: true, wasPreviouslyDamaged: true, category: true },
     });
     for (const p of products) {
       assertSaleProductEligible(p, branchId, actor, acknowledged);
@@ -173,6 +174,7 @@ export class SaleWriterService {
     });
     // B5: ของแถมออกจาก IN_STOCK แล้ว — ตัด hold ของเว็บใน tx เดียวกัน (กันขายซ้ำ)
     await preemptReservationsInTx(tx, bundleProductIds);
+    return products.reduce((sum, product) => sum.plus(product.costPrice), new Decimal(0));
   }
 
   /**
@@ -196,7 +198,7 @@ export class SaleWriterService {
       const tenders = normalizeTenders(dto.tenders, cashDue, { method: dto.paymentMethod, reference: dto.downPaymentReference });
       const primaryMethod = (tenders[0]?.method ?? dto.paymentMethod) as PaymentMethod;
       const mainProduct = await this.verifyProductInStock(tx, dto.productId, dto.branchId, actor, dto.previouslyDamagedAcknowledged);
-      await this.markBundleProductsSold(tx, dto.bundleProductIds || [], mainProduct, dto.branchId, actor, dto.previouslyDamagedAcknowledged);
+      const giftCost = await this.markBundleProductsSold(tx, dto.bundleProductIds || [], mainProduct, dto.branchId, actor, dto.previouslyDamagedAcknowledged);
       const saleNumber = await generateSaleNumber(tx);
       const warranty = await this.resolveSaleShopWarranty(tx, mainProduct, new Date());
 
@@ -204,7 +206,7 @@ export class SaleWriterService {
       const sale = await tx.sale.create({
         data: {
           ...warranty,
-          costSnapshot: { create: { mainProductCost: mainProduct.costPrice } },
+          costSnapshot: { create: { mainProductCost: mainProduct.costPrice, giftCost } },
           saleNumber,
           saleType: 'CASH',
           customerId: dto.customerId,
@@ -333,7 +335,15 @@ export class SaleWriterService {
 
     return this.runSaleTransaction(async (tx) => {
       const mainProduct = await this.verifyProductInStock(tx, dto.productId, dto.branchId, actor, dto.previouslyDamagedAcknowledged);
-      await this.markBundleProductsSold(tx, dto.bundleProductIds || [], mainProduct, dto.branchId, actor, dto.previouslyDamagedAcknowledged);
+      const gfinCalculation = isGfinCompany(dto.financeCompany)
+        ? (await gfinSaleQuote(tx, mainProduct, netAmount, dto.gfinDownPct)).calculation
+        : undefined;
+      if (gfinCalculation && (
+        dto.gfinExpectedTransfer == null ||
+        !new Decimal(gfinCalculation.netTransferToShop).eq(dto.gfinExpectedTransfer) ||
+        !new Decimal(gfinCalculation.downAmountActual).eq(down)
+      )) throw new BadRequestException('ยอด GFIN เปลี่ยนหรือยังไม่ได้คำนวณ กรุณาโหลดหน้าใหม่และตรวจยอดดาวน์กับยอดโอนก่อนบันทึก');
+      const giftCost = await this.markBundleProductsSold(tx, dto.bundleProductIds || [], mainProduct, dto.branchId, actor, dto.previouslyDamagedAcknowledged);
       const saleNumber = await generateSaleNumber(tx);
       const warranty = await this.resolveSaleShopWarranty(tx, mainProduct, new Date());
 
@@ -341,9 +351,12 @@ export class SaleWriterService {
       const sale = await tx.sale.create({
         data: {
           ...warranty,
-          costSnapshot: { create: { mainProductCost: mainProduct.costPrice } },
+          costSnapshot: { create: { mainProductCost: mainProduct.costPrice, giftCost } },
           saleNumber,
           saleType: 'EXTERNAL_FINANCE',
+          ...(gfinCalculation ? {
+            gfinCalculation: { ...gfinCalculation },
+          } : {}),
           customerId: dto.customerId,
           productId: dto.productId,
           branchId: dto.branchId,
@@ -417,6 +430,7 @@ export class SaleWriterService {
               };
             }),
             financeCompany: dto.financeCompany ?? undefined,
+            gfinCalculation,
           },
           tx,
         );
@@ -440,8 +454,10 @@ export class SaleWriterService {
           financeCompany: dto.financeCompany!,
           externalFinanceCompanyId: extFinanceId,
           financeRefNumber: dto.contractNumber || dto.financeRefNumber || null,
-          expectedAmount: financeAmount,
-          netExpectedAmount: financeAmount, // Commission can be updated later
+          expectedAmount: gfinCalculation?.grossTransferToShop ?? financeAmount,
+          // Existing commissionAmount means a fee deducted by the provider, NOT income earned by the shop.
+          ...(gfinCalculation ? { commissionAmount: gfinCalculation.contractFee } : {}),
+          netExpectedAmount: gfinCalculation?.netTransferToShop ?? financeAmount,
           expectedDate,
         },
       });

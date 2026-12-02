@@ -1,6 +1,5 @@
 import { NativeSelect } from '@/components/ui/native-select';
 import { Combobox } from '@/components/ui/combobox';
-import { saleMargin } from '@/lib/sale-margin';
 import { BookingSaleReceipt, type BookingSaleReceiptData } from '@/components/sales/BookingSaleReceipt';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { invalidateSalesQueries } from '@/lib/invalidate-sales-queries';
@@ -39,6 +38,11 @@ import { voidGate } from './sales-history/void-gate';
 const VOID_REASON_MIN = 10;
 
 interface Sale {
+  reportSource?: string;
+  earnedAmount?: string;
+  giftCostSnapshot?: string | null;
+  profit?: string | null;
+  pendingTransfer?: string | null;
   costPriceSnapshot?: string | null;
   receiptBreakdown?: BookingSaleReceiptData | null;
   tradeInCreditSnapshot?: TradeInCreditSnapshot | null;
@@ -73,6 +77,7 @@ interface Sale {
 }
 
 interface SalesSummary {
+  billCount?: number;
   totalAmount: number;
   totalDiscount: number;
   totalProfit: number | null;
@@ -183,6 +188,7 @@ export default function SalesHistoryPage() {
 
   const buildParams = (targetPage = page, targetLimit = limit) => {
     const params = new URLSearchParams();
+    if (isOwner) params.set('includeHistory','true');
     if (ownerShopSales) params.set('ownerShopSales', 'true');
     if (asOf) params.set('asOf', asOf);
     if (missingCost) params.set('missingCost', 'true');
@@ -319,6 +325,7 @@ export default function SalesHistoryPage() {
         { header: 'ราคาขาย', key: 'sellingPrice', width: 14 },
         { header: 'ส่วนลด', key: 'discount', width: 12 },
         { header: 'ยอดสุทธิ', key: 'netAmount', width: 14 },
+        { header: 'ยอดขายที่ทำได้', key: 'earnedAmount', width: 16 },
         { header: 'วิธีชำระ', key: 'paymentMethod', width: 14 },
         { header: 'เงินดาวน์', key: 'downPayment', width: 14 },
         { header: 'เงินสด/โอนสุทธิ (รายการเทิร์น)', key: 'tradeCash', width: 20 },
@@ -342,7 +349,9 @@ export default function SalesHistoryPage() {
       if (isOwner) {
         baseCols.push(
           { header: 'ต้นทุนเครื่อง ณ วันขาย', key: 'costPrice', width: 14 },
-          { header: 'กำไรเครื่อง (เฉพาะต้นทุนที่ทราบ)', key: 'profit', width: 14 },
+          { header: 'ต้นทุนของแถม', key: 'giftCost', width: 14 },
+          { header: 'กำไร', key: 'profit', width: 14 },
+          { header: 'รอไฟแนนซ์โอน', key: 'pendingTransfer', width: 16 },
         );
       }
       // เปิดสวิตช์ = ไฟล์ปนใบยกเลิก ⇒ ต้องมีคอลัมน์แยกให้บัญชีเห็น; ปิดสวิตช์ = คอลัมน์เดิมทุกประการ
@@ -382,6 +391,7 @@ export default function SalesHistoryPage() {
             sellingPrice: Number(s.sellingPrice),
             discount: Number(s.discount),
             netAmount: Number(s.netAmount),
+            earnedAmount: Number(s.earnedAmount ?? s.netAmount),
             paymentMethod: s.receiptBreakdown ? 'ดูรายละเอียดใบจอง' : saleMethodLabel(s) || '-',
             downPayment: !s.receiptBreakdown && s.downPaymentAmount != null ? Number(s.downPaymentAmount) : '-',
             tradeCash: s.tradeInCreditSnapshot ? Number(s.tradeInCreditSnapshot.cashDownAmount) : '-',
@@ -400,7 +410,9 @@ export default function SalesHistoryPage() {
           };
           if (isOwner) {
             row.costPrice = s.costPriceSnapshot != null ? Number(s.costPriceSnapshot) : '-';
-            row.profit = s.costPriceSnapshot != null ? saleMargin(s.netAmount, s.costPriceSnapshot)! : '-';
+            row.giftCost = s.giftCostSnapshot == null ? '-' : Number(s.giftCostSnapshot);
+            row.profit = s.profit == null ? '-' : Number(s.profit);
+            row.pendingTransfer = s.pendingTransfer == null ? '-' : Number(s.pendingTransfer);
           }
           if (includeVoided) {
             row.voidStatus = s.deletedAt ? 'ยกเลิกแล้ว' : 'ใช้อยู่';
@@ -432,9 +444,9 @@ export default function SalesHistoryPage() {
       label: 'เลขที่',
       render: (s: Sale) => (
         <div className="space-y-1">
-          <Link data-sale-id={s.id} to={`/sales?${new URLSearchParams({ ...Object.fromEntries(searchParams), saleId: s.id })}`} onClick={event => { event.stopPropagation(); saleOpenerId.current = s.id; }} className={`font-mono text-sm font-medium hover:underline ${s.deletedAt ? 'text-muted-foreground line-through' : 'text-primary'}`}>
+          {s.reportSource === 'TOOLTIFY' ? <span>{s.saleNumber}<small className="block text-muted-foreground">Tooltify</small></span> : <Link data-sale-id={s.id} to={`/sales?${new URLSearchParams({ ...Object.fromEntries(searchParams), saleId: s.id })}`} onClick={event => { event.stopPropagation(); saleOpenerId.current = s.id; }} className={`font-mono text-sm font-medium hover:underline ${s.deletedAt ? 'text-muted-foreground line-through' : 'text-primary'}`}>
             {s.saleNumber}
-          </Link>
+          </Link>}
           {s.deletedAt && (
             <div className="text-xs leading-snug space-y-0.5">
               <Badge variant="destructive" size="sm">ยกเลิกแล้ว</Badge>
@@ -461,6 +473,7 @@ export default function SalesHistoryPage() {
       key: 'saleType',
       label: 'ประเภท',
       render: (s: Sale) => {
+        if (s.reportSource && !saleTypeLabels[s.saleType]) return <span>{s.saleType === 'MIXED' ? 'หลายประเภท' : 'อื่น ๆ'}</span>;
         const cfg = getStatusBadgeProps(s.saleType, saleTypeMap);
         return <Badge variant={cfg.variant} appearance={cfg.appearance} size="sm">{cfg.label}</Badge>;
       },
@@ -486,7 +499,7 @@ export default function SalesHistoryPage() {
     {
       key: 'customer',
       label: 'ลูกค้า',
-      render: (s: Sale) => (
+      render: (s: Sale) => s.reportSource ? s.customer.name : (
         <button onClick={(e) => { e.stopPropagation(); navigate(`/customers/${s.customer.id}`); }} className="text-left hover:underline">
           <div className="text-sm text-primary">{s.customer.name}</div>
           <div className="text-xs text-muted-foreground">{s.customer.phone}</div>
@@ -495,10 +508,10 @@ export default function SalesHistoryPage() {
     },
     {
       key: 'netAmount',
-      label: 'ยอดสุทธิ',
+      label: 'ยอดขายที่ทำได้',
       render: (s: Sale) => (
         <div>
-          <div className="text-sm font-medium">{Number(s.netAmount).toLocaleString()} ฿</div>
+          <div className="text-sm font-medium">{Number(s.earnedAmount ?? s.netAmount).toLocaleString()} ฿</div>
           {Number(s.discount) > 0 && (
             <div className="text-xs text-destructive">ลด {Number(s.discount).toLocaleString()} ฿</div>
           )}
@@ -507,18 +520,30 @@ export default function SalesHistoryPage() {
     },
     // Profit column — OWNER only
     ...(isOwner ? [{
+      key: 'costPrice', label: 'ต้นทุนเครื่อง',
+      render: (s: Sale) => s.costPriceSnapshot == null ? '—' : Number(s.costPriceSnapshot).toLocaleString() + ' ฿',
+    }, {
+      key: 'giftCost', label: 'ต้นทุนของแถม',
+      render: (s: Sale) => s.giftCostSnapshot == null ? '—' : Number(s.giftCostSnapshot).toLocaleString() + ' ฿',
+    }, {
       key: 'profit',
       label: 'กำไร',
       render: (s: Sale) => {
-        if (s.costPriceSnapshot == null) return <span className="text-xs text-muted-foreground">-</span>;
-        const profit = saleMargin(s.netAmount, s.costPriceSnapshot)!;
+        if (s.profit == null) return <span className="text-xs text-muted-foreground">-</span>;
+        const profit = Number(s.profit);
         return (
           <span className={`text-sm font-medium ${profit >= 0 ? 'text-success' : 'text-destructive'}`}>
             {profit >= 0 ? '+' : ''}{profit.toLocaleString()} ฿
           </span>
         );
       },
+    }, {
+      key: 'pendingTransfer', label: 'รอไฟแนนซ์โอน',
+      render: (s: Sale) => s.pendingTransfer == null ? '—' : Number(s.pendingTransfer).toLocaleString() + ' ฿',
     }] : []),
+    {
+      key: 'branchName', label: 'สาขา', render: (s: Sale) => s.branch?.name ?? '—',
+    },
     {
       key: 'payment',
       label: 'การชำระ',
@@ -583,6 +608,7 @@ export default function SalesHistoryPage() {
       key: 'actions',
       label: '',
       render: (s: Sale) => {
+        if (s.reportSource) return null;
         const gate = voidGate(s);
         if (gate.kind === 'none') return null;
         if (gate.kind === 'text') {
@@ -604,7 +630,7 @@ export default function SalesHistoryPage() {
         );
       },
     }] : []),
-  ].filter(column => ['saleNumber', 'createdAt', 'saleType', 'product', 'customer', 'netAmount', 'actions'].includes(column.key)), [navigate, searchParams, salesData?.page, limit, isOwner, isOwnerOrManager]);
+  ].filter(column => ['saleNumber', 'createdAt', 'saleType', 'product', 'customer', 'branchName', 'netAmount', 'costPrice', 'giftCost', 'profit', 'pendingTransfer', 'actions'].includes(column.key)), [navigate, searchParams, salesData?.page, limit, isOwner, isOwnerOrManager]);
 
   const inputClass = 'min-w-0 max-w-full px-3 py-2 border border-input rounded-lg text-sm bg-background';
 
@@ -618,13 +644,14 @@ export default function SalesHistoryPage() {
 
       {/* Summary Cards */}
       {summary && salesData && (
-        <div className={`grid grid-cols-2 ${isOwner ? 'xl:grid-cols-5 [&>div:last-child]:max-xl:col-span-2' : 'xl:grid-cols-4'} gap-5 mb-6`}>
-          <Card className="rounded-xl border border-border/50 bg-card shadow-sm overflow-hidden hover:shadow-card-hover transition-all">
+        <div className={`grid grid-cols-2 ${isOwner ? 'xl:grid-cols-5 [&>div:first-child]:max-xl:col-span-2' : 'xl:grid-cols-4'} gap-5 mb-6`}>
+          <Card className="rounded-xl border border-border/50 bg-primary text-primary-foreground shadow-sm overflow-hidden">
             <div className="flex h-full">
               <div className="w-1 shrink-0 rounded-r-full bg-foreground/30" />
               <CardContent className="p-5 flex-1">
-                <div className="text-2xs font-medium text-muted-foreground uppercase tracking-wider mb-2">ทั้งหมด {salesData.total.toLocaleString()} รายการ</div>
-                <div className="text-xl font-bold tabular-nums">{summary.totalAmount.toLocaleString()} <span className="text-sm font-normal text-muted-foreground">฿</span></div>
+                <div className="text-2xs font-medium mb-2">ยอดขายที่ทำได้</div>
+                <div className="text-xl font-bold tabular-nums">{summary.totalAmount.toLocaleString()} <span className="text-sm font-normal">฿</span></div>
+                <div className="text-sm mt-1">{(summary.billCount ?? salesData.total).toLocaleString()} ใบ</div>
                 {summary.totalDiscount > 0 && <div className="text-xs text-destructive mt-1">ส่วนลดรวม {summary.totalDiscount.toLocaleString()} ฿</div>}
               </CardContent>
             </div>
@@ -634,8 +661,8 @@ export default function SalesHistoryPage() {
               <div className="w-1 shrink-0 rounded-r-full bg-success" />
               <CardContent className="p-5 flex-1">
                 <div className="text-2xs font-medium text-muted-foreground uppercase tracking-wider mb-2">เงินสด</div>
-                <div className="text-xl font-bold tabular-nums text-success">{summary.cashCount}</div>
-                <div className="text-sm text-success mt-1 tabular-nums">{summary.cashAmount.toLocaleString()} ฿</div>
+                <div className="text-xl font-bold tabular-nums text-success">{summary.cashAmount.toLocaleString()} ฿</div>
+                <div className="text-sm text-success mt-1 tabular-nums">{summary.cashCount} ใบ</div>
               </CardContent>
             </div>
           </Card>
@@ -644,8 +671,8 @@ export default function SalesHistoryPage() {
               <div className="w-1 shrink-0 rounded-r-full bg-primary" />
               <CardContent className="p-5 flex-1">
                 <div className="text-2xs font-medium text-muted-foreground uppercase tracking-wider mb-2">ผ่อนร้าน</div>
-                <div className="text-xl font-bold tabular-nums text-primary">{summary.installmentCount}</div>
-                <div className="text-sm text-primary mt-1 tabular-nums">{summary.installmentAmount.toLocaleString()} ฿</div>
+                <div className="text-xl font-bold tabular-nums text-primary">{summary.installmentAmount.toLocaleString()} ฿</div>
+                <div className="text-sm text-primary mt-1 tabular-nums">{summary.installmentCount} ใบ</div>
               </CardContent>
             </div>
           </Card>
@@ -654,8 +681,8 @@ export default function SalesHistoryPage() {
               <div className="w-1 shrink-0 rounded-r-full bg-primary" />
               <CardContent className="p-5 flex-1">
                 <div className="text-2xs font-medium text-muted-foreground uppercase tracking-wider mb-2">ไฟแนนซ์</div>
-                <div className="text-xl font-bold tabular-nums text-primary">{summary.financeCount}</div>
-                <div className="text-sm text-primary mt-1 tabular-nums">{summary.financeAmount.toLocaleString()} ฿</div>
+                <div className="text-xl font-bold tabular-nums text-primary">{summary.financeAmount.toLocaleString()} ฿</div>
+                <div className="text-sm text-primary mt-1 tabular-nums">{summary.financeCount} ใบ</div>
               </CardContent>
             </div>
           </Card>
@@ -668,19 +695,19 @@ export default function SalesHistoryPage() {
                     <Popover>
                       <PopoverTrigger asChild>
                         <button type="button" aria-label="วิธีคำนวณกำไรรวม" className="inline-flex min-h-8 max-lg:min-h-11 items-center gap-1.5 -my-1 max-lg:-my-2.5 rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                          กำไรรวม <Info className="size-3.5" aria-hidden="true" />
+                          กำไร <Info className="size-3.5" aria-hidden="true" />
                         </button>
                       </PopoverTrigger>
                       <PopoverContent align="end" className="max-w-[calc(100vw-2rem)] text-sm" aria-label="วิธีคำนวณกำไรรวม">
                         <p className="font-medium">วิธีคำนวณกำไรรวม</p>
-                        <p className="mt-2 text-muted-foreground">ยอดสุทธิ − ต้นทุนเครื่อง ณ วันขาย</p>
-                        <p className="mt-1 text-muted-foreground">คำนวณเฉพาะรายการที่มีต้นทุน ไม่รวมของแถมและค่าธรรมเนียม</p>
+                        <p className="mt-2 text-muted-foreground">ยอดขายที่ทำได้ − ต้นทุนเครื่อง − ต้นทุนของแถม</p>
+                        <p className="mt-1 text-muted-foreground">ยอดขายรวมค่าคอมร้านตามสัญญา และหักค่าธรรมเนียม GFIN แล้ว</p>
                         {!!summary.missingCostCount && <p className="mt-2 text-muted-foreground">ไม่รวม {summary.missingCostCount.toLocaleString()} รายการที่ไม่มีต้นทุน ณ วันขาย</p>}
                       </PopoverContent>
                     </Popover>
                   </div>
-                  <div className={`text-xl font-bold tabular-nums ${summary.totalProfit >= 0 ? 'text-success' : 'text-destructive'}`}>
-                    {summary.totalProfit >= 0 ? '+' : ''}{summary.totalProfit.toLocaleString()} <span className="text-sm font-normal">฿</span>
+                  <div className={`text-xl font-bold tabular-nums ${summary.totalProfit != null && summary.totalProfit >= 0 ? 'text-success' : 'text-destructive'}`}>
+                    {summary.totalProfit != null && summary.totalProfit >= 0 ? '+' : ''}{summary.totalProfit?.toLocaleString() ?? '—'} <span className="text-sm font-normal">฿</span>
                   </div>
                   {!!summary.missingCostCount && <p className="text-xs text-muted-foreground mt-2">ไม่รวม {summary.missingCostCount.toLocaleString()} รายการที่ขาดต้นทุน</p>}
                 </CardContent>
@@ -814,7 +841,7 @@ export default function SalesHistoryPage() {
           </SwitchWrapper>
           {includeVoided && (
             <span className="text-xs text-warning-strong leading-snug">
-              ยอดสรุปรวมใบที่ยกเลิกแล้วด้วย — ปิดสวิตช์เพื่อดูยอดเฉพาะใบที่ใช้อยู่
+              {isOwner ? 'ยอดสรุปนับเฉพาะใบขายที่สำเร็จ' : 'ยอดสรุปรวมใบที่ยกเลิกแล้วด้วย'}
             </span>
           )}
         </div>
@@ -835,7 +862,7 @@ export default function SalesHistoryPage() {
           data={salesData?.data || []}
           isLoading={isLoading}
           emptyMessage={hasActiveFilters ? 'ไม่พบรายการขายตามตัวกรอง' : 'ยังไม่มีรายการขาย'}
-          onRowClick={(sale) => { saleOpenerId.current = null; openSale(sale.id); }}
+          onRowClick={(sale) => { if (!sale.reportSource) { saleOpenerId.current = null; openSale(sale.id); } }}
           pagination={salesData ? {
             page: salesData.page,
             totalPages: salesData.totalPages,
@@ -865,7 +892,9 @@ export default function SalesHistoryPage() {
               <dl className="space-y-2 tabular-nums">
                 {[
                   ['ราคาขาย', Number(saleDetail.data.sellingPrice)], ['ส่วนลด', Number(saleDetail.data.discount)], ['ยอดสุทธิ', Number(saleDetail.data.netAmount)],
-                  ...(isOwner && saleDetail.data.costPriceSnapshot != null ? [['ต้นทุนเครื่อง ณ วันขาย', Number(saleDetail.data.costPriceSnapshot)], ['กำไรจากต้นทุน ณ วันขาย', saleMargin(saleDetail.data.netAmount, saleDetail.data.costPriceSnapshot)!]] : []),
+                  ['ยอดขายที่ทำได้', Number(saleDetail.data.earnedAmount ?? saleDetail.data.netAmount)],
+                  ...(isOwner ? [['ต้นทุนเครื่อง ณ วันขาย', saleDetail.data.costPriceSnapshot], ['ต้นทุนของแถม', saleDetail.data.giftCostSnapshot], ['กำไร', saleDetail.data.profit]] : []),
+                  ...(saleDetail.data.pendingTransfer != null ? [['รอไฟแนนซ์โอน', saleDetail.data.pendingTransfer]] : []),
                   ...(!saleDetail.data.receiptBreakdown && saleDetail.data.downPaymentAmount != null ? [['ดาวน์ที่ตกลง', Number(saleDetail.data.downPaymentAmount)]] : []),
                   ...(!saleDetail.data.receiptBreakdown ? [[saleDetail.data.saleType === 'CASH' ? 'รับก่อนทอน' : 'รับดาวน์', saleDetail.data.amountReceived == null ? null : Number(saleDetail.data.amountReceived)]] : []),
                   ...(saleDetail.data.financeAmount ? [['ยอดจัดไฟแนนซ์', Number(saleDetail.data.financeAmount)]] : []),

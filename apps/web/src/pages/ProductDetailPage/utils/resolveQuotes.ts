@@ -1,5 +1,5 @@
 import type { BcConfigJson, GfinDeviceOrigin } from '@installment/shared';
-import { getPositiveDisplayPrices, normalizePositive, type ProductForDisplay } from '@/utils/getDisplayPrices';
+import { getGfinSalePrice, getPositiveDisplayPrices, normalizePositive, type ProductForDisplay } from '@/utils/getDisplayPrices';
 import type { CalcState } from '../hooks/useInstallmentCalcState';
 import { bcMinDownAmount, buildBcQuote, type BcQuote } from './bcQuote';
 import { resolveGfinQuote, type GfinTables, type ResolvedGfin } from './gfinQuote';
@@ -76,7 +76,7 @@ export function resolveQuotes({
   const installmentPrice = installment ?? null;
   const financePrice = normalizePositive(product.financePrice);
   const hasFinancePrice = financePrice != null;
-  const gfinSalePrice = financePrice ?? installmentPrice;
+  const gfinSalePrice = getGfinSalePrice(product);
   if (installmentPrice == null && gfinSalePrice == null) {
     return { installmentPrice: null, gfinSalePrice: null, hasFinancePrice, bc: null, gfin: null, gfinAvailable: false };
   }

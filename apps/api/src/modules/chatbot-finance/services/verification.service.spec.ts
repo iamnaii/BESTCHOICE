@@ -226,6 +226,17 @@ describe('VerificationService', () => {
       );
     });
 
+    it('CRM ก้อน 3: เบอร์ซ้ำ — เลือกลูกค้าที่สร้างก่อนแบบแน่นอน (createdAt แล้ว id)', async () => {
+      prisma.customer.findFirst.mockResolvedValue({ id: 'c1', name: 'สมชาย', phone: '0891234567' });
+
+      await service.requestOtp({ lineUserId: 'U123', phone: '0891234567' });
+
+      expect(prisma.customer.findFirst.mock.calls[0][0].orderBy).toEqual([
+        { createdAt: 'asc' },
+        { id: 'asc' },
+      ]);
+    });
+
     it('enforces cooldown (60s)', async () => {
       prisma.chatbotOtpRequest.findUnique.mockResolvedValue({
         lastRequestAt: new Date(), // just now
@@ -1025,6 +1036,49 @@ describe('VerificationService', () => {
           data: { attempts: { decrement: 1 } },
         },
       ]);
+    });
+
+    it('shop path: a failing SMS-budget refund does not stop discarding the code, freeing the cooldown or refunding the customer quota', async () => {
+      const BUDGET_KEY = 'otp-quota:shop-sms-budget';
+      prisma.chatbotOtpRequest.updateMany.mockImplementation(
+        async (args: { where: { lineUserId: string } }) => {
+          if (args.where.lineUserId === BUDGET_KEY) throw new Error('db down on budget refund');
+          return { count: 1 };
+        },
+      );
+      const issued = {
+        otp: '123456',
+        hash: 'issued-hash',
+        phone: '0891234567',
+        quotaKeys: ['otp-quota:shop-customer:c1'],
+        refundAlwaysKeys: [BUDGET_KEY],
+        attemptsAtIssue: 0,
+        flow: 'shop-account',
+        budgetUsed: 1,
+      };
+
+      await expect(
+        (
+          service as unknown as {
+            handleSmsFailure: (k: string, i: unknown, e: unknown) => Promise<void>;
+          }
+        ).handleSmsFailure('shop:p1', issued, new Error('provider down')),
+      ).resolves.toBeUndefined();
+
+      const calls = prisma.chatbotOtpRequest.updateMany.mock.calls.map(
+        (c: [{ where: { lineUserId: string } }]) => c[0],
+      );
+      // ทิ้งรหัส (ปลด cooldown) + คืนโควตาลูกค้า เกิดก่อน และไม่ขึ้นกับการคืนงบที่ล้ม
+      expect(calls[0]).toStrictEqual({
+        where: { lineUserId: 'shop:p1', hash: 'issued-hash', attempts: 0 },
+        data: { hash: expect.stringMatching(/^decoy:/), lastRequestAt: new Date(0) },
+      });
+      expect(calls[1]).toStrictEqual({
+        where: { lineUserId: 'otp-quota:shop-customer:c1', attempts: { gt: 0 } },
+        data: { attempts: { decrement: 1 } },
+      });
+      expect(calls[2].where.lineUserId).toBe(BUDGET_KEY); // พยายามคืนงบเป็นขั้นสุดท้าย
+      expect(calls).toHaveLength(3);
     });
 
     it('R-1: SMS failure after the issued code was guessed drops the code but refunds nothing', async () => {

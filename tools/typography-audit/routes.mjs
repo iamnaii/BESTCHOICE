@@ -379,6 +379,9 @@ const SHOP_ROUTES = [
   ['/saving-plan/*', '/saving-plan'], ['/account/saving-plans'],
   ['/ผ่อนไอโฟนลพบุรี'], ['/iphone-มือสอง-ลพบุรี'], ['/ผ่อนมือถือไม่ใช้บัตรเครดิต'],
   ['/login'],
+  // CRM ก้อน 3 — สัญญาของฉัน (ไม่มี cookie = หน้ากรอกเบอร์ · auth ของตัวตรวจ = ล็อกอิน LINE ไม่เกี่ยว)
+  ['/contract'], ['/contract/verify'], ['/contract/pay'], ['/contract/early-payoff'],
+  ['/contract/history'], ['/contract/receipts'], ['/contract/warranty'], ['/contract/profile'],
 ];
 
 export function shopRoutes() {

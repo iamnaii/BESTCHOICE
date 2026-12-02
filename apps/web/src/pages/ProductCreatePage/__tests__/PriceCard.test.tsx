@@ -10,7 +10,7 @@ const QUOTE: ModelQuote = {
   cash: { price: 25900, profit: 100 },
   // `allowedMonths` — ช่วง 2ก เพิ่มใน Rate1Quote (บอทบอกงวดที่เลือกได้)
   rate1: { price: 25900, downAmount: 3900, months: 12, monthlyContract: 3138.66, monthlyDisplay: 3139, recordedSalePrice: 28100, profit: 2300, allowedMonths: [10, 12] },
-  rate2: { available: true, salePrice: 25900, submitPrice: 25900, downAmount: 6500, months: 12, monthly: 3403, recordedSalePrice: 28738, profit: 2938, originNote: false },
+  rate2: { available: true, salePrice: 25900, submitPrice: 25900, downAmount: 6500, months: 12, monthly: 3403, recordedSalePrice: 28739, profit: 2939, originNote: false },
 };
 const paragraph = (text: string) => (_: string, el: Element | null) => el?.tagName === 'P' && el.textContent === text;
 
@@ -47,7 +47,7 @@ describe('PriceCard (แบบ D)', () => {
     expect(screen.getByText(paragraph('ยอดจัด 22,000'))).toBeInTheDocument();
     expect(screen.getByText(paragraph('ดาวน์ 6,500 · ผ่อน 3,403 × 12 งวด'))).toBeInTheDocument();
     expect(screen.getByText(paragraph('ส่ง GFIN 25,900'))).toBeInTheDocument();
-    for (const t of ['กำไร 100', 'กำไร 2,300', 'กำไร 2,938']) expect(screen.getByText(t)).toBeInTheDocument();
+    for (const t of ['กำไร 100', 'กำไร 2,300', 'กำไร 2,939']) expect(screen.getByText(t)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'ใช้ราคากลางทั้งหมด' })).not.toBeInTheDocument();
   });
 

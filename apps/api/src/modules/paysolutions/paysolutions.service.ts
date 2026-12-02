@@ -23,6 +23,7 @@ import { PaySolutionsGatewayClient } from './services/paysolutions-gateway.clien
 import {
   PaySolutionsIntentService,
   PaymentIntentResult,
+  ShopPaymentIntentOptions,
 } from './services/paysolutions-intent.service';
 import {
   PaySolutionsConfirmationService,
@@ -155,6 +156,7 @@ export class PaySolutionsService {
     lineId?: string,
     installmentNo?: number,
     paymentLinkToken?: string,
+    shop?: ShopPaymentIntentOptions,
   ): Promise<PaymentIntentResult> {
     return this.services().intent.createPaymentIntent(
       contractId,
@@ -163,6 +165,7 @@ export class PaySolutionsService {
       lineId,
       installmentNo,
       paymentLinkToken,
+      shop,
     );
   }
 

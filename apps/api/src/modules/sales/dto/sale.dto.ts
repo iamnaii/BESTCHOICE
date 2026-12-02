@@ -119,6 +119,18 @@ export class CreateSaleDto {
   paymentDueDay?: number;
 
   // External finance fields
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(80)
+  gfinDownPct?: number;
+
+  /** Preview total used only for stale-quote detection; the server calculates the money. */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  gfinExpectedTransfer?: number;
+
   @IsString({ message: 'กรุณาระบุบริษัทไฟแนนซ์' })
   @IsOptional()
   financeCompany?: string;

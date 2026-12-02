@@ -151,7 +151,7 @@ export class ShopExternalFinanceReceiptTemplate {
       const result = await this.journal.createAndPost(
         {
           description: `รับเงินจากไฟแนนซ์ภายนอก — ${who} (SHOP)`,
-          reference: `finance-receivable:${input.financeReceivableId}:receipt`,
+          reference: `finance-receivable:${input.financeReceivableId}:receipt:${input.idempotencyKey}`,
           metadata: {
             tag: 'SHOP_EXTERNAL_FINANCE_RECEIPT',
             flow: 'shop-external-finance-receipt',

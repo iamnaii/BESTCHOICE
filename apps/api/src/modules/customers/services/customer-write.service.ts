@@ -46,6 +46,7 @@ import {
   type FinanceLineStatus,
 } from '../../line-oa/services/otp-verified-customer';
 import { runWithTransactionRetry } from '../../../utils/transaction-retry.util';
+import { revokeShopAccountSessions } from '../../shop-account/shop-account-session.util';
 
 /** ปุ่มยกเลิกผูก LINE การเงิน (legacy) — ลองทั้งทรานแซกชันใหม่เมื่อ Postgres ตัดสิน deadlock/serialization (ตาข่าย — ลำดับล็อกเดียวกับ bind แล้ว ดู `unlinkFinanceLineByStaff`) */
 const FINANCE_LINE_UNLINK_MAX_ATTEMPTS = 3;
@@ -861,6 +862,44 @@ export class CustomerWriteService {
     } else await this.audit?.log(entry);
   }
 
+  /**
+   * CRM ก้อน 3 — ปุ่ม "ยกเลิกการเข้าระบบหน้าร้านทุกเครื่อง" (ฟอร์มแก้ไขลูกค้า · หน้าจอใน PR ข-2): ยกเลิก session หน้าร้านที่ยังใช้ได้ทั้งหมดของลูกค้า
+   * (`revokeReason = STAFF` + ผู้กด) · ไม่จำกัดสาขา (แบบยกเลิกผูก LINE) · audit `SHOP_ACCOUNT_SESSIONS_REVOKED` ทุกครั้ง แม้ไม่มีเครื่อง
+   * (legacy: หลัง commit · managed: ใน tx ของระบบสิทธิ์ — แบบ `auditFinanceLineUnlink`) · ลูกค้าถูกลบ/ไม่มี = 404
+   */
+  async revokeShopAccountSessionsByStaff(
+    id: string,
+    actor: { id: string },
+  ): Promise<{ id: string; revokedCount: number }> {
+    const ctx = partyWriteExecution();
+    if (ctx && actor.id !== ctx.snapshot.userId) throw new Error('Customer actor mismatch');
+    if (ctx) await this.parties!.mutation(ctx.client, 'customer', id, 'customers.update');
+    const client = ctx ? ctx.client : this.prisma;
+    const customer = await client.customer.findUnique({
+      where: { id },
+      select: { deletedAt: true },
+    });
+    if (!customer || customer.deletedAt) throw new NotFoundException('ไม่พบลูกค้า');
+    const revokedCount = await revokeShopAccountSessions(
+      client,
+      { customerId: id },
+      'STAFF',
+      actor.id,
+    );
+    const entry = {
+      userId: actor.id,
+      action: 'SHOP_ACCOUNT_SESSIONS_REVOKED',
+      entity: 'customer',
+      entityId: id,
+      newValue: { revokedCount },
+    };
+    if (ctx) {
+      if (!this.audit) throw new Error('Required customer audit writer unavailable');
+      await this.audit.log(entry, ctx.client);
+    } else await this.audit?.log(entry);
+    return { id, revokedCount };
+  }
+
   async remove(id: string) {
     const ctx = partyWriteExecution();
     if (ctx) await this.parties!.mutation(ctx.client, 'customer', id, 'customers.delete');
@@ -885,6 +924,14 @@ export class CustomerWriteService {
       where: { id },
       data: { deletedAt: new Date() },
     });
+    // CRM ก้อน 3 (review m3) — ลบลูกค้า = ยกเลิก session หน้าร้านทุกเครื่อง ⇒ กู้จากถังขยะแล้ว session เดิมไม่ฟื้น
+    // (guard ยกเลิกเองอีกชั้นเมื่อมีคำขอระหว่างถูกลบ) · managed: ใน tx ของระบบสิทธิ์ (แบบ revokeShopAccountSessionsByStaff)
+    await revokeShopAccountSessions(
+      ctx ? ctx.client : this.prisma,
+      { customerId: id },
+      'CUSTOMER_DELETED',
+      null,
+    );
     await this.managedAudit('CUSTOMER_DELETED', id, row.assignedToId, row.assignedToId);
     return row;
   }

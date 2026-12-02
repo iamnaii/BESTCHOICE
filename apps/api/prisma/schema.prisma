@@ -852,6 +852,22 @@ enum RecurringBillStatus {
   SKIPPED
 }
 
+/// CRM ก้อน 3 — session ของลูกค้าหน้าร้าน (`shop_account_sessions`)
+enum ShopAccountSessionStatus {
+  PENDING
+  ACTIVE
+}
+
+/// LOGOUT / LOGOUT_ALL / STAFF = คนกด · PHONE_CHANGED = guard พบว่าเบอร์ปัจจุบันของลูกค้าไม่ใช่เบอร์ที่ยืนยัน (ยกเลิกถาวร — เปลี่ยนเบอร์กลับก็ไม่ฟื้น) ·
+/// CUSTOMER_DELETED = ลบลูกค้า (CustomerWriteService.remove) หรือ guard พบลูกค้าถูกลบ (กู้จากถังขยะก็ไม่ฟื้น) — review m3
+enum ShopAccountRevokeReason {
+  LOGOUT
+  LOGOUT_ALL
+  STAFF
+  PHONE_CHANGED
+  CUSTOMER_DELETED
+}
+
 model Branch {
   goodsReceived GoodsReceiving[]
   importedReceiptBatches ImportedStockReceiptBatch[]
@@ -945,6 +961,7 @@ model Branch {
 }
 
 model User {
+  revokedShopAccountSessions ShopAccountSession[] @relation("ShopAccountSessionRevokedBy")
   chatDispatchMemberships ChatDispatchMember[]
   managedPayoffEvidence      ManagedPayoffEvidence[]
   capturedContractConsents   PDPAConsent[]              @relation("ContractConsentCapturer")
@@ -1397,6 +1414,7 @@ model Customer {
 
   // Multi-channel LINE binding (chatbot-finance)
   lineLinks        CustomerLineLink[]
+  shopAccountSessions ShopAccountSession[]
   chatRooms        ChatRoom[]
   chatAutoTriggers ChatAutoTrigger[]
   chatConsent      Boolean            @default(false) @map("chat_consent")
@@ -3295,6 +3313,10 @@ model SsoConfig {
 // ============================================================
 
 model Sale {
+  /// Difference between the merchandise net and the proceeds earned by SHOP at sale.
+  shopSaleAdjustment       Decimal                   @default(0) @map("shop_sale_adjustment") @db.Decimal(12, 2)
+  /// GFIN settlement at sale time; never recalculate historical sales from current rates.
+  gfinCalculation          Json?                     @map("gfin_calculation")
   loyaltyRedemption        LoyaltyRedemption?
   promotionBenefit         SalePromotionBenefit?
   chatServiceRequests      ChatServiceRequest[]
@@ -3377,6 +3399,7 @@ model Sale {
 /// Immutable main-device cost at completed sale/contract activation. No guessed legacy backfill.
 /// Stored separately so ordinary Sale responses never expose owner-only cost.
 model SaleCostSnapshot {
+  giftCost         Decimal? @map("gift_cost") @db.Decimal(12, 2)
   saleId          String   @id @map("sale_id")
   mainProductCost Decimal  @map("main_product_cost") @db.Decimal(12, 2)
   recordedAt      DateTime @default(now()) @map("recorded_at")
@@ -6344,6 +6367,36 @@ model CustomerLineLink {
   @@index([lineUserId])
   @@index([deletedAt])
   @@map("customer_line_links")
+}
+
+/// CRM ก้อน 3 — session ของลูกค้าที่ยืนยันตัวตนด้วยรหัส SMS ในหน้าร้าน (`/api/shop/account/*`) · cookie `__session` ถือ token ดิบ ตารางเก็บแค่ sha256
+/// PENDING = ถือแถว OTP `shop:<id>` (ยังไม่ยืนยัน · customerId ว่าง) · ยืนยันผ่าน = สร้างแถว ACTIVE ใหม่ด้วย token ใหม่ และตั้ง deletedAt ให้แถว PENDING
+/// ข้อยกเว้น hard delete (one-time token — database.md): cron ลบแถว PENDING ที่หมดอายุเกิน 1 วัน · แถว ACTIVE ไม่ลบ (ประวัติ)
+/// phoneHash = hashPII(normalizeThaiPhone(เบอร์ข้อความของลูกค้าตอนยืนยัน)) — guard เทียบกับเบอร์ปัจจุบันทุกคำขอ (ไม่ใช้ customers.phone_hash)
+model ShopAccountSession {
+  id           String                   @id @default(uuid())
+  tokenHash    String                   @unique @map("token_hash")
+  status       ShopAccountSessionStatus @default(PENDING)
+  customerId   String?                  @map("customer_id")
+  customer     Customer?                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  phoneHash    String?                  @map("phone_hash")
+  remember     Boolean                  @default(false)
+  expiresAt    DateTime                 @map("expires_at")
+  verifiedAt   DateTime?                @map("verified_at")
+  lastSeenAt   DateTime?                @map("last_seen_at")
+  revokedAt    DateTime?                @map("revoked_at")
+  revokedById  String?                  @map("revoked_by_id")
+  revokedBy    User?                    @relation("ShopAccountSessionRevokedBy", fields: [revokedById], references: [id], onDelete: SetNull)
+  revokeReason ShopAccountRevokeReason? @map("revoke_reason")
+  ipHash       String?                  @map("ip_hash")
+  userAgent    String?                  @map("user_agent")
+  createdAt    DateTime                 @default(now()) @map("created_at")
+  updatedAt    DateTime                 @updatedAt @map("updated_at")
+  deletedAt    DateTime?                @map("deleted_at")
+
+  @@index([customerId, status])
+  @@index([status, expiresAt])
+  @@map("shop_account_sessions")
 }
 
 /// Chat room — ลูกค้า 1 คน 1 room ต่อ channel

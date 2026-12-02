@@ -4,8 +4,11 @@ import { useQueries } from '@tanstack/react-query';
 import { Plus, Check, LoaderCircle } from '@/lib/icons';
 import api from '@/lib/api';
 import type { BundleProduct } from './BundleSearch';
+import { nextUnitOfKind, remainingOfKind } from './bundle-kinds';
 
 const presets = ['ฟิล์ม', 'เคส', 'ชุดชาร์จ'];
+/** แบบต่อหมวดที่ดึงมาแสดง — เกินนี้ให้ไปค้นต่อในช่องค้นหา */
+const KIND_LIMIT = 20;
 
 interface Props<T extends BundleProduct> {
   branchId?: string;
@@ -16,7 +19,15 @@ interface Props<T extends BundleProduct> {
   onSearch: (search: string) => void;
 }
 
-/** Shortcuts select real accessory units; a category name is never submitted as stock. */
+/** มีชิ้นของแบบนี้อยู่ในของแถมที่เลือกแล้วหรือยัง */
+const hasSelectedUnit = (kind: BundleProduct, excludeIds: string[]) =>
+  remainingOfKind(kind, excludeIds) < remainingOfKind(kind, []);
+
+/**
+ * ปุ่มลัดของแถม (spec 4.4): เซิร์ฟเวอร์คืนแบบละ 1 แถว (`groupCompatible`) แล้วระบบหยิบชิ้นจริงให้ —
+ * แบบเดียวที่ยังไม่เคยแถม = กดแล้วได้ 1 ชิ้นทันที · หลายแบบ หรือแบบที่แถมไปแล้ว = เปิดรายการให้กดเลือกแบบ.
+ * ชื่อหมวดไม่เคยถูกส่งเป็นสินค้า — `onAdd` ได้รหัสชิ้นจริงเสมอ
+ */
 export default function QuickBundlePicks<T extends BundleProduct>({
   branchId,
   device,
@@ -38,26 +49,38 @@ export default function QuickBundlePicks<T extends BundleProduct>({
             category: 'ACCESSORY',
             branchId,
             compatibleWithProductId: device?.id,
-            limit: '10',
+            groupCompatible: 'true',
+            limit: String(KIND_LIMIT),
           },
         });
         return {
-          products: (data.data ?? []) as T[],
+          kinds: (data.data ?? []) as T[],
           total: Number(data.total ?? data.meta?.total ?? data.data?.length ?? 0),
         };
       },
     })),
   });
+  // แบบที่ยังแถมได้ (ตรงรุ่น · เหลือชิ้นที่ยังไม่เลือก)
   const choices = queries.map(
     (query) =>
-      query.data?.products.filter(
-        (p) => !!device && isAccessoryCompatible(p, device) && !excludeIds.includes(p.id),
+      query.data?.kinds.filter(
+        (kind) =>
+          !!device &&
+          isAccessoryCompatible(kind, device) &&
+          remainingOfKind(kind, excludeIds) > 0 &&
+          nextUnitOfKind(kind, excludeIds) !== null,
       ) ?? [],
   );
   const activeIndex = presets.indexOf(active ?? '');
-  const add = (product: T) => {
+  const activeTotal = activeIndex >= 0 ? (queries[activeIndex].data?.total ?? 0) : 0;
+  // เกินที่ดึงมา = บอกจำนวนแบบทั้งหมดของรุ่น · ไม่เกิน = จำนวนแบบที่กดเลือกได้ในรายการ
+  const activeKindCount =
+    activeTotal > KIND_LIMIT ? activeTotal : activeIndex >= 0 ? choices[activeIndex].length : 0;
+  const add = (kind: T) => {
     if (disabled) return;
-    onAdd(product);
+    const unit = nextUnitOfKind(kind, excludeIds);
+    if (!unit) return;
+    onAdd(unit);
     setActive(null);
   };
 
@@ -66,12 +89,10 @@ export default function QuickBundlePicks<T extends BundleProduct>({
       <div className="flex flex-wrap gap-2" aria-label="ของแถมด่วน">
         {presets.map((label, index) => {
           const query = queries[index];
-          const selected = !!query.data?.products.some((p) => excludeIds.includes(p.id));
+          const total = query.data?.total ?? 0;
+          const selected = !!query.data?.kinds.some((kind) => hasSelectedUnit(kind, excludeIds));
           const empty =
-            !!branchId &&
-            query.isSuccess &&
-            choices[index].length === 0 &&
-            (query.data?.total ?? 0) <= 10;
+            !!branchId && query.isSuccess && choices[index].length === 0 && total <= KIND_LIMIT;
           return (
             <button data-ui-control="button"
               key={label}
@@ -83,7 +104,9 @@ export default function QuickBundlePicks<T extends BundleProduct>({
                   void query.refetch();
                   return;
                 }
-                if (choices[index].length === 1 && query.data?.total === 1) add(choices[index][0]);
+                const only = choices[index].length === 1 ? choices[index][0] : null;
+                // แบบเดียว ยังไม่เคยแถม = ใส่ให้เลย · แบบที่แถมไปแล้วต้องกดเพิ่มเองจากรายการ (ไม่เพิ่มเงียบ ๆ)
+                if (only && total === 1 && !hasSelectedUnit(only, excludeIds)) add(only);
                 else setActive(active === label ? null : label);
               }}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-input bg-background px-3 text-sm font-medium leading-snug hover:border-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
@@ -108,7 +131,7 @@ export default function QuickBundlePicks<T extends BundleProduct>({
       </div>
       {device && (
         <p className="text-xs text-muted-foreground leading-snug">
-          สำหรับ {device.brand} {device.model} · แสดงเฉพาะรุ่นที่ระบุว่ารองรับ
+          กดแล้วได้ของตรงรุ่น 1 ชิ้นทันที ไม่ต้องเลือกชิ้น
         </p>
       )}
       {!branchId && (
@@ -122,29 +145,29 @@ export default function QuickBundlePicks<T extends BundleProduct>({
           aria-label={`เลือก${active}`}
         >
           <p className="text-xs font-medium leading-snug">
-            เลือก{active}สำหรับ {device?.model} · ราคา 0 บาท
+            {`${active}สำหรับรุ่นนี้มี ${activeKindCount} แบบ เลือกแบบที่จะแถม`}
           </p>
-          {choices[activeIndex].map((product) => (
+          {choices[activeIndex].map((kind) => (
             <button
-              key={product.id}
+              key={kind.compatibleGroup?.key ?? kind.id}
               type="button"
               disabled={disabled}
-              onClick={() => add(product)}
+              onClick={() => add(kind)}
               className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 py-2 text-left text-sm leading-snug hover:border-primary disabled:opacity-50"
             >
-              <span className="min-w-0 break-words">
-                {product.name}
-                {product.imeiSerial && (
-                  <span className="block text-xs text-muted-foreground">{product.imeiSerial}</span>
-                )}
+              <span className="min-w-0 break-words">{kind.name}</span>
+              <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                เหลือ {remainingOfKind(kind, excludeIds)} ชิ้น
+                <Plus className="size-4 text-primary" aria-hidden />
               </span>
-              <Plus className="size-4 shrink-0 text-primary" aria-hidden />
             </button>
           ))}
           {choices[activeIndex].length === 0 && (
-            <p className="text-xs text-muted-foreground">ไม่มีรายการที่ยังไม่ได้เลือกในชุดนี้</p>
+            <p className="text-xs text-muted-foreground leading-snug">
+              ไม่มีรายการที่ยังไม่ได้เลือกในชุดนี้
+            </p>
           )}
-          {(queries[activeIndex].data?.total ?? 0) > 10 && (
+          {activeTotal > KIND_LIMIT && (
             <button
               type="button"
               disabled={disabled}
@@ -152,7 +175,7 @@ export default function QuickBundlePicks<T extends BundleProduct>({
                 onSearch(active!);
                 setActive(null);
               }}
-              className="min-h-11 text-sm text-primary hover:underline"
+              className="min-h-11 text-sm text-primary leading-snug hover:underline"
             >
               ค้นหา{active}เพิ่มเติมสำหรับรุ่นนี้
             </button>

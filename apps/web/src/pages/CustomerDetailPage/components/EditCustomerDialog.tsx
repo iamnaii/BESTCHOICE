@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 import { invalidateCustomerJourney } from '@/hooks/customer-journey/useCustomerJourney';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { FinanceLineStatusRow } from '@/components/customer/FinanceLineStatusRow';
+import { ShopAccessStatusRow } from '@/components/customer/ShopAccessStatusRow';
 import type { CustomerDetail, ReferenceData } from '../types';
 import { formControlClass, formLabelClass } from '@/components/ui/form-styles';
 
@@ -31,7 +32,7 @@ interface EditCustomerDialogProps {
   customer: CustomerDetail;
   open: boolean;
   onClose: () => void;
-  /** สิทธิ์ปุ่ม "ยกเลิกการผูก" LINE น้องเบส — หน้าส่ง canEdit ตัวเดียวกับที่เปิดฟอร์มนี้ (OWNER/BRANCH_MANAGER) · ไม่ส่ง = ซ่อน */
+  /** สิทธิ์ปุ่ม "ยกเลิกการผูก" LINE น้องเบส และ "ยกเลิกการเข้าระบบหน้าร้านทุกเครื่อง" — หน้าส่ง canEdit ตัวเดียวกับที่เปิดฟอร์มนี้ (OWNER/BRANCH_MANAGER) · ไม่ส่ง = ซ่อน */
   canUnlinkFinanceLine?: boolean;
 }
 
@@ -423,6 +424,11 @@ export default function EditCustomerDialog({
                   customerId={customer.id}
                   financeLine={customer.financeLine}
                   canUnlink={canUnlinkFinanceLine}
+                />
+                <ShopAccessStatusRow
+                  customerId={customer.id}
+                  shopAccount={customer.shopAccount}
+                  canRevoke={canUnlinkFinanceLine}
                 />
                 <div>
                   <label

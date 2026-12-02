@@ -8,6 +8,7 @@ import type {
 } from '@/pages/CustomersPage/types';
 import type { CustomerTagType } from '@/pages/CollectionsPage/hooks/useCustomerTags';
 import type { FinanceLineStatus } from '@/components/customer/FinanceLineStatusRow';
+import type { ShopAccountStatus } from '@/components/customer/ShopAccessStatusRow';
 
 export interface ReferenceData {
   prefix?: string;
@@ -32,6 +33,8 @@ export interface CustomerDetail {
   lineIdFinance: string | null;
   /** Task 27 — สถานะ LINE น้องเบสจากแถว OTP ที่ยังผูก (ไม่ใช่คอลัมน์ lineIdFinance) · API รุ่นก่อน Task 27 ไม่ส่ง */
   financeLine?: FinanceLineStatus;
+  /** CRM ก้อน 3 — เครื่องที่เข้าระบบหน้า "สัญญาของฉัน" ของเว็บร้าน (S1 ของแผน ข-2) · API ก่อน ข-1 ไม่ส่ง */
+  shopAccount?: ShopAccountStatus;
   lineIdShop: string | null;
   facebookLink: string | null;
   facebookName: string | null;

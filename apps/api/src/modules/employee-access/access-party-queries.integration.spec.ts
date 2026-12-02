@@ -17,6 +17,7 @@ import { ExecutionContext, INestApplication, ValidationPipe } from '@nestjs/comm
 import request from 'supertest';
 import { PermissionKey } from '@installment/shared';
 import { PrismaService } from '../../prisma/prisma.service';
+import { sessionPhoneHash } from '../shop-account/shop-account-session.util';
 import { AccessSnapshotService } from './access-snapshot.service';
 import { AccessResourceService } from './access-resource.service';
 import { AccessPolicyService } from './access-policy';
@@ -312,6 +313,26 @@ it('Task 27: managed customer read projects financeLine from the OTP row without
   expect(res.body.financeLine).toEqual({ verified: true, linkedAt: linkedAt.toISOString() });
   expect(res.body).not.toHaveProperty('lineLinks');
   expect(JSON.stringify(res.body)).not.toContain(lineUserId);
+});
+it('CRM ก้อน 3: managed customer read projects shopAccount without session hashes', async () => {
+  const id = await reader(['customers.read'], 'SHOP', [branchA]);
+  const phone = '09' + String(Date.now()).slice(-8);
+  const c = await customer({ phone });
+  const lastSeenAt = new Date('2026-11-30T03:00:00.000Z');
+  await db.shopAccountSession.create({
+    data: {
+      tokenHash: 'it-' + randomUUID(),
+      status: 'ACTIVE',
+      customerId: c.id,
+      phoneHash: sessionPhoneHash(phone),
+      expiresAt: new Date(Date.now() + 3_600_000),
+      lastSeenAt,
+    },
+  });
+  const res = await http('get', '/customers/' + c.id, undefined, id).expect(200);
+  expect(res.body.shopAccount).toEqual({ activeSessions: 1, lastSeenAt: lastSeenAt.toISOString() });
+  expect(res.body).not.toHaveProperty('shopAccountSessions');
+  expect(JSON.stringify(res.body)).not.toContain(sessionPhoneHash(phone)!);
 });
 it('masks both IDs without role fallback and never returns encrypted/hash fields', async () => {
   const res = await http('get', '/customers/' + queryCustomer).expect(200);
@@ -839,12 +860,13 @@ it('honors over-one-year absence against authorized purchases, not an old-row ex
   expect((await http('get', path, undefined, id).expect(200)).body.total).toBe(0);
 });
 
-it('reconciles exactly nine reviewed writer and six actual query registrations without catalog credit', () => {
+it('reconciles exactly ten reviewed writer and six actual query registrations without catalog credit', () => {
   expect(PARTY_QUERY_ROUTES).toHaveLength(6);
   // Task 27 — + CustomersController.unlinkFinanceLine (ปุ่ม "ยกเลิกการผูก" LINE น้องเบส)
-  expect(PARTY_WRITE_ROUTES).toHaveLength(9);
+  // CRM ก้อน 3 — + CustomersController.revokeShopAccountSessions (ยกเลิกเข้าระบบหน้าร้านทุกเครื่อง)
+  expect(PARTY_WRITE_ROUTES).toHaveLength(10);
   const routes = [...PARTY_WRITE_ROUTES, ...PARTY_QUERY_ROUTES];
-  expect(new Set(routes).size).toBe(15);
+  expect(new Set(routes).size).toBe(16);
   for (const route of routes) {
     expect(ACCESS_BOUNDARIES.has(route)).toBe(true);
     expect(ACCESS_POLICIES[route].classification).toBe('staff');

@@ -200,8 +200,9 @@ export type ShopGfinQuoteResult =
 
 /**
  * เพดานที่ 1 ของเงินดาวน์เรท 2 = 90% ของราคาขายเรท 2 ปัดลงหลักร้อย (สเปค 2026-11-30 หัวข้อ 4)
- * เพดานที่ 2 = `maxDownPct`% ของราคาส่ง − ส่วนลดดาวน์ ปัดลงหลักร้อย (ดู `computeShopGfinQuote`) — ใช้ตัวที่ต่ำกว่า
- * ด้วยค่าตั้งปัจจุบัน (maxDownPct 80) เพดานที่ 2 ต่ำกว่าเสมอ
+ * เพดานที่ 2 = `maxDownPct`% ของราคาส่ง − ส่วนลดดาวน์ที่ใช้ ปัดลงหลักร้อย (ดู `computeShopGfinQuote`) — ใช้ตัวที่ต่ำกว่า
+ * ด้วยค่าตั้งปัจจุบัน (maxDownPct 80) เพดานที่ 2 ต่ำกว่าเกือบทุกเครื่อง · ยกเว้นเครื่องฟรีดาวน์ที่ราคาขายต่ำกว่า
+ * (0.8 − ดาวน์ขั้นต่ำ%) ÷ 0.9 ของราคาส่ง (ขั้นต่ำ 30% ≈ 56%) — ตั้งแต่ส่วนลดถูกตรึงที่ดาวน์ขั้นต่ำ (สเปค 2026-12-01)
  */
 const MAX_RATE2_DOWN_RATIO = new Decimal('0.90');
 
@@ -217,11 +218,15 @@ function floorToStep(amount: Decimal): Decimal {
  *   ตัวเดียวกับค่าตั้งต้น (ดาวน์เท่ากันได้ค่างวดเท่ากัน) · `atMinimum` = เงินที่ส่ง **น้อยกว่า** ดาวน์ขั้นต่ำ
  * - `downPct` เป็นสัดส่วน (0.30) — ต่ำกว่าขั้นต่ำถูกยกขึ้น + `atMinimum` · เกินเพดาน GFIN ตรึงที่ `maxDownPct`
  * - ไม่ส่งทั้งคู่ = ดาวน์ขั้นต่ำ
+ * โหมดบาท: ดาวน์ที่แจ้ง GFIN = เงินที่วาง + ส่วนลดดาวน์ที่ใช้ · **ส่วนลดดาวน์ที่ใช้ = ต่ำกว่าของ ส่วนลดดาวน์ กับ
+ * ดาวน์ตามสูตรของแผนขั้นต่ำ** (คำตัดสินเจ้าของ 2026-12-01 — เครื่องฟรีดาวน์: เงินที่ใส่ลดยอดจัด 1:1 ·
+ * เครื่องอื่นส่วนลดต่ำกว่าขั้นต่ำ ⇒ ผลเดิม)
  * เพดานของเงินที่ลูกค้าวาง (โหมดบาท) = ตัวที่ต่ำกว่าของ (1) 90% ของราคาขายเรท 2 ปัดลงหลักร้อย และ
- * (2) เพดานดาวน์ของ GFIN: ดาวน์ที่แจ้ง GFIN (= เงินที่วาง + ส่วนลดดาวน์) ไม่เกิน `settings.maxDownPct`% ของราคาส่ง
+ * (2) เพดานดาวน์ของ GFIN: ดาวน์ที่แจ้ง GFIN ไม่เกิน `settings.maxDownPct`% ของราคาส่ง
  * — ปัดลงหลักร้อย (หน้า GFIN / GfinPanel ของพนักงานรับได้ไม่เกินนี้ ⇒ ค่างวดที่หน้าร้านโชว์ต้องทำสัญญาได้จริง)
- * สรุป: เพดานเรท 2 = ต่ำกว่าของ (ก) 90% ของราคาขายเรท 2 ปัดลงหลักร้อย กับ (ข) `maxDownPct`% ของราคาส่ง − ส่วนลดดาวน์
- * ปัดลงหลักร้อย — ด้วยค่าตั้งปัจจุบัน (ข) ต่ำกว่าเสมอ
+ * สรุป: เพดานเรท 2 = ต่ำกว่าของ (ก) 90% ของราคาขายเรท 2 ปัดลงหลักร้อย กับ (ข) `maxDownPct`% ของราคาส่ง
+ * − ส่วนลดดาวน์ที่ใช้ ปัดลงหลักร้อย — ด้วยค่าตั้งปัจจุบัน (ข) ต่ำกว่าเกือบทุกเครื่อง (ข้อยกเว้นดู `MAX_RATE2_DOWN_RATIO`)
+ * โหมด `downPct` (เว็บรุ่นเก่า) คงสูตรเดิม — บวกส่วนลดเต็ม
  * ผลลัพธ์ไม่มีราคาส่ง/ส่วนลดดาวน์ (ห้ามออกหน้าร้าน)
  */
 export function computeShopGfinQuote(
@@ -238,7 +243,7 @@ export function computeShopGfinQuote(
   const factor = input.factor;
   if (!factor) return { ok: false, reason: 'no_rate_factor' };
 
-  const calc = (down: { downPct?: Decimal; customerDownAmount?: Decimal }) =>
+  const calc = (down: { downPct?: Decimal; customerDownAmount?: Decimal; minDownPct?: Decimal }) =>
     calcGfinInstallment({
       installmentPrice: input.salePrice,
       product: {
@@ -258,7 +263,8 @@ export function computeShopGfinQuote(
       rateFactor: factor,
     });
 
-  const atMin = calc({ downPct: plan.minDownPct });
+  // ส่ง minDownPct ด้วย — ที่ดาวน์ขั้นต่ำผลเท่าเดิม แต่ได้ downDiscountApplied ไว้คิดเพดาน
+  const atMin = calc({ downPct: plan.minDownPct, minDownPct: plan.minDownPct });
   if (!atMin.isValid) return { ok: false, reason: 'invalid', errors: atMin.errors };
 
   let result = atMin;
@@ -268,18 +274,20 @@ export function computeShopGfinQuote(
   if (input.downAmount !== undefined) {
     const cap90 = floorToStep(input.salePrice.mul(MAX_RATE2_DOWN_RATIO));
     // ราคาส่งและส่วนลดดาวน์ไม่ขึ้นกับเงินดาวน์ — ใช้ของแผนขั้นต่ำ
-    const capGfin = floorToStep(atMin.gfinSubmitPrice.mul(maxDownRatio).sub(atMin.downDiscount));
+    // ส่วนลดที่บวกเข้าดาวน์ที่แจ้ง GFIN ไม่เกินดาวน์ตามสูตรของแผนขั้นต่ำ (เครื่องฟรีดาวน์ — สเปค 2026-12-01)
+    // ค่าจาก calcGfinInstallment เอง (minDownPct เดียวกับการคิดด้านล่าง) ⇒ เพดานกับดาวน์ที่แจ้งจริงตรงกันเสมอ
+    const capGfin = floorToStep(atMin.gfinSubmitPrice.mul(maxDownRatio).sub(atMin.downDiscountApplied));
     const target = Decimal.min(roundUpToStep(new Decimal(input.downAmount)), cap90, capGfin);
     // เพดานไม่สูงกว่าแผนขั้นต่ำเกิดได้: ดาวน์ขั้นต่ำ (ค่าตั้งส่วนกลางหรือกติการายรุ่น — ตั้งได้ถึง 80% เท่า maxDownPct)
     // ชนเพดาน GFIN · หรือ 90% ของราคาขายเรท 2 ต่ำกว่าดาวน์ขั้นต่ำ — ถ้าเกิด = แผนขั้นต่ำ
     if (target.lte(atMin.downAmountActual)) {
       atMinimum = new Decimal(input.downAmount).lt(atMin.downAmountActual);
     } else {
-      result = calc({ customerDownAmount: target });
-      if (!result.isValid) return { ok: false, reason: 'invalid', errors: result.errors };
+      result = calc({ customerDownAmount: target, minDownPct: plan.minDownPct });
       if (result.financedAmount.lte(0)) {
         return { ok: false, reason: 'invalid', errors: ['เงินดาวน์ต้องน้อยกว่าราคาขาย'] };
       }
+      if (!result.isValid) return { ok: false, reason: 'invalid', errors: result.errors };
     }
   } else if (input.downPct !== undefined) {
     // เพดานเดียวกับโหมดบาท: % ที่แจ้ง GFIN ไม่เกิน maxDownPct
@@ -352,7 +360,7 @@ export function shopGfinSalePrice(p: {
  * แผนเรท 2 ที่การ์ดหน้ารวมแสดง — ดาวน์/ค่างวดปัดขึ้นเป็นบาทเต็ม (แบบเดียวกับเรท 1 บนการ์ด)
  * ข้อสังเกตเรื่องคำนวณราคาขายเรท 2 กลับ: ดู `toStorefrontPreview` (installment-preview.service.ts) — หน้ารวมตอนนี้คืน
  * ค่างวดที่เงิน X ของทุกการ์ดในคำขอเดียว ⇒ ข้อเดียวกันใช้ได้ทีละหลายเครื่อง · เรื่องที่รอเจ้าของตัดสินครอบทั้งสองที่
- * ที่ X สูง ดาวน์เรท 2 ของการ์ด = เพดาน (ข) จึงเผย `0.8 × ราคาส่ง − ส่วนลดดาวน์` ต่อการ์ด — กลุ่มเดียวกับหมายเหตุใน
+ * ที่ X สูง ดาวน์เรท 2 ของการ์ด = เพดาน (ข) จึงเผย `0.8 × ราคาส่ง − ส่วนลดดาวน์ที่ใช้` ต่อการ์ด — กลุ่มเดียวกับหมายเหตุใน
  * `toStorefrontPreview` (มีอยู่เดิมผ่าน `downPct`) และอยู่ในเรื่องที่รอเจ้าของตัดสิน
  */
 export interface CardRate2 {

@@ -1,3 +1,4 @@
+import { CUSTOMER_RECEIPT_TYPE_LABELS } from '@installment/shared';
 /**
  * ป้ายของรายการใบเสร็จ (หน้ารับชำระ → แท็บใบเสร็จ · หน้าตรวจสอบใบเสร็จ).
  * ใบค่างวดที่ระบบออกใช้ประเภท INSTALLMENT (PAYMENT = ใบรุ่นเก่า).
@@ -32,11 +33,11 @@ export const LIFF_RECEIPT_TYPE_LABELS: Record<
   string,
   { label: string; variant: 'success' | 'info' | 'secondary' }
 > = {
-  INSTALLMENT: { label: 'ค่างวด', variant: 'success' },
-  PAYMENT: { label: 'ค่างวด', variant: 'success' },
-  DOWN_PAYMENT: { label: 'เงินดาวน์', variant: 'info' },
-  EARLY_PAYOFF: { label: 'ปิดยอด', variant: 'info' },
-  CREDIT_NOTE: { label: 'ใบลดหนี้', variant: 'secondary' },
-  RESCHEDULE_FEE: { label: 'ปรับดิว', variant: 'info' },
-  ADVANCE_SURPLUS: { label: 'เงินรับล่วงหน้า', variant: 'info' },
+  INSTALLMENT: { label: CUSTOMER_RECEIPT_TYPE_LABELS.INSTALLMENT, variant: 'success' },
+  PAYMENT: { label: CUSTOMER_RECEIPT_TYPE_LABELS.PAYMENT, variant: 'success' },
+  DOWN_PAYMENT: { label: CUSTOMER_RECEIPT_TYPE_LABELS.DOWN_PAYMENT, variant: 'info' },
+  EARLY_PAYOFF: { label: CUSTOMER_RECEIPT_TYPE_LABELS.EARLY_PAYOFF, variant: 'info' },
+  CREDIT_NOTE: { label: CUSTOMER_RECEIPT_TYPE_LABELS.CREDIT_NOTE, variant: 'secondary' },
+  RESCHEDULE_FEE: { label: CUSTOMER_RECEIPT_TYPE_LABELS.RESCHEDULE_FEE, variant: 'info' },
+  ADVANCE_SURPLUS: { label: CUSTOMER_RECEIPT_TYPE_LABELS.ADVANCE_SURPLUS, variant: 'info' },
 };

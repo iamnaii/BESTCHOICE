@@ -61,6 +61,10 @@ import {
   FINANCE_LINE_STATUS_SELECT,
   withFinanceLineStatus,
 } from '../../line-oa/services/otp-verified-customer';
+import {
+  shopAccountStatusInclude,
+  withShopAccountStatus,
+} from '../../shop-account/shop-account-status';
 import { paginatedResponse } from '../../../common/helpers/pagination.helper';
 import { decryptPII, isEncrypted } from '../../../utils/crypto.util';
 import { decryptReferencesJson } from '../../../utils/pii.util';
@@ -1270,6 +1274,8 @@ export class CustomerQueryService {
         referredBy: { select: { id: true, name: true, phone: true } },
         // Task 27 — สถานะ LINE น้องเบส (การเงิน) ของฟอร์มแก้ไขลูกค้า = แถว OTP ที่ยังผูก (ไม่ใช่คอลัมน์) · U-id ถูกตัดก่อนตอบ
         ...FINANCE_LINE_STATUS_SELECT,
+        // CRM ก้อน 3 — แถว "เข้าระบบหน้าร้าน" (จำนวนเครื่องที่ใช้อยู่ + ใช้ล่าสุด) · relation ดิบถูกตัดก่อนตอบ (withShopAccountStatus)
+        ...shopAccountStatusInclude(),
       },
     });
     if (!customer || customer.deletedAt) throw new NotFoundException('ไม่พบลูกค้า');
@@ -1292,7 +1298,7 @@ export class CustomerQueryService {
       }
     }
     const result = {
-      ...withFinanceLineStatus(decrypted),
+      ...withShopAccountStatus(withFinanceLineStatus(decrypted)),
       ...(plan
         ? {
             warrantyContracts: await plan.warrantyContracts(id),

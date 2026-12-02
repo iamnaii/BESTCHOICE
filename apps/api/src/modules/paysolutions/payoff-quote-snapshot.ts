@@ -19,6 +19,9 @@ export const PAYOFF_ELIGIBLE_CONTRACT_STATUSES: readonly string[] = [
   'DEFAULT',
 ];
 
+/** ข้อความลูกค้าเมื่อสัญญาไม่อยู่ในสถานะที่ปิดยอดได้ — LINE (intent) และหน้าร้านใช้ตัวเดียวกัน */
+export const PAYOFF_NOT_ELIGIBLE_MESSAGE = 'สัญญานี้ไม่สามารถปิดยอดก่อนกำหนดได้';
+
 export const PAYOFF_QUOTE_SNAPSHOT_VERSION = 1;
 
 /**

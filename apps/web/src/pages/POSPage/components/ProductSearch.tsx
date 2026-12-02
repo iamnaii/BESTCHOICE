@@ -1,4 +1,3 @@
-import { DeviceDisclosureSummary } from '@/components/product/DeviceDisclosureSummary';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
@@ -10,6 +9,7 @@ import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from '@/
 import api, { getErrorMessage } from '@/lib/api';
 import type { Product } from '../types';
 import { describeScanBlock, isScanCandidate, scanIdLabel, type ScanBlockMessage, type ScanOutcome } from '../scanOutcome';
+import { formatDeviceCode, formatDeviceTitle } from '../deviceLine';
 
 const inputClass =
   'w-full min-h-11 bg-background px-3 py-2 border border-input rounded-lg text-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-[3px] focus-visible:ring-offset-background';
@@ -25,6 +25,21 @@ interface ProductSearchProps {
   onClearProduct: () => void;
   // Bundle exclusion
   bundleProductIds: string[];
+  /** More than one active branch → the code line ends with the device's branch name (spec 4.9). */
+  showBranch: boolean;
+}
+
+/** "รุ่น · ความจุ · สี" over "IMEI: …" — the only facts a POS device row shows (spec 4.3). */
+function DeviceLine({ product, showBranch }: { product: Product; showBranch: boolean }) {
+  const code = formatDeviceCode(product, showBranch ? product.branch?.name : undefined);
+  return (
+    <span className="block min-w-0 break-words leading-snug">
+      <span className="block text-sm font-medium text-foreground">
+        {formatDeviceTitle(product)}
+      </span>
+      {code && <span className="block text-xs text-muted-foreground tabular-nums">{code}</span>}
+    </span>
+  );
 }
 
 /**
@@ -42,6 +57,7 @@ export default function ProductSearch({
   onSelectProduct,
   onClearProduct,
   bundleProductIds,
+  showBranch,
 }: ProductSearchProps) {
   const debouncedProductSearch = useDebounce(productSearch);
   const [deviceOrigin, setDeviceOrigin] = useState('');
@@ -59,6 +75,7 @@ export default function ProductSearch({
         params: {
           search: debouncedProductSearch || undefined,
           status: 'IN_STOCK',
+          inventoryScope: 'devices',
           limit: debouncedProductSearch ? '10' : '4',
           deviceOrigin: deviceOrigin || undefined,
         },
@@ -128,7 +145,7 @@ export default function ProductSearch({
       {/* Product Selection */}
       <Card className="border-border/60 shadow-sm">
         <CardHeader>
-          <div className="text-sm font-semibold text-foreground">1. เลือกสินค้า</div>
+          <div className="text-sm font-semibold leading-snug text-foreground">1. สินค้า</div>
         </CardHeader>
         <CardContent>
           {selectedProduct ? (
@@ -147,32 +164,7 @@ export default function ProductSearch({
                 </Alert>
               )}
               <div className="flex items-start justify-between gap-2 bg-muted rounded-lg p-3">
-                <div className="min-w-0 break-words">
-                  <div className="text-sm font-medium">
-                    {selectedProduct.brand} {selectedProduct.model}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    {selectedProduct.imeiSerial && (
-                      <span className="font-mono">IMEI: {selectedProduct.imeiSerial}</span>
-                    )}
-                    {selectedProduct.branch && (
-                      <span className="ml-2">| {selectedProduct.branch.name}</span>
-                    )}
-                  </div>
-                  <DeviceDisclosureSummary product={selectedProduct} />
-                  {selectedProduct.prices.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mt-1">
-                      {selectedProduct.prices.map((p) => (
-                        <span
-                          key={p.id}
-                          className={`text-xs px-2 py-0.5 rounded ${p.isDefault ? 'bg-primary/10 text-primary' : 'bg-secondary text-muted-foreground'}`}
-                        >
-                          {p.label}: {parseFloat(p.amount).toLocaleString()}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <DeviceLine product={selectedProduct} showBranch={showBranch} />
                 <button
                   onClick={() => {
                     setScanState(null);
@@ -252,22 +244,7 @@ export default function ProductSearch({
                         onClick={() => handlePickFromList(p)}
                         className="w-full min-h-11 text-left px-3 py-3 hover:bg-muted/50 leading-snug break-words"
                       >
-                        <div className="text-sm font-medium">
-                          {p.brand} {p.model}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          <DeviceDisclosureSummary product={p} />
-                          {p.imeiSerial && <span className="font-mono">IMEI: {p.imeiSerial}</span>}
-                          <span className="ml-2">{p.branch?.name}</span>
-                          {(() => {
-                            const defaultPrice = p.prices.find((pr) => pr.isDefault);
-                            return defaultPrice ? (
-                              <span className="ml-2 text-primary font-medium">
-                                {parseFloat(defaultPrice.amount).toLocaleString()} ฿
-                              </span>
-                            ) : null;
-                          })()}
-                        </div>
+                        <DeviceLine product={p} showBranch={showBranch} />
                       </button>
                     ))
                   ) : (

@@ -16,6 +16,7 @@ import { AccessSalesProjectionService } from './access-sales-projection.service'
 import { currentDomainAccess } from './access-execution-context';
 
 export const SALES_BOUNDARY_ROUTES = [
+  'gfinQuote',
   'findAll',
   'exportRows',
   'getSalespersons',
@@ -242,6 +243,7 @@ export class AccessSalesBoundaries implements OnModuleInit {
           'salespersonId',
           'contractStatus',
           'includeVoided',
+          'includeHistory',
           'ownerShopSales',
           'asOf',
           'missingCost',

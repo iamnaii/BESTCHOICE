@@ -588,3 +588,130 @@ describe('contact-click listener', () => {
     expect(gaEvents('contact')).toHaveLength(0);
   });
 });
+
+describe('หน้า "สัญญาของฉัน" (CRM ก้อน 3 — ไม่โหลดและไม่ยิงตัวติดตามโฆษณา)', () => {
+  afterEach(() => {
+    window.history.pushState({}, '', '/');
+  });
+
+  test('เปิดหน้าสัญญาโดยตรง (ยินยอมแล้ว + มี ID) → ไม่มีสคริปต์ตัวติดตาม', async () => {
+    window.history.pushState({}, '', '/contract/verify');
+    storeConsent(true, true);
+    await start();
+    await flush();
+    expect(gaScripts()).toHaveLength(0);
+    expect(fbScripts()).toHaveLength(0);
+    expect(window.gtag).toBeUndefined();
+    expect(window.fbq).toBeUndefined();
+  });
+
+  test('ตัวติดตามโหลดจากหน้าร้านแล้ว — บนหน้าสัญญา track() และการกดลิงก์โทรไม่ส่งอะไร', async () => {
+    storeConsent(true, true);
+    const { analytics } = await start();
+    window.history.pushState({}, '', '/contract');
+    const before = { ga: gaEvents('contact').length, fb: fbTracks('Contact').length };
+
+    analytics.track({ name: 'contact', channel: 'phone' });
+    const link = document.createElement('a');
+    link.href = 'tel:0631346356';
+    link.addEventListener('click', (event) => event.preventDefault()); // กัน jsdom "Not implemented: navigation"
+    document.body.appendChild(link);
+    link.click();
+
+    expect(gaEvents('contact')).toHaveLength(before.ga);
+    expect(fbTracks('Contact')).toHaveLength(before.fb);
+  });
+
+  test('syncAnalyticsForRoute: เข้าหน้าสัญญาขณะตัวติดตามโหลดอยู่ (เช่นปุ่มย้อนกลับ) → reload หน้า', async () => {
+    storeConsent(true, true);
+    const { analytics } = await start();
+    expect(gaScripts()).toHaveLength(1);
+    window.history.pushState({}, '', '/contract');
+
+    analytics.syncAnalyticsForRoute('/contract');
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  test('syncAnalyticsForRoute: ออกจากหน้าสัญญากลับหน้าร้าน (ยินยอม + มี ID) → โหลดหน้าใหม่ทั้งหน้า ไม่โหลดตัวติดตามเข้า document เดิม', async () => {
+    window.history.pushState({}, '', '/contract');
+    storeConsent(true, false);
+    const { analytics } = await start();
+    analytics.syncAnalyticsForRoute('/contract');
+    expect(gaScripts()).toHaveLength(0);
+
+    window.history.pushState({}, '', '/products');
+    analytics.syncAnalyticsForRoute('/products');
+
+    // ประวัติของ document นี้มี /contract — โหลด GA/Meta ที่นี่ = กดย้อนกลับแล้วตัวติดตามส่ง page view ของ /contract (review M1)
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(gaScripts()).toHaveLength(0);
+  });
+
+  test('เปิดที่หน้าสัญญา (init เห็น portalSeen) แล้วไปหน้าร้านโดยไม่เคย sync หน้าสัญญา → reload และคืน true', async () => {
+    window.history.pushState({}, '', '/contract');
+    storeConsent(true, true);
+    const { analytics } = await start();
+    window.history.pushState({}, '', '/products');
+
+    expect(analytics.syncAnalyticsForRoute('/products')).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  test('syncAnalyticsForRoute คืน true เฉพาะเมื่อ reload', async () => {
+    storeConsent(true, false);
+    const { analytics } = await start();
+    expect(analytics.syncAnalyticsForRoute('/products')).toBe(false);
+    window.history.pushState({}, '', '/contract');
+    expect(analytics.syncAnalyticsForRoute('/contract')).toBe(true);
+  });
+
+  test('ออกจากหน้าสัญญาโดยยังไม่ยินยอม → ไม่ reload · ยินยอมทีหลังบนหน้าร้าน → reload แทนการโหลดเข้า document เดิม', async () => {
+    window.history.pushState({}, '', '/contract');
+    const { analytics, consent } = await start();
+    analytics.syncAnalyticsForRoute('/contract');
+    window.history.pushState({}, '', '/products');
+    analytics.syncAnalyticsForRoute('/products');
+    expect(reload).not.toHaveBeenCalled();
+
+    consent.saveConsent({ analytics: true, marketing: true });
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(gaScripts()).toHaveLength(0);
+    expect(fbScripts()).toHaveLength(0);
+  });
+
+  test('ยินยอมบนหน้าสัญญา → ไม่โหลด ไม่ reload (รอออกจากหน้าสัญญา)', async () => {
+    window.history.pushState({}, '', '/contract/verify');
+    const { analytics, consent } = await start();
+    analytics.syncAnalyticsForRoute('/contract/verify');
+
+    consent.saveConsent({ analytics: true, marketing: true });
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(gaScripts()).toHaveLength(0);
+    expect(fbScripts()).toHaveLength(0);
+  });
+
+  test('document ที่ไม่เคยแสดงหน้าสัญญา → เปลี่ยนเส้นทางในหน้าร้านไม่ reload (พฤติกรรมเดิม)', async () => {
+    storeConsent(true, false);
+    const { analytics } = await start();
+    analytics.syncAnalyticsForRoute('/');
+    window.history.pushState({}, '', '/products');
+    analytics.syncAnalyticsForRoute('/products');
+
+    expect(gaScripts()).toHaveLength(1);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  test('syncAnalyticsForRoute ก่อน initAnalytics = ไม่ทำอะไร', async () => {
+    storeConsent(true, true);
+    const { analytics } = await load();
+
+    analytics.syncAnalyticsForRoute('/contract');
+    analytics.syncAnalyticsForRoute('/products');
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(gaScripts()).toHaveLength(0);
+  });
+});

@@ -93,6 +93,7 @@ export class ProductsController {
       search, branchId, status, category, brand, supplierId, model, storage,
       deviceOrigin,
       compatibleWithProductId,
+      groupCompatible: pagination.groupCompatible === 'true',
       page: pagination.page,
       limit: pagination.limit,
     });

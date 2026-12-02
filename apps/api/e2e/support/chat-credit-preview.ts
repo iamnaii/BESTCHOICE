@@ -92,7 +92,9 @@ import { ContractDocumentsController } from '../../src/modules/contracts/contrac
 import { ContractFileAccessGuard } from '../../src/modules/contracts/contract-file-access.guard';
 import { seedPreviewDocuments } from './preview-documents-fixture';
 import { SettingsFlagsService } from '../../src/modules/settings/services/settings-flags.service';
-import { previewBookings, previewPos, seedPreviewExternalFinanceSale, seedPreviewSales } from './preview-sales-fixture';
+import { previewBookings, previewPos, seedPreviewExternalFinanceSale, seedPreviewSales, seedPreviewGfinPos } from './preview-sales-fixture';
+import { previewGfinSale } from '../../src/modules/sales/services/gfin-sale-quote';
+import { GfinSaleQuoteDto } from '../../src/modules/sales/dto/gfin-sale-quote.dto';
 import { CreateSaleDto } from '../../src/modules/sales/dto/sale.dto';
 import { SalesQueryService } from '../../src/modules/sales/services/sales-query.service';
 import { SalesListQueryDto } from '../../src/modules/sales/dto/sales-list-query.dto';
@@ -458,6 +460,7 @@ class PreviewController {
   @Get('sales/top-products') topProducts() { return salesQuery.getTopSellingProducts(actor); }
   @Get('sales') sales(@Query() query: SalesListQueryDto) { return salesQuery.findAll(query, actor); }
   @Post('sales') createPosSale(@Body() dto: CreateSaleDto) { return posSales.create(dto, actor.id, actor.role); }
+  @Post('sales/gfin-quote') gfinQuote(@Body() dto: GfinSaleQuoteDto) { return previewGfinSale(db, dto, actor); }
   @Get('external-finance/companies') financeCompanies() { return db.externalFinanceCompany.findMany({ where: { isActive: true } }); }
   @Get('sales/config') config() { return loadInstallmentConfig(db); }
   @Get('sales/:id') sale(@Param('id') id: string) { return salesQuery.findOne(id, actor); }
@@ -681,6 +684,7 @@ async function main() {
   previewActors.branchManager = { id: staff.id, role: staff.role, branchId: staff.branchId, accessibleCompanies: staff.accessibleCompanies };
   const salesFixture = await seedPreviewSales(db, actor);
   await seedPreviewExternalFinanceSale(db, actor.id);
+  await seedPreviewGfinPos(db);
   await db.systemConfig.upsert({where:{key:'chat_analytics_v2_enabled'},create:{key:'chat_analytics_v2_enabled',value:'true'},update:{value:'true',deletedAt:null}});
   const chatWorkRooms = await seedChatWork(db, manager, actor.id);
   const facebookComments = await previewFacebookComments(db, actor.id);

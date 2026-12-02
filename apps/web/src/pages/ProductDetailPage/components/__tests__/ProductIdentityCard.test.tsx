@@ -70,6 +70,8 @@ describe('ProductIdentityCard', () => {
     );
     expect(screen.getByRole('heading', { name: 'Apple iPhone 15' })).toBeInTheDocument();
     expect(screen.getByText('128GB')).toBeInTheDocument();
+    // สีอังกฤษต่อชื่อไทยในวงเล็บ (colorDisplayName — คำตัดสินเจ้าของ 2 ธ.ค. 2569)
+    expect(screen.getByText('Black (สีดำ)')).toBeInTheDocument();
     expect(screen.getByText('มือถือใหม่')).toBeInTheDocument();
     expect(screen.getByText('ประกันร้าน 7 วัน')).toBeInTheDocument();
     expect(screen.getByText('356789104567890')).toBeInTheDocument();

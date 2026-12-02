@@ -1,22 +1,33 @@
+import { colorDisplayName } from '@installment/shared';
 import { cn } from '@/lib/utils';
 
 /* ─── Predefined variants for Apple products (BESTCHOICE) ─── */
 
-export const IPHONE_COLORS = [
-  { value: 'Black', label: 'ดำ', hex: '#1d1d1f' },
-  { value: 'White', label: 'ขาว', hex: '#f5f5f7' },
-  { value: 'Blue', label: 'น้ำเงิน', hex: '#4169a5' },
-  { value: 'Red', label: 'แดง', hex: '#c41e3a' },
-  { value: 'Green', label: 'เขียว', hex: '#4a6741' },
-  { value: 'Purple', label: 'ม่วง', hex: '#7b6e8d' },
-  { value: 'Yellow', label: 'เหลือง', hex: '#f9e200' },
-  { value: 'Pink', label: 'ชมพู', hex: '#f9c2cb' },
-  { value: 'Natural Titanium', label: 'ไทเทเนียม', hex: '#a8a49d' },
-  { value: 'Blue Titanium', label: 'ไทเทเนียมน้ำเงิน', hex: '#3d4654' },
-  { value: 'Black Titanium', label: 'ไทเทเนียมดำ', hex: '#3a3a3c' },
-  { value: 'White Titanium', label: 'ไทเทเนียมขาว', hex: '#e3dcd2' },
-  { value: 'Desert Titanium', label: 'ไทเทเนียมทะเลทราย', hex: '#c4a882' },
+const IPHONE_COLOR_SWATCHES = [
+  { value: 'Black', hex: '#1d1d1f' },
+  { value: 'White', hex: '#f5f5f7' },
+  { value: 'Blue', hex: '#4169a5' },
+  { value: 'Red', hex: '#c41e3a' },
+  { value: 'Green', hex: '#4a6741' },
+  { value: 'Purple', hex: '#7b6e8d' },
+  { value: 'Yellow', hex: '#f9e200' },
+  { value: 'Pink', hex: '#f9c2cb' },
+  { value: 'Natural Titanium', hex: '#a8a49d' },
+  { value: 'Blue Titanium', hex: '#3d4654' },
+  { value: 'Black Titanium', hex: '#3a3a3c' },
+  { value: 'White Titanium', hex: '#e3dcd2' },
+  { value: 'Desert Titanium', hex: '#c4a882' },
 ];
+
+/**
+ * ตัวเลือกสี — `value` = ชื่อสีอังกฤษ (ค่าที่บันทึกลง `product.color` ห้ามเปลี่ยน) ·
+ * `label` = "Black (สีดำ)" จากตารางกลาง `COLOR_THAI_NAMES` ผ่าน `colorDisplayName`
+ * (คำตัดสินเจ้าของ 2 ธ.ค. 2569 — ชื่อไทยแก้ที่ตารางเดียวใน packages/shared)
+ */
+export const IPHONE_COLORS = IPHONE_COLOR_SWATCHES.map((c) => ({
+  ...c,
+  label: colorDisplayName(c.value) ?? c.value,
+}));
 
 export const STORAGE_OPTIONS = [
   '64GB', '128GB', '256GB', '512GB', '1TB',

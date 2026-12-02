@@ -1,6 +1,7 @@
 import { Prisma, type SaleType } from '@prisma/client';
 import { findActivationPostedAt } from '../journal/input-vat/installment-input-vat.claim';
 import { catalogItem, STAFF_NOTIFY_RULES_KEY } from './staff-event-catalog';
+import { staffDisplayName } from '@installment/shared';
 
 export type ShopSaleEventKind = 'SALE' | 'VOID';
 
@@ -45,7 +46,7 @@ export async function recordShopSaleEvent(
     id: true, createdAt: true, saleNumber: true, saleType: true, contractId: true,
     branchId: true, branch: { select: { name: true, company: { select: { companyCode: true } } } },
     product: { select: deviceFields }, bundleProductIds: true, netAmount: true, shopSaleAdjustment: true,
-    salesperson: { select: { name: true } },
+    salesperson: { select: { name: true, nickname: true } },
   } });
   if (sale?.branch?.company?.companyCode !== 'SHOP') return;
 
@@ -71,11 +72,11 @@ export async function recordShopSaleEvent(
     const soldAt = kind === 'SALE' ? occurredAt : sale.saleType === 'INSTALLMENT' && sale.contractId
       ? await findActivationPostedAt(tx, sale.contractId) : sale.createdAt;
     snapshot = { branch: sale.branch.name, receipt: sale.saleNumber, method: sale.saleType, devices,
-      seller: sale.salesperson.name, actor: '', soldAt: soldAt?.toISOString() ?? null };
+      seller: staffDisplayName(sale.salesperson), actor: '', soldAt: soldAt?.toISOString() ?? null };
   }
   if (kind === 'VOID') {
-    const actor = actorId ? await tx.user.findUnique({ where: { id: actorId }, select: { name: true } }) : null;
-    snapshot = { ...snapshot, actor: actor?.name ?? '—' };
+    const actor = actorId ? await tx.user.findUnique({ where: { id: actorId }, select: { name: true, nickname: true } }) : null;
+    snapshot = { ...snapshot, actor: staffDisplayName(actor) || '—' };
     await tx.shopSaleEvent.updateMany({ where: { saleId: sale.id, kind: 'SALE', status: 'PENDING' },
       data: { status: 'SKIPPED', detail: 'voided' } });
   }

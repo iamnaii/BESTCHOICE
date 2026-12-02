@@ -19,6 +19,7 @@ import { RoomManagerService } from '../chat-engine/services/room-manager.service
 import { PresenceService } from './services/presence.service';
 import { CollisionDetectionService } from './services/collision-detection.service';
 import { LeadScoringService } from './services/lead-scoring.service';
+import { staffDisplayName } from '@installment/shared';
 
 /**
  * Staff Chat WebSocket Gateway — the /chat namespace.
@@ -105,11 +106,11 @@ export class StaffChatGateway implements OnGatewayConnection, OnGatewayDisconnec
     // deactivated/deleted users (whose token may still be unexpired). Wrapped in
     // its own try/catch so a DB blip can't become an unhandled rejection that
     // crashes the process — fail closed (reject the socket) on any DB error.
-    let user: { isActive: boolean; name: string; role: string } | null = null;
+    let user: { isActive: boolean; name: string; nickname: string | null; role: string } | null = null;
     try {
       user = await this.prisma.user.findUnique({
         where: { id: userId },
-        select: { isActive: true, name: true, role: true },
+        select: { isActive: true, name: true, nickname: true, role: true },
       });
     } catch (err) {
       this.logger.error(`[WS] DB error during connect user check (${userId})`, err);
@@ -121,7 +122,7 @@ export class StaffChatGateway implements OnGatewayConnection, OnGatewayDisconnec
       client.disconnect();
       return;
     }
-    userName = user.name ?? userName;
+    userName = staffDisplayName(user) || userName;
     (client as any).userName = userName;
     (client as any).role = user.role;
 

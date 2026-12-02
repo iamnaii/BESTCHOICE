@@ -6,6 +6,7 @@ import { AuditService } from '../audit/audit.service';
 import { LineOaService } from '../line-oa/line-oa.service';
 import type { LineWebhookEvent } from '../line-oa/dto/webhook-event.dto';
 import { STAFF_ROLE_LABELS, type StaffRole } from './staff-event-catalog';
+import { staffDisplayName } from '@installment/shared';
 
 export const STAFF_LINE_LINK_CODE_TTL_MS = 15 * 60_000;
 const CHANNEL = 'line-staff' as const;
@@ -66,8 +67,8 @@ export class StaffLineLinkService {
 
     const user = (await this.prisma.user.findFirst({
       where: { lineLinkCode: text, lineLinkCodeExpiresAt: { gt: now }, deletedAt: null, isActive: true },
-      select: { id: true, name: true, role: true, lineLinkCodeExpiresAt: true },
-    })) as { id: string; name: string; role: string; lineLinkCodeExpiresAt: Date | null } | null;
+      select: { id: true, name: true, nickname: true, role: true, lineLinkCodeExpiresAt: true },
+    })) as { id: string; name: string; nickname: string | null; role: string; lineLinkCodeExpiresAt: Date | null } | null;
     if (!user) {
       await this.reply(event.replyToken, 'รหัสไม่ถูกต้องหรือหมดอายุ — ขอรหัสใหม่จากหน้าผู้ใช้ในระบบแล้วพิมพ์อีกครั้ง');
       return;
@@ -83,7 +84,7 @@ export class StaffLineLinkService {
       newValue: { lineStaffUserId: lineUserId, movedFromOtherUser: moved.count > 0 },
     });
     const roleLabel = STAFF_ROLE_LABELS[user.role as StaffRole] ?? user.role;
-    await this.reply(event.replyToken, `ผูกสำเร็จ: ${user.name} (${roleLabel})\nจากนี้จะได้รับแจ้งเตือนภายในตามบทบาทของคุณทางแชทนี้`);
+    await this.reply(event.replyToken, `ผูกสำเร็จ: ${staffDisplayName(user)} (${roleLabel})\nจากนี้จะได้รับแจ้งเตือนภายในตามบทบาทของคุณทางแชทนี้`);
   }
 
   private async reply(replyToken: string | undefined, text: string): Promise<void> {

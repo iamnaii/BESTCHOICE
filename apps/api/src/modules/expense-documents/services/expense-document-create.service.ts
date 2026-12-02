@@ -806,7 +806,7 @@ export class ExpenseDocumentCreateService {
           OR: [{ resignedDate: null }, { resignedDate: { gte: payrollPeriodStart(dto.payrollPeriod) } }],
           user: { is: { isActive: true, deletedAt: null } },
         },
-        include: { user: { select: { id: true, name: true, nickname: true, nationalId: true, branchId: true } } },
+        include: { user: { select: { id: true, name: true, nationalId: true, branchId: true } } },
       });
       for (const p of profiles) {
         employeeByUserId.set(p.userId, {

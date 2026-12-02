@@ -100,8 +100,8 @@ export class ApDueAlertsCron {
           vendorName: true,
           approvedById: true,
           createdById: true,
-          approvedBy: { select: { email: true, name: true, nickname: true } },
-          createdBy: { select: { email: true, name: true, nickname: true } },
+          approvedBy: { select: { email: true, name: true } },
+          createdBy: { select: { email: true, name: true } },
         },
       });
 

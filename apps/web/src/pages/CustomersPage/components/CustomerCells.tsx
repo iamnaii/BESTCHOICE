@@ -16,7 +16,7 @@ import { isOverdue, waitedDays, waitLabel } from '@/lib/credit-queue';
 import { formatDateShort } from '@/utils/formatters';
 import { formatNationalId, maskNationalId } from '@/utils/mask.util';
 import { cn } from '@/lib/utils';
-import { staffDisplayName } from '@installment/shared';
+import { staffDisplayName, staffShortName } from '@installment/shared';
 import type {
   AnyCustomerRow,
   CustomerChatRoom,
@@ -522,12 +522,9 @@ export function AssigneeCell({
   assignedTo: { id: string; name: string; nickname?: string | null } | null;
 }) {
   if (!assignedTo) return <Dash />;
-  const firstName = assignedTo.name.trim().split(/\s+/)[0] ?? '';
   return (
     <span className="flex w-full min-w-0 items-center gap-1.5" title={staffDisplayName(assignedTo)}>
-      <span className="min-w-0 truncate">
-        {staffDisplayName({ name: firstName, nickname: assignedTo.nickname })}
-      </span>
+      <span className="min-w-0 truncate">{staffShortName(assignedTo)}</span>
     </span>
   );
 }

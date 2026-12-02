@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { staffDisplayName } from '@installment/shared';
+import { staffDisplayName, staffShortName } from '@installment/shared';
 import { CalendarClock, Pin } from '@/lib/icons';
 import { cn } from '@/lib/utils';
 import { formatChatTimestamp, formatWaitDuration } from '@/lib/chat-time';
@@ -338,7 +338,8 @@ function ConversationItem({ session, isActive, onSelect, onPin, aiSettings, sear
                     className="text-[11px] text-muted-foreground ml-auto truncate max-w-[80px]"
                     title={staffDisplayName(session.assignedTo)}
                   >
-                    {staffDisplayName(session.assignedTo)}
+                    {/* ช่อง 80px — "ชื่อต้น (ชื่อเล่น)" · ชื่อเต็มอยู่ใน title */}
+                    {staffShortName(session.assignedTo)}
                   </span>
                 )}
               </div>

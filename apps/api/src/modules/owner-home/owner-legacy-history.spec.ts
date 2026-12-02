@@ -6,8 +6,10 @@ import type {
   OwnerProfitMonth,
   OwnerProfitWindow,
 } from '@installment/shared';
+import { TOOLTIFY_CUTOVER_AT } from '../imported-sales/tooltify-cutover';
 import { ownerPeriods, ownerProfitMonths } from './owner-device-periods';
 import {
+  historyPeriods,
   legacyMonthlyProfit,
   mergeLegacyHistory,
   summarizeLegacySales,
@@ -20,6 +22,8 @@ const dec = (n: number) => new Prisma.Decimal(n);
 const at = (iso: string) => new Date(iso + '+07:00');
 const now = at('2026-12-02T10:00:00');
 const periods = ownerPeriods(now);
+const cutover = TOOLTIFY_CUTOVER_AT;
+const before = historyPeriods(periods, cutover);
 
 function line(
   soldAt: string,
@@ -28,6 +32,7 @@ function line(
   salePrice: number,
   profit: number,
   salespersonName: string,
+  visible = true,
 ): LegacySaleLine {
   return {
     soldAt: at(soldAt),
@@ -36,6 +41,7 @@ function line(
     salePrice: dec(salePrice),
     profit: dec(profit),
     salespersonName,
+    visible,
   };
 }
 
@@ -49,6 +55,9 @@ const lines = [
   line('2026-11-30T23:59:59.999', 'Accessories', 'สายชาร์จ', 300, 100, 'สมหญิง'),
   line('2026-12-01T00:00:00', 'iPhone มือ 2', 'iPhone 12', 9999, 999, 'สมหญิง'),
   line('2026-10-31T23:59:59.999', 'iPhone มือ 2', 'iPhone X', 8888, 888, 'สมชาย'),
+  // No verified branch origin (or origin branch now inactive): amounts count, units do not.
+  line('2026-11-25T12:00:00', 'iPhone มือ 2', 'iPhone 7', 5000, 500, 'สมชาย', false),
+  line('2026-11-26T12:00:00', 'Accessories', 'ฟิล์ม', 200, 150, 'สมหญิง', false),
 ];
 
 const window = (
@@ -70,7 +79,7 @@ function response(): OwnerHomeResponse {
     today: [{ id: 'user-a', name: 'เอ', amount: 12000, units: 1 }],
     monthToDate: [{ id: 'user-a', name: 'เอ', amount: 12000, units: 1 }],
     previousToDate: [],
-    previousMonth: [{ id: 'user-n', name: 'นภา', amount: 9500, units: 2 }],
+    previousMonth: [{ id: 'user-n', name: 'นภา', amount: 14500, units: 2 }],
   };
   const current = month('2026-12', true);
   return {
@@ -133,37 +142,54 @@ function response(): OwnerHomeResponse {
 }
 
 describe('summarizeLegacySales', () => {
-  const history = summarizeLegacySales(lines, periods);
+  const history = summarizeLegacySales(lines, periods, cutover);
 
-  it('counts device lines only (gift devices included), sums every line amount and profit', () => {
+  it('counts visible device lines only (gift devices included), sums every line amount and profit', () => {
     expect(history.previousMonth.units).toBe(3);
-    expect(history.previousMonth.sales.toString()).toBe('39800');
-    expect(history.previousMonth.profit.toString()).toBe('2550');
+    expect(history.previousMonth.unattributedDevices).toBe(1);
+    expect(history.previousMonth.sales.toString()).toBe('45000');
+    expect(history.previousMonth.profit.toString()).toBe('3200');
     expect(history.previousToDate.units).toBe(1);
+    expect(history.previousToDate.unattributedDevices).toBe(0);
     expect(history.previousToDate.sales.toString()).toBe('9500');
     expect(history.previousToDate.profit.toString()).toBe('1450');
   });
 
-  it('uses inclusive window edges and ignores rows outside every window', () => {
-    expect(history.monthToDate).toMatchObject({ units: 1 });
-    expect(history.monthToDate.sales.toString()).toBe('9999');
+  it('uses inclusive window edges, ignores rows outside every window and stops at the cutover', () => {
+    expect(history.monthToDate.units).toBe(0);
+    expect(history.monthToDate.sales.isZero()).toBe(true);
+    expect(history.monthToDate.employees).toEqual([]);
     expect(history.today.units).toBe(0);
     expect(history.today.profit.isZero()).toBe(true);
     expect(history.today.employees).toEqual([]);
+    const later = summarizeLegacySales(lines, periods, at('2026-12-02T00:00:00'));
+    expect(later.monthToDate.units).toBe(1);
+    expect(later.monthToDate.sales.toString()).toBe('9999');
   });
 
   it('groups trimmed salesperson names, names blanks, prefixes ids and orders like native rows', () => {
     expect(history.previousMonth.employees).toEqual([
-      { id: 'tooltify:สมหญิง', name: 'สมหญิง', amount: 30300, units: 1 },
-      { id: 'tooltify:สมชาย', name: 'สมชาย', amount: 9500, units: 1 },
+      { id: 'tooltify:สมหญิง', name: 'สมหญิง', amount: 30500, units: 1 },
+      { id: 'tooltify:สมชาย', name: 'สมชาย', amount: 14500, units: 1 },
       { id: 'tooltify:ไม่ระบุพนักงาน', name: 'ไม่ระบุพนักงาน', amount: 0, units: 1 },
+    ]);
+  });
+
+  it('lists only the windows that start before the cutover', () => {
+    expect(before).toEqual(['previousToDate', 'previousMonth']);
+    expect(historyPeriods(ownerPeriods(at('2027-01-15T10:00:00')), cutover)).toEqual([]);
+    expect(historyPeriods(ownerPeriods(at('2026-11-15T10:00:00')), cutover)).toEqual([
+      'today',
+      'monthToDate',
+      'previousToDate',
+      'previousMonth',
     ]);
   });
 });
 
 describe('mergeLegacyHistory', () => {
-  const history = summarizeLegacySales(lines, periods);
-  const merged = mergeLegacyHistory(response(), { status: 'ready', data: history });
+  const history = summarizeLegacySales(lines, periods, cutover);
+  const merged = mergeLegacyHistory(response(), { status: 'ready', data: history }, before);
 
   it('adds legacy units to resolved sold counts and keeps unresolved counts unresolved', () => {
     expect(merged.devices?.sold).toEqual({
@@ -177,12 +203,12 @@ describe('mergeLegacyHistory', () => {
     if (merged.profit.status !== 'ready') throw new Error('profit');
     const comparison = merged.profit.data.comparison!;
     expect(comparison.today.amount).toBe(100);
-    expect(comparison.monthToDate.amount).toBe(1499);
+    expect(comparison.monthToDate.amount).toBe(500);
     expect(comparison.previousToDate.amount).toBe(1650);
     expect(comparison.previousMonth).toEqual(window(null, 'review'));
-    expect(comparison.changeAmount).toBe(-151);
-    expect(comparison.changePercent).toBe(-9.15);
-    expect(merged.profit.data.current.legacyProfit).toBe(999);
+    expect(comparison.changeAmount).toBe(-1150);
+    expect(comparison.changePercent).toBe(-69.7);
+    expect(merged.profit.data.current.legacyProfit).toBeUndefined();
     expect(merged.profit.data.current.perCompany).toEqual({ SHOP: 100, FINANCE: 200 });
   });
 
@@ -190,7 +216,7 @@ describe('mergeLegacyHistory', () => {
     const base = response();
     if (base.profit.status !== 'ready') throw new Error('profit');
     base.profit.data.comparison!.previousToDate = window(null, 'unavailable');
-    const result = mergeLegacyHistory(base, { status: 'ready', data: history });
+    const result = mergeLegacyHistory(base, { status: 'ready', data: history }, before);
     if (result.profit.status !== 'ready') throw new Error('profit');
     expect(result.profit.data.comparison!.previousToDate).toEqual(window(null, 'unavailable'));
     expect(result.profit.data.comparison!.changeAmount).toBeNull();
@@ -209,7 +235,6 @@ describe('mergeLegacyHistory', () => {
     ]);
     expect(sales.employeesByPeriod.monthToDate).toEqual([
       { id: 'user-a', name: 'เอ', amount: 12000, units: 1 },
-      { id: 'tooltify:สมหญิง', name: 'สมหญิง', amount: 9999, units: 1 },
     ]);
     expect(sales.employees).toEqual(sales.employeesByPeriod.today);
     expect(sales.amount).toBe(12000);
@@ -218,40 +243,63 @@ describe('mergeLegacyHistory', () => {
     expect(merged.shop.data.branches).toEqual(base.data.branches);
   });
 
-  it('marks only periods with legacy units or legacy profit', () => {
+  it('marks only periods with legacy units or legacy profit and reports unattributed devices', () => {
     expect(merged.legacyHistory).toEqual({
-      periods: ['monthToDate', 'previousToDate', 'previousMonth'],
+      periods: ['previousToDate', 'previousMonth'],
+      unattributedDevices: { previousMonth: 1 },
     });
+    const empty = {
+      units: 0,
+      unattributedDevices: 0,
+      sales: dec(0),
+      profit: dec(0),
+      employees: [],
+    };
     const quiet: LegacyHistory = {
       ...history,
-      monthToDate: { units: 0, sales: dec(300), profit: dec(0), employees: [] },
-      previousToDate: { units: 0, sales: dec(0), profit: dec(0), employees: [] },
-      previousMonth: { units: 0, sales: dec(0), profit: dec(-1), employees: [] },
+      monthToDate: { ...empty, sales: dec(300) },
+      previousToDate: empty,
+      previousMonth: { ...empty, profit: dec(-1) },
     };
-    expect(mergeLegacyHistory(response(), { status: 'ready', data: quiet }).legacyHistory).toEqual({
-      periods: ['previousMonth'],
-    });
-    const none: LegacyHistory = { ...quiet, previousMonth: quiet.previousToDate };
-    expect(mergeLegacyHistory(response(), { status: 'ready', data: none })).not.toHaveProperty(
-      'legacyHistory',
-    );
+    expect(
+      mergeLegacyHistory(response(), { status: 'ready', data: quiet }, before).legacyHistory,
+    ).toEqual({ periods: ['previousMonth'] });
+    const none: LegacyHistory = { ...quiet, previousMonth: empty };
+    expect(
+      mergeLegacyHistory(response(), { status: 'ready', data: none }, before),
+    ).not.toHaveProperty('legacyHistory');
   });
 
   it('returns the native response when history is excluded', () => {
     const base = response();
-    expect(mergeLegacyHistory(base, undefined)).toBe(base);
-    expect(mergeLegacyHistory(base, { status: 'ready', data: null })).toBe(base);
+    expect(mergeLegacyHistory(base, undefined, before)).toBe(base);
+    expect(mergeLegacyHistory(base, { status: 'ready', data: null }, before)).toBe(base);
   });
 
-  it('never shows a native-only figure when the history read failed', () => {
-    const result = mergeLegacyHistory(response(), { status: 'unavailable' });
-    expect(result.devices?.sold).toEqual({ status: 'unavailable' });
+  it('withholds only the pre-cutover periods when the history read failed', () => {
+    const result = mergeLegacyHistory(response(), { status: 'unavailable' }, before);
+    expect(result.devices?.sold).toEqual({
+      status: 'ready',
+      data: { today: 2, monthToDate: null, previousToDate: null, previousMonth: null },
+    });
     expect(result.devices?.received).toEqual(response().devices?.received);
-    expect(result.profit).toEqual({ status: 'unavailable' });
+    if (result.profit.status !== 'ready') throw new Error('profit');
+    const comparison = result.profit.data.comparison!;
+    expect(comparison.today).toEqual(window(100));
+    expect(comparison.monthToDate).toEqual(window(500));
+    expect(comparison.previousToDate).toEqual(window(null, 'unavailable'));
+    expect(comparison.previousMonth).toEqual(window(null, 'unavailable'));
+    expect(comparison.changeAmount).toBeNull();
+    expect(comparison.changePercent).toBeNull();
     if (result.shop?.status !== 'ready') throw new Error('shop');
-    expect(result.shop.data.sales).toEqual({ status: 'unavailable' });
+    const base = response().shop;
+    if (base?.status !== 'ready') throw new Error('shop');
+    expect(result.shop.data.sales).toEqual(base.data.sales);
     expect(result.shop.data.branches.status).toBe('ready');
-    expect(result).not.toHaveProperty('legacyHistory');
+    expect(result.legacyHistory).toEqual({
+      periods: [],
+      unavailable: ['previousToDate', 'previousMonth'],
+    });
   });
 });
 
@@ -266,11 +314,10 @@ describe('legacy profit trend', () => {
       '2026-11',
       '2026-12',
     ]);
-    const monthly = legacyMonthlyProfit(lines, months);
+    const monthly = legacyMonthlyProfit(lines, months, cutover);
     expect(Object.fromEntries([...monthly].map(([k, v]) => [k, v.toString()]))).toEqual({
       '2026-10': '888',
-      '2026-11': '2550',
-      '2026-12': '999',
+      '2026-11': '3200',
     });
     const trend = months.map((m, i) => month(m.month, i === 5));
     const report: OwnerHomeProfit = { current: trend[5], trend };
@@ -280,8 +327,8 @@ describe('legacy profit trend', () => {
       undefined,
       undefined,
       888,
-      2550,
-      999,
+      3200,
+      undefined,
     ]);
     expect(result.current).toBe(result.trend[5]);
     expect(result.trend[4].perCompany).toEqual({ SHOP: 100, FINANCE: 200 });

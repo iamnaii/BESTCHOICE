@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import {
   tradeInCatalogCategory,
   type OwnerIntake,
@@ -27,6 +27,7 @@ interface IntakeFilters {
 type Day = { gte: Date; lte: Date };
 /** `replaced`: native products whose receipt is listed from Tooltify history instead. */
 type SourceRead = { rows: OwnerIntakeRow[]; incomplete?: boolean; replaced?: Set<string> };
+const logger = new Logger('OwnerHome');
 const intakeBranch = {
   deletedAt: null,
   company: { companyCode: 'SHOP', isActive: true, deletedAt: null },
@@ -125,7 +126,12 @@ function supplierDeviceRows(day: Day, branchIds: string[], companyWide: boolean)
 
 // A register entry supplies the receipt only when the product has no purchasing or trade-in
 // document. Check links across all dates, including voided documents, to avoid reviving them.
-function directStockRows(day: Day, branchIds: string[]) {
+// `keepDeletedBefore` (Tooltify history mode): a unit received before the cutover stays a receipt
+// of its day even if it was written off later, as in the stock graph, so history never shrinks.
+function directStockRows(day: Day, branchIds: string[], keepDeletedBefore?: Date) {
+  const live = keepDeletedBefore
+    ? Prisma.sql`(p.deleted_at IS NULL OR p.stock_in_date < ${keepDeletedBefore.toISOString()}::timestamp)`
+    : Prisma.sql`p.deleted_at IS NULL`;
   return Prisma.sql`
     SELECT p.id AS "productId", p.stock_in_date AS "receivedAt", p.category, p.brand, p.model, p.storage, p.color,
       p.cost_price::float8 AS "unitCost", s.id AS "supplierId", s.name AS "supplierName",
@@ -140,7 +146,7 @@ function directStockRows(day: Day, branchIds: string[]) {
       ORDER BY t.confirmed_at, t.created_at, t.id LIMIT 1
     ) first_move ON true
     JOIN branches b ON b.id = COALESCE(first_move.from_branch_id, p.branch_id)
-    WHERE b.id IN (${Prisma.join(branchIds)}) AND p.deleted_at IS NULL
+    WHERE b.id IN (${Prisma.join(branchIds)}) AND ${live}
       AND p.stock_in_date BETWEEN ${day.gte.toISOString()}::timestamp AND ${day.lte.toISOString()}::timestamp
       AND p.category IN ('PHONE_NEW','PHONE_USED','TABLET') AND p.po_id IS NULL
       AND NOT EXISTS (SELECT 1 FROM goods_receiving_items gi WHERE gi.product_id = p.id)
@@ -154,34 +160,50 @@ function receiptCategory(rawCategory: string, productName: string): OwnerIntakeC
   return /ipad/i.test(text) ? 'TABLET' : /iphone/i.test(text) ? 'PHONE' : 'UNKNOWN';
 }
 
-/** Tooltify DEVICE receipts in the span and the native device rows they replace (stock graph rule). */
-async function deviceIntakeHistory(db: Prisma.TransactionClient, span: Day, branchId?: string) {
+/**
+ * Tooltify DEVICE receipts in `window` before `cutover`, and the native device rows of `window` they
+ * replace (stock graph rule). Links are read up to `asOf` (the reader's cutoff, not the window end)
+ * so a receipt dated later than its opening-stock copy still hides the copy.
+ */
+async function deviceIntakeHistory(
+  db: Prisma.TransactionClient,
+  window: Day,
+  asOf: Date,
+  cutover: Date,
+  branchId?: string,
+) {
   const products = await db.product.findMany({
     where: {
       category: { in: deviceCategories },
-      OR: [{ stockInDate: span }, { stockInDate: null, createdAt: span }],
+      OR: [{ stockInDate: window }, { stockInDate: null, createdAt: window }],
     },
     select: { id: true, stockInDate: true, createdAt: true, deletedAt: true },
   });
-  return readTooltifyIntakeHistory(db, {
+  const history = await readTooltifyIntakeHistory(db, {
     branchId,
-    start: span.gte,
-    asOf: span.lte,
+    start: window.gte,
+    asOf,
     kind: 'DEVICE',
     products,
   });
+  return {
+    suppressed: history.suppressed,
+    imported: history.imported.filter(
+      (receipt) => receipt.receivedAt <= window.lte && receipt.receivedAt < cutover,
+    ),
+  };
 }
 
 @Injectable()
 export class OwnerIntakeService {
   constructor(private readonly db: PrismaService) {}
 
-  /** `history` (owner allowed to read Tooltify history): see `receivedDevices`. */
+  /** `historyUntil` (owner allowed to read Tooltify history): see `receivedDevices`. */
   async read(
     now: Date,
     filters: IntakeFilters = {},
     allowedBranchIds?: readonly string[],
-    history = false,
+    historyUntil?: Date,
   ): Promise<OwnerIntake> {
     let cutoff = now;
     if (filters.asOf !== undefined) {
@@ -199,6 +221,7 @@ export class OwnerIntakeService {
     const { gte, lt } = bangkokDateRange(date, date);
     if (gte! > cutoff) throw new BadRequestException('วันที่รับเข้าต้องไม่อยู่ในอนาคต');
     const day = { gte: gte!, lte: new Date(Math.min(cutoff.getTime(), lt!.getTime() - 1)) };
+    const history = historyUntil && +day.gte < +historyUntil ? historyUntil : undefined;
     const page = positiveInt(filters.page, 1, Number.MAX_SAFE_INTEGER);
     const limit = positiveInt(filters.limit, 5, 100);
     if (filters.source !== undefined && !sources.some((s) => s === filters.source))
@@ -224,8 +247,10 @@ export class OwnerIntakeService {
             this.supplierUnits(day, ids, !allowedBranchIds && !filters.branchId),
             this.tradeUnits(day, ids),
             this.transferUnits(day, ids),
-            this.directStockUnits(day, ids),
-            history ? this.historyUnits(day, ids, branches, filters.branchId) : { rows: [] },
+            this.directStockUnits(day, ids, history),
+            history
+              ? this.historyUnits(day, cutoff, history, ids, branches, filters.branchId)
+              : { rows: [] },
           ]);
     const failedSources: OwnerIntakeSource[] = [];
     const units = new Map<string, OwnerIntakeRow>();
@@ -289,18 +314,25 @@ export class OwnerIntakeService {
   }
 
   /**
-   * `history` (owner allowed to read Tooltify history): add verified Tooltify DEVICE receipts and
-   * drop the native rows they replace, by the stock graph's rule (`readTooltifyIntakeHistory`).
+   * `historyUntil` (the cutover, when the owner may read Tooltify history): in windows that start
+   * before it, add verified Tooltify DEVICE receipts and drop the native rows they replace, by the
+   * stock graph's rule (`readTooltifyIntakeHistory`). If that read fails, only those windows are
+   * withheld (null); later windows keep their native count.
    */
-  async receivedDevices(periods: DevicePeriods, history = false) {
+  async receivedDevices(periods: DevicePeriods, historyUntil?: Date) {
+    const entries = periodEntries(periods);
+    const cutover =
+      historyUntil && entries.some(([, window]) => +window.start < +historyUntil)
+        ? historyUntil
+        : undefined;
     // All overlapping windows must see the same accepted receipts and trades.
-    const read = async (db: Prisma.TransactionClient) => {
+    const read = async (db: Prisma.TransactionClient, history?: Date) => {
       const branches = await db.branch.findMany({ where: intakeBranch, select: { id: true } });
       const ids = branches.map((branch) => branch.id);
       if (!ids.length) return { today: 0, monthToDate: 0, previousToDate: 0, previousMonth: 0 };
       const span = { gte: periods.previousMonth.start, lte: periods.today.end };
       const tooltify = history
-        ? await deviceIntakeHistory(db, span)
+        ? await deviceIntakeHistory(db, span, span.lte, history)
         : { suppressed: new Set<string>(), imported: [] as { receivedAt: Date }[] };
       const replaced = [...tooltify.suppressed];
       const counts = await countDeviceEvents(
@@ -311,11 +343,11 @@ export class OwnerIntakeService {
         "documentId", "productId" FROM (${supplierDeviceRows(span, ids, true)}) receipts
       WHERE NOT ("productId" = ANY(${replaced}::text[]))
       UNION ALL
-      SELECT "receivedAt", 1, NULL, "productId" FROM (${directStockRows(span, ids)}) direct_stock
+      SELECT "receivedAt", 1, NULL, "productId" FROM (${directStockRows(span, ids, history)}) direct_stock
       WHERE NOT ("productId" = ANY(${replaced}::text[]))
     `,
       );
-      for (const [key, { start, end }] of periodEntries(periods)) {
+      for (const [key, { start, end }] of entries) {
         if (counts[key] === null) continue;
         counts[key] +=
           (await db.tradeIn.count({
@@ -325,18 +357,33 @@ export class OwnerIntakeService {
       }
       return counts;
     };
-    const ctx = history ? currentDomainAccess() : undefined;
-    return ctx
-      ? read(ctx.client)
-      : this.db.$transaction(read, {
-          isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
-          timeout: 15000,
-        });
+    const ctx = cutover ? currentDomainAccess() : undefined;
+    const run = (history?: Date) =>
+      ctx
+        ? read(ctx.client, history)
+        : this.db.$transaction((db) => read(db, history), {
+            isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+            timeout: 15000,
+          });
+    if (!cutover) return run();
+    try {
+      return await run(cutover);
+    } catch (error) {
+      logger.warn(
+        `อ่านประวัติรับเข้าระบบเก่าไม่สำเร็จ (${error instanceof Error ? error.name : 'unknown'})`,
+      );
+      // A failed query aborts the transaction: count the native receipts again on their own.
+      const counts = await run();
+      for (const [key, window] of entries) if (+window.start < +cutover) counts[key] = null;
+      return counts;
+    }
   }
 
   /** Verified Tooltify DEVICE receipts of the day, shown with the fields the receipt has. */
   private async historyUnits(
     day: Day,
+    asOf: Date,
+    cutover: Date,
     branchIds: string[],
     branches: { id: string; name: string }[],
     branchId?: string,
@@ -344,6 +391,8 @@ export class OwnerIntakeService {
     const { imported, suppressed } = await deviceIntakeHistory(
       currentDomainAccess()?.client ?? this.db,
       day,
+      asOf,
+      cutover,
       branchId,
     );
     const names = new Map(branches.map((branch) => [branch.id, branch.name]));
@@ -373,7 +422,11 @@ export class OwnerIntakeService {
     };
   }
 
-  private async directStockUnits(day: Day, branchIds: string[]): Promise<SourceRead> {
+  private async directStockUnits(
+    day: Day,
+    branchIds: string[],
+    keepDeletedBefore?: Date,
+  ): Promise<SourceRead> {
     type DirectStockRow = Pick<
       OwnerIntakeRow,
       | 'productId'
@@ -388,7 +441,9 @@ export class OwnerIntakeService {
       | 'supplierId'
       | 'supplierName'
     > & { receivedAt: Date; category: ProductCategory };
-    const records = await this.db.$queryRaw<DirectStockRow[]>(directStockRows(day, branchIds));
+    const records = await this.db.$queryRaw<DirectStockRow[]>(
+      directStockRows(day, branchIds, keepDeletedBefore),
+    );
     return {
       rows: records.map((row) => ({
         ...row,

@@ -17,6 +17,7 @@ import {
   type DomainAccessExecution,
 } from '../employee-access/access-execution-context';
 import { AccessPolicyService } from '../employee-access/access-policy';
+import { TOOLTIFY_CUTOVER_AT } from '../imported-sales/tooltify-cutover';
 import { OwnerHomeController } from './owner-home.controller';
 import { OwnerIntakeService } from './owner-intake.service';
 import { OwnerLegacyService } from './owner-legacy.service';
@@ -26,6 +27,7 @@ import { OwnerShopService } from './owner-shop.service';
 
 const none = () => ({
   units: 0,
+  unattributedDevices: 0,
   sales: new Prisma.Decimal(0),
   profit: new Prisma.Decimal(0),
   employees: [],
@@ -36,6 +38,7 @@ const novemberHistory: LegacyHistory = {
   previousToDate: none(),
   previousMonth: {
     units: 3,
+    unattributedDevices: 0,
     sales: new Prisma.Decimal(39800),
     profit: new Prisma.Decimal(2550),
     employees: [{ id: 'tooltify:สมชาย', name: 'สมชาย', amount: 39800, units: 3 }],
@@ -220,7 +223,28 @@ describe('Owner overview HTTP permissions', () => {
     expect(res.body.intake.status).toBe('ready');
     await get('/owner-home/intake?limit=10000').expect(400);
   });
+  // Only Date is faked: whether a window is before the cutover depends on "now".
+  const at = (iso: string) => {
+    jest.useFakeTimers({
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+      now: new Date(iso),
+    });
+  };
+  afterEach(() => jest.useRealTimers());
+
   it('includes Tooltify history for an OWNER on the legacy access path', async () => {
+    at('2026-12-02T10:00:00+07:00');
     shop.soldDevices.mockResolvedValueOnce({
       today: 0,
       monthToDate: 0,
@@ -234,10 +258,68 @@ describe('Owner overview HTTP permissions', () => {
       .get('/owner-home')
       .set('test-role', 'OWNER')
       .expect(200);
-    expect(units.receivedDevices).toHaveBeenCalledWith(expect.any(Object), true);
-    expect(legacy.periods).toHaveBeenCalledTimes(1);
+    expect(units.receivedDevices).toHaveBeenCalledWith(expect.any(Object), TOOLTIFY_CUTOVER_AT);
+    expect(legacy.periods).toHaveBeenCalledWith(expect.any(Object), TOOLTIFY_CUTOVER_AT);
+    // Today's intake list on the overview is after the cutover: no history read.
+    expect(units.read).toHaveBeenCalledWith(expect.any(Date));
     expect(res.body.devices.sold.data.previousMonth).toBe(3);
     expect(res.body.legacyHistory).toEqual({ periods: ['previousMonth'] });
+    await request(app.getHttpServer())
+      .get('/owner-home/profit')
+      .set('test-role', 'OWNER')
+      .expect(200);
+    expect(legacy.monthlyProfit).toHaveBeenCalledWith(expect.any(Array), TOOLTIFY_CUTOVER_AT);
+    await request(app.getHttpServer())
+      .get('/owner-home/intake?date=2026-11-20')
+      .set('test-role', 'OWNER')
+      .expect(200);
+    expect(units.read).toHaveBeenLastCalledWith(
+      expect.any(Date),
+      expect.objectContaining({ date: '2026-11-20' }),
+      undefined,
+      TOOLTIFY_CUTOVER_AT,
+    );
+  });
+  it('withholds only the pre-cutover periods when the Tooltify sales read fails', async () => {
+    at('2026-12-02T10:00:00+07:00');
+    shop.soldDevices.mockResolvedValueOnce({
+      today: 1,
+      monthToDate: 2,
+      previousToDate: 0,
+      previousMonth: 0,
+    } as never);
+    legacy.periods.mockRejectedValueOnce(new Error('read failed'));
+    const month = { month: '2026-12', partial: true, perCompany: { SHOP: 1, FINANCE: 2 } };
+    money.profit.mockResolvedValueOnce({ current: month, trend: [month] } as never);
+    const res = await request(app.getHttpServer())
+      .get('/owner-home')
+      .set('test-role', 'OWNER')
+      .expect(200);
+    expect(res.body.devices.sold.data).toEqual({
+      today: 1,
+      monthToDate: 2,
+      previousToDate: null,
+      previousMonth: null,
+    });
+    expect(res.body.legacyHistory).toEqual({
+      periods: [],
+      unavailable: ['previousToDate', 'previousMonth'],
+    });
+  });
+  it('skips every history read once all windows start after the cutover', async () => {
+    at('2027-06-15T10:00:00+07:00');
+    await request(app.getHttpServer()).get('/owner-home').set('test-role', 'OWNER').expect(200);
+    await request(app.getHttpServer())
+      .get('/owner-home/profit')
+      .set('test-role', 'OWNER')
+      .expect(200);
+    expect(legacy.periods).not.toHaveBeenCalled();
+    expect(legacy.monthlyProfit).not.toHaveBeenCalled();
+    expect(units.receivedDevices).toHaveBeenCalledWith(expect.any(Object), undefined);
+    // Six trend months from January 2027 still include pre-cutover months.
+    at('2027-01-15T10:00:00+07:00');
+    await request(app.getHttpServer()).get('/owner-home').set('test-role', 'OWNER').expect(200);
+    expect(legacy.periods).not.toHaveBeenCalled();
     await request(app.getHttpServer())
       .get('/owner-home/profit')
       .set('test-role', 'OWNER')
@@ -245,6 +327,7 @@ describe('Owner overview HTTP permissions', () => {
     expect(legacy.monthlyProfit).toHaveBeenCalledTimes(1);
   });
   it('excludes Tooltify history in a managed context without imported-sales.read', async () => {
+    at('2026-12-02T10:00:00+07:00');
     for (const [company, owner] of [
       ['SHOP', 'no'],
       ['FINANCE', 'yes'],
@@ -265,10 +348,11 @@ describe('Owner overview HTTP permissions', () => {
     }
     expect(legacy.periods).not.toHaveBeenCalled();
     expect(legacy.monthlyProfit).not.toHaveBeenCalled();
-    expect(units.receivedDevices).toHaveBeenCalledWith(expect.any(Object), false);
-    expect(units.receivedDevices).not.toHaveBeenCalledWith(expect.any(Object), true);
+    expect(units.receivedDevices).toHaveBeenCalledWith(expect.any(Object), undefined);
+    expect(units.receivedDevices).not.toHaveBeenCalledWith(expect.any(Object), TOOLTIFY_CUTOVER_AT);
   });
   it('includes Tooltify history in a managed owner context with SHOP history access', async () => {
+    at('2026-12-02T10:00:00+07:00');
     await request(app.getHttpServer())
       .get('/owner-home')
       .set('test-role', 'OWNER')
@@ -276,9 +360,10 @@ describe('Owner overview HTTP permissions', () => {
       .set('test-domain-owner', 'yes')
       .expect(200);
     expect(legacy.periods).toHaveBeenCalledTimes(1);
-    expect(units.receivedDevices).toHaveBeenCalledWith(expect.any(Object), true);
+    expect(units.receivedDevices).toHaveBeenCalledWith(expect.any(Object), TOOLTIFY_CUTOVER_AT);
   });
   it('never reads Tooltify history for a FINANCE-only owner', async () => {
+    at('2026-12-02T10:00:00+07:00');
     await request(app.getHttpServer())
       .get('/owner-home/profit')
       .set('test-role', 'OWNER')

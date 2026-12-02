@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { currentDomainAccess } from '../employee-access/access-execution-context';
 import {
@@ -26,28 +27,38 @@ export function ownerHistoryAllowed(role: string): boolean {
   );
 }
 
-/** Reads Tooltify sale history for the owner overview. Callers check `ownerHistoryAllowed` first. */
+/**
+ * Reads Tooltify sale history (before `cutover`) for the owner overview. Callers check
+ * `ownerHistoryAllowed` first. Every line counts toward sales and profit (rule 3); a line counts as
+ * a sold device only when the stock graph would count it (`visibleImportedSales`).
+ */
 @Injectable()
 export class OwnerLegacyService {
   constructor(private readonly db: PrismaService) {}
 
-  async periods(periods: DevicePeriods): Promise<LegacyHistory> {
-    return summarizeLegacySales(
-      await this.lines(periods.previousMonth.start, periods.today.end),
-      periods,
+  async periods(periods: DevicePeriods, cutover: Date): Promise<LegacyHistory> {
+    const lines =
+      +periods.previousMonth.start < +cutover
+        ? await this.lines(periods.previousMonth.start, periods.today.end, cutover)
+        : [];
+    return summarizeLegacySales(lines, periods, cutover);
+  }
+
+  async monthlyProfit(months: ReturnType<typeof ownerProfitMonths>, cutover: Date) {
+    if (+months[0].start >= +cutover) return new Map<string, Prisma.Decimal>();
+    return legacyMonthlyProfit(
+      await this.lines(months[0].start, months.at(-1)!.end, cutover),
+      months,
+      cutover,
     );
   }
 
-  async monthlyProfit(months: ReturnType<typeof ownerProfitMonths>) {
-    return legacyMonthlyProfit(await this.lines(months[0].start, months.at(-1)!.end), months);
-  }
-
-  private async lines(start: Date, end: Date): Promise<LegacySaleLine[]> {
+  private async lines(start: Date, end: Date, cutover: Date): Promise<LegacySaleLine[]> {
     const ctx = currentDomainAccess();
     if (ctx) await assertImportedSource();
     const db = ctx?.client ?? this.db;
     const rows = await db.importedSale.findMany({
-      where: { source: 'TOOLTIFY', soldAt: { gte: start, lte: end } },
+      where: { source: 'TOOLTIFY', soldAt: { gte: start, lte: end, lt: cutover } },
       select: {
         id: true,
         barcode: true,
@@ -63,7 +74,7 @@ export class OwnerLegacyService {
       },
       orderBy: [{ soldAt: 'asc' }, { id: 'asc' }],
     });
-    // Count exactly what the stock graph counts: lines with a verified origin at a live SHOP branch.
-    return (await visibleImportedSales(db, rows)).visible;
+    const visible = new Set((await visibleImportedSales(db, rows)).visible.map((row) => row.id));
+    return rows.map((row) => ({ ...row, visible: visible.has(row.id) }));
   }
 }

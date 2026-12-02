@@ -5,6 +5,7 @@ import type {
   OwnerHomeResponse,
   OwnerPeriod,
   OwnerProfitMonth,
+  OwnerProfitWindow,
   OwnerSection,
 } from '@installment/shared';
 import { tooltifyInventoryKind } from '../imported-sales/tooltify-inventory-kind';
@@ -23,9 +24,15 @@ export type LegacySaleLine = {
   salePrice: Prisma.Decimal;
   profit: Prisma.Decimal;
   salespersonName: string;
+  /** Counted as a sold device only when the stock graph would count it (`visibleImportedSales`). */
+  visible: boolean;
 };
 export interface LegacyPeriodFigures {
+  /** Visible device lines (stock graph parity). */
   units: number;
+  /** Device lines in sales/profit but not in `units` (no verified live SHOP branch). */
+  unattributedDevices: number;
+  /** Σ sale price and Σ profit of every line. */
   sales: Prisma.Decimal;
   profit: Prisma.Decimal;
   employees: OwnerEmployeeSales[];
@@ -55,22 +62,26 @@ export function compareEmployeeSales(a: OwnerEmployeeSales, b: OwnerEmployeeSale
 function summarize(lines: LegacySaleLine[]): LegacyPeriodFigures {
   const employees = new Map<string, { amount: Prisma.Decimal; units: number }>();
   let units = 0;
+  let unattributedDevices = 0;
   let sales = ZERO;
   let profit = ZERO;
   for (const line of lines) {
-    const device = tooltifyInventoryKind(line.category, line.productName) === 'devices' ? 1 : 0;
+    const device = tooltifyInventoryKind(line.category, line.productName) === 'devices';
+    const counted = device && line.visible ? 1 : 0;
     const name = line.salespersonName.trim() || UNNAMED_SALESPERSON;
     const employee = employees.get(name) ?? { amount: ZERO, units: 0 };
     employees.set(name, {
       amount: employee.amount.plus(line.salePrice),
-      units: employee.units + device,
+      units: employee.units + counted,
     });
-    units += device;
+    units += counted;
+    if (device && !line.visible) unattributedDevices++;
     sales = sales.plus(line.salePrice);
     profit = profit.plus(line.profit);
   }
   return {
     units,
+    unattributedDevices,
     sales,
     profit,
     employees: [...employees]
@@ -84,13 +95,24 @@ function summarize(lines: LegacySaleLine[]): LegacyPeriodFigures {
   };
 }
 
+/** Windows that start before the cutover — the only ones Tooltify history can touch. */
+export function historyPeriods(windows: Record<OwnerPeriod, Window>, cutover: Date): OwnerPeriod[] {
+  return PERIODS.filter((period) => +windows[period].start < +cutover);
+}
+
+// History stops at the cutover: a Tooltify line dated on or after it is never added.
+const beforeCutover = (lines: LegacySaleLine[], cutover: Date) =>
+  lines.filter((line) => +line.soldAt < +cutover);
+
 export function summarizeLegacySales(
   lines: LegacySaleLine[],
   windows: Record<OwnerPeriod, Window>,
+  cutover: Date,
 ): LegacyHistory {
   const history = {} as LegacyHistory;
+  const before = beforeCutover(lines, cutover);
   for (const period of PERIODS)
-    history[period] = summarize(lines.filter((line) => inWindow(line.soldAt, windows[period])));
+    history[period] = summarize(before.filter((line) => inWindow(line.soldAt, windows[period])));
   return history;
 }
 
@@ -98,10 +120,12 @@ export function summarizeLegacySales(
 export function legacyMonthlyProfit(
   lines: LegacySaleLine[],
   months: (Window & { month: string })[],
+  cutover: Date,
 ): Map<string, Prisma.Decimal> {
   const result = new Map<string, Prisma.Decimal>();
+  const before = beforeCutover(lines, cutover);
   for (const month of months) {
-    const inMonth = lines.filter((line) => inWindow(line.soldAt, month));
+    const inMonth = before.filter((line) => inWindow(line.soldAt, month));
     if (inMonth.length)
       result.set(
         month.month,
@@ -129,28 +153,18 @@ export function withLegacyProfit(
 
 /**
  * `legacy` undefined or `data: null` = history excluded for this reader: the native response is returned.
- * `unavailable` = the history read failed: every figure that should include history is withheld
- * rather than shown as a native-only number (the reason the overview showed November as zero).
+ * `unavailable` = the history read failed: the figures of `history` periods (those that start before
+ * the cutover — `historyPeriods`) are withheld rather than shown as native-only numbers (the reason
+ * the overview showed November as zero); later periods stay native.
  */
 export function mergeLegacyHistory(
   response: OwnerHomeResponse,
   legacy: OwnerSection<LegacyHistory | null> | undefined,
+  history: OwnerPeriod[],
 ): OwnerHomeResponse {
   if (!legacy || (legacy.status === 'ready' && !legacy.data)) return response;
-  const shop = response.shop;
-  if (legacy.status === 'unavailable') {
-    return {
-      ...response,
-      ...(response.devices && {
-        devices: { ...response.devices, sold: { status: 'unavailable' } },
-      }),
-      ...(shop?.status === 'ready' && {
-        shop: { status: 'ready', data: { ...shop.data, sales: { status: 'unavailable' } } },
-      }),
-      profit: { status: 'unavailable' },
-    };
-  }
-  const history = legacy.data!;
+  const figures = legacy.status === 'ready' ? legacy.data! : null;
+  const failed = (period: OwnerPeriod) => !figures && history.includes(period);
   const merged: OwnerHomeResponse = { ...response };
 
   const sold = response.devices?.sold;
@@ -158,16 +172,21 @@ export function mergeLegacyHistory(
     const counts = { ...sold.data };
     for (const period of PERIODS) {
       const native = counts[period];
-      counts[period] = native == null ? native : native + history[period].units;
+      counts[period] = failed(period)
+        ? null
+        : native == null || !figures
+          ? native
+          : native + figures[period].units;
     }
     merged.devices = { ...response.devices, sold: { status: 'ready', data: counts } };
   }
 
+  const shop = response.shop;
   const sales = shop?.status === 'ready' ? shop.data.sales : undefined;
-  if (shop?.status === 'ready' && sales?.status === 'ready') {
+  if (figures && shop?.status === 'ready' && sales?.status === 'ready') {
     const employeesByPeriod = { ...sales.data.employeesByPeriod };
     for (const period of PERIODS) {
-      const rows = history[period].employees;
+      const rows = figures[period].employees;
       if (rows.length)
         employeesByPeriod[period] = [...employeesByPeriod[period], ...rows].sort(
           compareEmployeeSales,
@@ -187,14 +206,20 @@ export function mergeLegacyHistory(
 
   if (response.profit.status === 'ready') {
     const report = response.profit.data;
-    const current = withMonthProfit(report.current, history.monthToDate.profit);
+    const current = figures
+      ? withMonthProfit(report.current, figures.monthToDate.profit)
+      : report.current;
     const trend = report.trend.map((month) => (month === report.current ? current : month));
     let comparison = report.comparison;
     if (comparison) {
-      const add = (period: OwnerPeriod) => {
+      const add = (period: OwnerPeriod): OwnerProfitWindow => {
         const window = comparison![period];
-        const profit = history[period].profit;
-        return window.status === 'unavailable' || window.amount == null || profit.isZero()
+        if (failed(period)) return { ...window, status: 'unavailable', amount: null };
+        const profit = figures?.[period].profit;
+        return !profit ||
+          window.status === 'unavailable' ||
+          window.amount == null ||
+          profit.isZero()
           ? window
           : { ...window, amount: profit.plus(window.amount).toNumber() };
       };
@@ -214,9 +239,23 @@ export function mergeLegacyHistory(
     };
   }
 
+  if (!figures) {
+    const unavailable = PERIODS.filter(failed);
+    if (unavailable.length) merged.legacyHistory = { periods: [], unavailable };
+    return merged;
+  }
   const periods = PERIODS.filter(
-    (period) => history[period].units > 0 || !history[period].profit.isZero(),
+    (period) => figures[period].units > 0 || !figures[period].profit.isZero(),
   );
-  if (periods.length) merged.legacyHistory = { periods };
+  const unattributed = PERIODS.filter((period) => figures[period].unattributedDevices > 0);
+  if (periods.length)
+    merged.legacyHistory = {
+      periods,
+      ...(unattributed.length > 0 && {
+        unattributedDevices: Object.fromEntries(
+          unattributed.map((period) => [period, figures[period].unattributedDevices]),
+        ),
+      }),
+    };
   return merged;
 }

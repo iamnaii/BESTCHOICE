@@ -20,7 +20,8 @@ import { OwnerShopService } from './owner-shop.service';
 import { OwnerMoneyService } from './owner-money.service';
 import { OwnerIntakeService } from './owner-intake.service';
 import { OwnerLegacyService, ownerHistoryAllowed } from './owner-legacy.service';
-import { mergeLegacyHistory, withLegacyProfit } from './owner-legacy-history';
+import { historyPeriods, mergeLegacyHistory, withLegacyProfit } from './owner-legacy-history';
+import { TOOLTIFY_CUTOVER_AT } from '../imported-sales/tooltify-cutover';
 import { ownerPeriods, ownerProfitMonths } from './owner-device-periods';
 import { readSection } from './owner-section';
 
@@ -78,21 +79,26 @@ export class OwnerHomeController {
     const hasShop = companies.includes('SHOP');
     const hasFinance = companies.includes('FINANCE');
     const periods = ownerPeriods(now);
-    // Tooltify history (sales before the 1 Dec 2026 cutover) is SHOP history.
-    const history = hasShop && ownerHistoryAllowed(user.role);
+    // Tooltify history is SHOP history before the cutover; read only for windows that start before it.
+    const before = historyPeriods(periods, TOOLTIFY_CUTOVER_AT);
+    const history = hasShop && before.length > 0 && ownerHistoryAllowed(user.role);
+    const historyUntil = history ? TOOLTIFY_CUTOVER_AT : undefined;
     const [shop, intake, sold, received, finance, financeWork, profit, legacy] = await Promise.all([
       hasShop ? readSection('SHOP', () => this.shop.read(user.id, hasFinance, now)) : undefined,
-      hasShop
-        ? readSection('เครื่องรับเข้า', () => this.units.read(now, {}, undefined, history))
-        : undefined,
+      // Today's intake list is after the cutover: native only.
+      hasShop ? readSection('เครื่องรับเข้า', () => this.units.read(now)) : undefined,
       hasShop ? readSection('จำนวนเครื่องขาย', () => this.shop.soldDevices(periods)) : undefined,
       hasShop
-        ? readSection('จำนวนเครื่องรับเข้า', () => this.units.receivedDevices(periods, history))
+        ? readSection('จำนวนเครื่องรับเข้า', () =>
+            this.units.receivedDevices(periods, historyUntil),
+          )
         : undefined,
       hasFinance ? readSection('FINANCE', () => this.money.finance(now)) : undefined,
       hasFinance ? readSection('นัดชำระ', () => this.shop.financeWork(now)) : undefined,
       readSection('ผลประกอบการ', () => this.money.profit(now, companies, 1)),
-      history ? readSection('ยอดขายระบบเก่า', () => this.legacy.periods(periods)) : undefined,
+      history
+        ? readSection('ยอดขายระบบเก่า', () => this.legacy.periods(periods, TOOLTIFY_CUTOVER_AT))
+        : undefined,
     ]);
     return mergeLegacyHistory(
       {
@@ -118,6 +124,7 @@ export class OwnerHomeController {
         profit,
       },
       legacy,
+      before,
     );
   }
 
@@ -133,11 +140,15 @@ export class OwnerHomeController {
   profit(@CurrentUser() user: OwnerActor, @Query() query: OwnerCutoffQuery) {
     const companies = ownerCompanies(user);
     const at = cutoff(query);
-    const history = companies.includes('SHOP') && ownerHistoryAllowed(user.role);
+    const months = ownerProfitMonths(at, 6);
+    const history =
+      companies.includes('SHOP') &&
+      +months[0].start < +TOOLTIFY_CUTOVER_AT &&
+      ownerHistoryAllowed(user.role);
     return readSection('แนวโน้มกำไร', async () => {
       const [report, monthly] = await Promise.all([
         this.money.profit(at, companies, 6),
-        history ? this.legacy.monthlyProfit(ownerProfitMonths(at, 6)) : undefined,
+        history ? this.legacy.monthlyProfit(months, TOOLTIFY_CUTOVER_AT) : undefined,
       ]);
       return monthly ? withLegacyProfit(report, monthly) : report;
     });
@@ -148,6 +159,11 @@ export class OwnerHomeController {
   intake(@CurrentUser() user: OwnerActor, @Query() query: OwnerIntakeQuery) {
     if (!ownerCompanies(user).includes('SHOP'))
       throw new ForbiddenException('ไม่มีสิทธิ์เข้าถึง SHOP');
-    return this.units.read(new Date(), query, undefined, ownerHistoryAllowed(user.role));
+    return this.units.read(
+      new Date(),
+      query,
+      undefined,
+      ownerHistoryAllowed(user.role) ? TOOLTIFY_CUTOVER_AT : undefined,
+    );
   }
 }

@@ -37,6 +37,7 @@ export async function readTooltifyIntakeHistory(
   const ctx = currentDomainAccess();
   const window = { gte: start, lte: asOf };
   const suppressed = new Set<string>();
+  const productById = new Map(products.map((p) => [p.id, p]));
   if (ctx) await assertImportedSource();
   const tuples = ctx?.scope.tuples.filter((t) => t.userId === ctx.scope.userId) ?? [];
   const companyAccess = !ctx || tuples.some((t) => t.scope === 'COMPANY');
@@ -67,7 +68,7 @@ export async function readTooltifyIntakeHistory(
       archivedCopies?: { productId: string; referenceStockInDate: string; deletedAt: string }[];
     };
     for (const a of proof.archivedCopies ?? []) {
-      const p = products.find((p) => p.id === a.productId);
+      const p = productById.get(a.productId);
       if (
         p?.deletedAt?.toISOString() === a.deletedAt &&
         (p.stockInDate ?? p.createdAt).toISOString() === a.referenceStockInDate
@@ -118,7 +119,7 @@ export async function readTooltifyIntakeHistory(
     select: { productId: true, referenceStockInDate: true },
   });
   for (const l of links) {
-    const p = products.find((p) => p.id === l.productId);
+    const p = productById.get(l.productId);
     if (p && (p.stockInDate ?? p.createdAt).getTime() === l.referenceStockInDate.getTime())
       suppressed.add(p.id);
   }

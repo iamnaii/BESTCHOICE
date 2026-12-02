@@ -94,9 +94,9 @@ describe('<ContractCard />', () => {
   });
 
   it('shows assignee name when assignedTo is set', () => {
-    const c: ContractRow = { ...base, assignedTo: { id: 'u1', name: 'นางสาวแนน' } };
+    const c: ContractRow = { ...base, assignedTo: { id: 'u1', name: 'นางสาวแนน', nickname: 'แนน' } };
     render(<ContractCard contract={c} onLogContact={vi.fn()} />);
-    expect(screen.getByText('นางสาวแนน')).toBeInTheDocument();
+    expect(screen.getByText('นางสาวแนน (แนน)')).toBeInTheDocument();
   });
 
   it('shows "ล็อคเครื่อง" chip when deviceLocked is true', () => {

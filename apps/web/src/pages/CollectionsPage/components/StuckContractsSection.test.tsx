@@ -33,7 +33,7 @@ beforeEach(() => {
           ? {
               data: [
                 { id: 'u1', name: 'เมย์', role: 'SALES' },
-                { id: 'u2', name: 'สมหญิง รักงาน', role: 'BRANCH_MANAGER' },
+                { id: 'u2', name: 'สมหญิง รักงาน', nickname: 'หญิง', role: 'BRANCH_MANAGER' },
               ],
             }
           : rows,
@@ -60,11 +60,11 @@ describe('StuckContractsSection — reassign combobox (R2-4a)', () => {
     expect(confirm).toBeDisabled();
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/users'));
 
-    await pickComboOption(user, 'เลือกผู้รับผิดชอบใหม่', 'สมหญิง รักงาน (BRANCH_MANAGER)', {
+    await pickComboOption(user, 'เลือกผู้รับผิดชอบใหม่', 'สมหญิง รักงาน (หญิง) (BRANCH_MANAGER)', {
       search: 'สมหญิง',
     });
 
-    expect(picker).toHaveTextContent('สมหญิง รักงาน (BRANCH_MANAGER)');
+    expect(picker).toHaveTextContent('สมหญิง รักงาน (หญิง) (BRANCH_MANAGER)');
     expect(confirm).toBeEnabled();
     await user.click(confirm);
     await waitFor(() =>

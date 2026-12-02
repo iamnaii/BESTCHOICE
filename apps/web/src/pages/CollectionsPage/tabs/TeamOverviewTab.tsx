@@ -9,6 +9,7 @@ import {
   Loader2,
 } from '@/lib/icons';
 import { formatNumber } from '@/utils/formatters';
+import { staffDisplayName } from '@installment/shared';
 import { useTeamDashboard, type CollectorStatus } from '../hooks/useTeamDashboard';
 
 export default function TeamOverviewTab() {
@@ -187,7 +188,9 @@ function CollectorRow({ collector }: { collector: CollectorStatus }) {
 
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="text-base font-semibold leading-snug truncate">{collector.name}</span>
+          <span className="text-base font-semibold leading-snug truncate" title={staffDisplayName(collector)}>
+            {staffDisplayName(collector)}
+          </span>
           <span className={`text-xs font-medium leading-snug ${meta.color}`}>· {meta.label}</span>
         </div>
         <div className="text-xs text-muted-foreground leading-snug truncate">

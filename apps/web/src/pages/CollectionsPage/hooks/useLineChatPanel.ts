@@ -12,7 +12,7 @@ export interface LineChatMessage {
   createdAt: string;
   readAt: string | null;
   deliveredAt: string | null;
-  staff: { id: string; name: string } | null;
+  staff: { id: string; name: string; nickname?: string | null } | null;
 }
 
 interface LineChatPage {

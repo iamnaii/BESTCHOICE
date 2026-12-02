@@ -28,6 +28,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
+import { staffDisplayName } from '@installment/shared';
 import type { ContractRow } from '../types';
 import { agingBucket, agingColor, formatRelativeTime } from '../utils/cardIndicators';
 import CustomerTagChips from './CustomerTagChips';
@@ -305,9 +306,12 @@ export default function ContractCard({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex items-center gap-2 text-sm text-foreground truncate leading-snug">
             {contract.assignedTo ? (
-              <span className="inline-flex items-center gap-1 shrink-0 text-muted-foreground">
+              <span
+                className="inline-flex items-center gap-1 shrink-0 text-muted-foreground"
+                title={staffDisplayName(contract.assignedTo)}
+              >
                 <UserCircle className="size-3.5" />
-                {contract.assignedTo.name}
+                {staffDisplayName(contract.assignedTo)}
               </span>
             ) : (
               <span className="text-muted-foreground italic shrink-0">ยังไม่มอบหมาย</span>

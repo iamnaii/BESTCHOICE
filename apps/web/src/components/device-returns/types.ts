@@ -29,7 +29,7 @@ export interface DeviceReturnRow {
   lineNotifyStatus: LineNotifyStatus | null;
   lineNotifiedAt: string | null;
   receivingBranch: { id: string; name: string };
-  receivedBy: { id: string; name: string };
+  receivedBy: { id: string; name: string; nickname?: string | null };
   contract: {
     id: string;
     contractNumber: string;
@@ -38,7 +38,7 @@ export interface DeviceReturnRow {
     product: { id: string; brand: string; model: string; imeiSerial: string | null };
   };
   confirmedAt: string | null;
-  confirmedBy: { id: string; name: string } | null;
+  confirmedBy: { id: string; name: string; nickname?: string | null } | null;
   repossessionId: string | null;
   rejectReason: string | null;
   createdAt: string;

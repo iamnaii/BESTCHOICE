@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import Modal from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -67,7 +68,7 @@ export default function ApproveAdjustmentDialog({ adjustmentId, onClose, user }:
               );
             })()}
             <span className="text-xs text-muted-foreground leading-snug">
-              ขอโดย {row.adjustedBy.name} · {formatDateTime(row.createdAt)} · สาขา {row.branch.name}
+              ขอโดย {staffDisplayName(row.adjustedBy)} · {formatDateTime(row.createdAt)} · สาขา {row.branch.name}
             </span>
           </div>
 
@@ -110,7 +111,7 @@ export default function ApproveAdjustmentDialog({ adjustmentId, onClose, user }:
               {row.status === 'APPROVED' && (
                 <>
                   <div>
-                    อนุมัติโดย {row.approvedBy?.name ?? '-'} · {row.approvedAt ? formatDateTime(row.approvedAt) : '-'}
+                    อนุมัติโดย {staffDisplayName(row.approvedBy) || '-'} · {row.approvedAt ? formatDateTime(row.approvedAt) : '-'}
                   </div>
                   {row.journalEntryNo ? (
                     <div>
@@ -128,13 +129,13 @@ export default function ApproveAdjustmentDialog({ adjustmentId, onClose, user }:
               )}
               {row.status === 'REJECTED' && (
                 <div>
-                  ไม่อนุมัติโดย {row.rejectedBy?.name ?? '-'} · {row.rejectedAt ? formatDateTime(row.rejectedAt) : '-'}
+                  ไม่อนุมัติโดย {staffDisplayName(row.rejectedBy) || '-'} · {row.rejectedAt ? formatDateTime(row.rejectedAt) : '-'}
                   {row.rejectedReason ? ` — ${row.rejectedReason}` : ''}
                 </div>
               )}
               {row.status === 'CANCELED' && (
                 <div>
-                  ยกเลิกคำขอโดย {row.canceledBy?.name ?? '-'} · {row.canceledAt ? formatDateTime(row.canceledAt) : '-'}
+                  ยกเลิกคำขอโดย {staffDisplayName(row.canceledBy) || '-'} · {row.canceledAt ? formatDateTime(row.canceledAt) : '-'}
                 </div>
               )}
             </div>

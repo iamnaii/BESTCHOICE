@@ -1,3 +1,4 @@
+import { colorDisplayName } from '@installment/shared';
 import { formatThaiDate } from '@/lib/date';
 import { StockDashboard } from '../types';
 import { statusLabels, categoryLabels } from '@/lib/constants';
@@ -284,7 +285,7 @@ export function StockDashboardTab({ dashboard, isManager, detailsOnly=false, uni
             {dashboard.byColor.slice(0, 8).map((item) => (
               <BarInline
                 key={item.name}
-                label={item.name}
+                label={colorDisplayName(item.name) ?? item.name}
                 count={item.count}
                 total={dashboard.stockTurnover.currentStock}
                 color="bg-primary/60"

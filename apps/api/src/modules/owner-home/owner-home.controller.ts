@@ -38,7 +38,9 @@ export class OwnerIntakeQuery extends OwnerCutoffQuery {
   @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) date?: string;
   @IsOptional() @IsIn(['PHONE', 'TABLET', 'UNKNOWN']) category?: string;
   @IsOptional() @IsString() @MaxLength(128) branchId?: string;
-  @IsOptional() @IsIn(['SUPPLIER', 'TRADE_IN', 'TRANSFER', 'DIRECT_STOCK']) source?: string;
+  @IsOptional()
+  @IsIn(['SUPPLIER', 'TRADE_IN', 'TRANSFER', 'DIRECT_STOCK', 'TOOLTIFY_HISTORY'])
+  source?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000000) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
 }
@@ -80,7 +82,9 @@ export class OwnerHomeController {
     const history = hasShop && ownerHistoryAllowed(user.role);
     const [shop, intake, sold, received, finance, financeWork, profit, legacy] = await Promise.all([
       hasShop ? readSection('SHOP', () => this.shop.read(user.id, hasFinance, now)) : undefined,
-      hasShop ? readSection('เครื่องรับเข้า', () => this.units.read(now)) : undefined,
+      hasShop
+        ? readSection('เครื่องรับเข้า', () => this.units.read(now, {}, undefined, history))
+        : undefined,
       hasShop ? readSection('จำนวนเครื่องขาย', () => this.shop.soldDevices(periods)) : undefined,
       hasShop
         ? readSection('จำนวนเครื่องรับเข้า', () => this.units.receivedDevices(periods, history))
@@ -144,6 +148,6 @@ export class OwnerHomeController {
   intake(@CurrentUser() user: OwnerActor, @Query() query: OwnerIntakeQuery) {
     if (!ownerCompanies(user).includes('SHOP'))
       throw new ForbiddenException('ไม่มีสิทธิ์เข้าถึง SHOP');
-    return this.units.read(new Date(), query);
+    return this.units.read(new Date(), query, undefined, ownerHistoryAllowed(user.role));
   }
 }

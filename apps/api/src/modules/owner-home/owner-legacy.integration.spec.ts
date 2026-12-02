@@ -19,6 +19,7 @@ const at = (iso: string) => new Date(iso + '+07:00');
 const now = at('2036-12-02T10:00:00');
 const periods = ownerPeriods(now);
 let branchId: string;
+const branchName = 'ร้านทดสอบ ' + randomUUID();
 
 beforeAll(async () => {
   const company = await db.companyInfo.upsert({
@@ -32,9 +33,7 @@ beforeAll(async () => {
       directorName: 'Fixture',
     },
   });
-  branchId = (
-    await db.branch.create({ data: { name: 'ร้านทดสอบ ' + randomUUID(), companyId: company.id } })
-  ).id;
+  branchId = (await db.branch.create({ data: { name: branchName, companyId: company.id } })).id;
 
   // Sold history: devices, accessories, a discount line, two salespeople, rows outside the windows
   // and one line without a verified cutover origin (the stock graph never counts it).
@@ -227,5 +226,57 @@ describe('Tooltify receipt history on the owner overview', () => {
     });
     expect(graph.monthly.find((row) => row.key === '2036-11')?.count).toBe(3);
     expect(graph.monthly.find((row) => row.key === '2036-12')?.count).toBe(1);
+  });
+});
+
+describe('Tooltify receipt history in the owner intake list', () => {
+  const service = new OwnerIntakeService(db);
+  const day = (date: string, history: boolean, source?: string) =>
+    service.read(now, { date, limit: 100, ...(source && { source }) }, undefined, history);
+
+  it('lists the receipt instead of its opening-stock copy, with the receipt fields', async () => {
+    const list = await day('2036-11-10', true);
+    expect(list.rows).toEqual([
+      {
+        id: expect.stringMatching(/^TOOLTIFY_HISTORY:/),
+        productId: '',
+        source: 'TOOLTIFY_HISTORY',
+        receivedAt: at('2036-11-10T10:00:00').toISOString(),
+        category: 'PHONE',
+        brand: '',
+        model: 'iPhone 13',
+        storage: null,
+        color: null,
+        unitCost: 9000,
+        supplierId: null,
+        supplierName: null,
+        identifierSuffix: '1234',
+        branchId,
+        branchName,
+        documentNumber: '',
+        href: '',
+      },
+    ]);
+    expect(list.counts).toEqual({ total: 1, phones: 1, tablets: 0, unknown: 0 });
+    expect(list.failedSources).toEqual([]);
+    const native = await day('2036-11-10', false);
+    expect(native.rows.map((row) => row.source)).toEqual(['DIRECT_STOCK']);
+  });
+
+  it('never lists accessory receipts and keeps unlinked opening copies', async () => {
+    expect((await day('2036-11-15', true)).counts?.total).toBe(0);
+    expect((await day('2036-11-12', true)).rows.map((row) => row.source)).toEqual(['DIRECT_STOCK']);
+    expect((await day('2036-11-20', true, 'TOOLTIFY_HISTORY')).rows).toHaveLength(1);
+    expect((await day('2036-11-20', true, 'SUPPLIER')).rows).toHaveLength(0);
+  });
+
+  it('counts each November day the way the comparison table counts the month', async () => {
+    let total = 0;
+    for (let d = 1; d <= 30; d++)
+      total += (await day(`2036-11-${String(d).padStart(2, '0')}`, true)).counts!.total;
+    expect(total).toBe((await service.receivedDevices(periods, true)).previousMonth);
+    expect((await day('2036-12-02', true)).counts?.total).toBe(
+      (await service.receivedDevices(periods, true)).today,
+    );
   });
 });

@@ -25,14 +25,21 @@ interface IntakeFilters {
 }
 
 type Day = { gte: Date; lte: Date };
-type SourceRead = { rows: OwnerIntakeRow[]; incomplete?: boolean };
+/** `replaced`: native products whose receipt is listed from Tooltify history instead. */
+type SourceRead = { rows: OwnerIntakeRow[]; incomplete?: boolean; replaced?: Set<string> };
 const intakeBranch = {
   deletedAt: null,
   company: { companyCode: 'SHOP', isActive: true, deletedAt: null },
 };
 const branchesSelect = { id: true, name: true } as const;
 const deviceCategories: ProductCategory[] = ['PHONE_NEW', 'PHONE_USED', 'TABLET'];
-const sources: OwnerIntakeSource[] = ['SUPPLIER', 'TRADE_IN', 'TRANSFER', 'DIRECT_STOCK'];
+const sources: OwnerIntakeSource[] = [
+  'SUPPLIER',
+  'TRADE_IN',
+  'TRANSFER',
+  'DIRECT_STOCK',
+  'TOOLTIFY_HISTORY',
+];
 const categories: OwnerIntakeCategory[] = ['PHONE', 'TABLET', 'UNKNOWN'];
 
 function positiveInt(value: number | undefined, fallback: number, max: number) {
@@ -141,8 +148,14 @@ function directStockRows(day: Day, branchIds: string[]) {
   `;
 }
 
+/** Tooltify receipts name the device only; the old category or name tells an iPad from an iPhone. */
+function receiptCategory(rawCategory: string, productName: string): OwnerIntakeCategory {
+  const text = rawCategory + ' ' + productName;
+  return /ipad/i.test(text) ? 'TABLET' : /iphone/i.test(text) ? 'PHONE' : 'UNKNOWN';
+}
+
 /** Tooltify DEVICE receipts in the span and the native device rows they replace (stock graph rule). */
-async function deviceIntakeHistory(db: Prisma.TransactionClient, span: Day) {
+async function deviceIntakeHistory(db: Prisma.TransactionClient, span: Day, branchId?: string) {
   const products = await db.product.findMany({
     where: {
       category: { in: deviceCategories },
@@ -151,6 +164,7 @@ async function deviceIntakeHistory(db: Prisma.TransactionClient, span: Day) {
     select: { id: true, stockInDate: true, createdAt: true, deletedAt: true },
   });
   return readTooltifyIntakeHistory(db, {
+    branchId,
     start: span.gte,
     asOf: span.lte,
     kind: 'DEVICE',
@@ -162,10 +176,12 @@ async function deviceIntakeHistory(db: Prisma.TransactionClient, span: Day) {
 export class OwnerIntakeService {
   constructor(private readonly db: PrismaService) {}
 
+  /** `history` (owner allowed to read Tooltify history): see `receivedDevices`. */
   async read(
     now: Date,
     filters: IntakeFilters = {},
     allowedBranchIds?: readonly string[],
+    history = false,
   ): Promise<OwnerIntake> {
     let cutoff = now;
     if (filters.asOf !== undefined) {
@@ -209,14 +225,21 @@ export class OwnerIntakeService {
             this.tradeUnits(day, ids),
             this.transferUnits(day, ids),
             this.directStockUnits(day, ids),
+            history ? this.historyUnits(day, ids, branches, filters.branchId) : { rows: [] },
           ]);
     const failedSources: OwnerIntakeSource[] = [];
     const units = new Map<string, OwnerIntakeRow>();
+    const replaced = new Set(
+      results.flatMap((result) =>
+        result.status === 'fulfilled' ? [...(result.value.replaced ?? [])] : [],
+      ),
+    );
     results.forEach((result, index) => {
       if (result.status === 'rejected' || result.value.incomplete)
         failedSources.push(sources[index]);
       if (result.status === 'fulfilled') {
-        for (const row of result.value.rows) units.set(row.id, row);
+        for (const row of result.value.rows)
+          if (row.source === 'TRANSFER' || !replaced.has(row.productId)) units.set(row.id, row);
       }
     });
     const selected = [...units.values()].filter(
@@ -309,6 +332,45 @@ export class OwnerIntakeService {
           isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
           timeout: 15000,
         });
+  }
+
+  /** Verified Tooltify DEVICE receipts of the day, shown with the fields the receipt has. */
+  private async historyUnits(
+    day: Day,
+    branchIds: string[],
+    branches: { id: string; name: string }[],
+    branchId?: string,
+  ): Promise<SourceRead> {
+    const { imported, suppressed } = await deviceIntakeHistory(
+      currentDomainAccess()?.client ?? this.db,
+      day,
+      branchId,
+    );
+    const names = new Map(branches.map((branch) => [branch.id, branch.name]));
+    return {
+      replaced: suppressed,
+      rows: imported
+        .filter((receipt) => branchIds.includes(receipt.batch.branchId))
+        .map((receipt) => ({
+          id: `TOOLTIFY_HISTORY:${receipt.id}`,
+          productId: '',
+          source: 'TOOLTIFY_HISTORY',
+          receivedAt: receipt.receivedAt.toISOString(),
+          category: receiptCategory(receipt.rawCategory, receipt.productName),
+          brand: '',
+          model: receipt.productName,
+          storage: null,
+          color: null,
+          unitCost: receipt.cost.toNumber(),
+          supplierId: null,
+          supplierName: null,
+          identifierSuffix: receipt.barcode.trim().slice(-4) || null,
+          branchId: receipt.batch.branchId,
+          branchName: names.get(receipt.batch.branchId) ?? '—',
+          documentNumber: '',
+          href: '',
+        })),
+    };
   }
 
   private async directStockUnits(day: Day, branchIds: string[]): Promise<SourceRead> {

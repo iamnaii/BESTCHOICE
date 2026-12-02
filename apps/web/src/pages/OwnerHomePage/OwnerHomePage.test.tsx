@@ -438,6 +438,48 @@ describe('ภาพรวมเจ้าของ', () => {
     expect(modal.getAllByText(LEGACY_FOOTNOTE)).toHaveLength(1);
   });
 
+  it('lists a Tooltify receipt with only the fields the old system recorded', async () => {
+    mocks.get.mockResolvedValue({
+      data: {
+        ...home,
+        intake: ok({
+          ...intake,
+          totalRows: 1,
+          counts: { total: 1, phones: 1, tablets: 0, unknown: 0 },
+          rows: [
+            {
+              id: 'TOOLTIFY_HISTORY:r1',
+              productId: '',
+              source: 'TOOLTIFY_HISTORY',
+              receivedAt: asOf,
+              category: 'PHONE',
+              brand: '',
+              model: 'iPhone 13',
+              storage: null,
+              color: null,
+              unitCost: 9000,
+              supplierId: null,
+              supplierName: null,
+              identifierSuffix: '1234',
+              branchId: 'west',
+              branchName: 'สาขาตะวันตก',
+              documentNumber: '',
+              href: '',
+            },
+          ],
+        }),
+      },
+    });
+    show(<OwnerHomePage />);
+    const devices = within(await screen.findByRole('table', { name: 'รายการรายเครื่อง' }));
+    const row = within(devices.getByRole('rowheader', { name: /iPhone 13/ }).closest('tr')!);
+    expect(row.getByText('มือถือ · เลขท้าย 1234')).toBeVisible();
+    expect(row.getByText('ประวัติจากระบบเก่า')).toBeVisible();
+    expect(row.getByText('—')).toBeVisible();
+    expect(row.getByText('9,000 บาท')).toBeVisible();
+    expect(row.queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('opens the branch and business date of the exact cash close, including an earlier day', async () => {
     if (home.shop?.status !== 'ready') throw Error('shop fixture');
     const href = '/shop/daily-cash?zone=shop&branchId=west&date=2026-11-30';

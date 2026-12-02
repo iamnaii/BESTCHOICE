@@ -112,11 +112,11 @@ export class UpdateProductDto {
   @IsString()
   @MaxLength(500, { message: 'ตำหนิ/สภาพภายนอกยาวเกิน 500 ตัวอักษร' })
   @IsOptional()
-  cosmeticNotes?: string;
+  cosmeticNotes?: string | null;
 
   @IsString()
   @IsOptional()
-  supplierId?: string;
+  supplierId?: string | null;
 
   @IsString()
   @IsOptional()

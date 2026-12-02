@@ -22,6 +22,7 @@ it('preserves long Thai values across numbered Giga bubbles and keeps identifier
   for (const card of cards) {
     expect(card.flex.contents).toMatchObject({ size: 'giga' });
     expect(Buffer.byteLength(JSON.stringify(card.flex.contents))).toBeLessThan(30000);
+    expect(card.flex.altText).toContain('เปลี่ยน 1 รายการ');
     expect(card.flex.altText).not.toContain('001234567890123');
   }
 });
@@ -33,4 +34,17 @@ it('labels a serial number correctly when a device has no IMEI', () => {
   );
   expect(card.lines).toContain('Serial TABLET123');
   expect(card.flex.altText).not.toContain('TABLET123');
+});
+
+it('counts changed entries once each, including distinct price rows with the same label', () => {
+  const info = { branch:'ลพบุรี', model:'iPhone', imei:null, actor:'เมย์', at:new Date() };
+  expect(shopProductEditCards(info, [])).toEqual([]);
+  const changes = [
+    {label:'ราคาขาย',before:'ปกติ ฿900',after:'ปกติ ฿1,000'},
+    {label:'ราคาขาย',before:null,after:'สมาชิก ฿850'},
+    {label:'รูปด้านหน้า',before:'0 รูป',after:'1 รูป (เพิ่ม 1 รูป)'},
+  ];
+  const [card] = shopProductEditCards(info,changes);
+  expect(card.flex.altText).toContain('เปลี่ยน 3 รายการ');
+  expect(JSON.stringify(card.flex.contents)).toContain('เปลี่ยน 3 รายการ');
 });

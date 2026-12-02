@@ -10,31 +10,12 @@ import { useId as useUiFieldId } from 'react';
 import { formControlClass } from '@/components/ui/form-styles';
 
 
-interface EditForm {
-  name: string;
-  brand: string;
-  model: string;
-  color: string;
-  storage: string;
-  imeiSerial: string;
-  serialNumber: string;
-  category: string;
-  costPrice: string;
-  status: string;
-  batteryHealth: string;
-  warrantyExpired: boolean;
-  warrantyExpireDate: string;
-  hasBox: boolean;
-  accessoryType: string;
-  accessoryBrand: string;
-  conditionGrade: string;
-  shopWarrantyDays: string;
-  accessoriesIncluded: string;
-  cosmeticNotes: string;
-  deviceOrigin: string;
-  partsHistory: string;
-  partsHistoryNote: string;
-}
+import type { EditForm } from '../utils/buildEditProductPayload';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import api from '@/lib/api';
+import { Combobox } from '@/components/ui/combobox';
+import { useDebounce } from '@/hooks/useDebounce';
 
 interface EditProductModalProps {
   isOpen: boolean;
@@ -82,6 +63,15 @@ export default function EditProductModal({
   currentStatus,
 }: EditProductModalProps) {
   const uiFieldId = useUiFieldId();
+  const [supplierSearch, setSupplierSearch] = useState('');
+  const search = useDebounce(supplierSearch.trim());
+  const suppliers = useQuery({
+    queryKey: ['suppliers', 'product-edit', search],
+    enabled: isOpen,
+    queryFn: async () => (await api.get<{ data: { id: string; name: string }[] }>('/suppliers', {
+      params: { search, isActive: 'true', limit: 50 },
+    })).data.data,
+  });
   const statusLocked = SYSTEM_MANAGED_STATUSES.has(currentStatus);
   const deniedRule = DENIED_TARGETS_BY_STATUS[currentStatus];
   return (
@@ -95,6 +85,24 @@ export default function EditProductModal({
             onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
             className="w-full px-3 py-2 border border-input rounded-lg text-sm"
             required
+          />
+        </div>
+
+        <div>
+          <label htmlFor={`${uiFieldId}-supplier`} className="block text-xs font-medium text-foreground mb-1">ผู้จัดจำหน่าย</label>
+          <Combobox
+            id={`${uiFieldId}-supplier`}
+            value={editForm.supplier?.id ?? null}
+            selectedOption={editForm.supplier && { value: editForm.supplier.id, label: editForm.supplier.name }}
+            options={(suppliers.data ?? []).map(s => ({ value: s.id, label: s.name }))}
+            onChange={(_id, option) => setEditForm(form => ({ ...form, supplier: option ? { id: option.value, name: option.label } : null }))}
+            onSearchChange={setSupplierSearch}
+            loading={suppliers.isFetching}
+            error={suppliers.isError}
+            onRetry={() => void suppliers.refetch()}
+            placeholder="เลือกผู้จัดจำหน่าย"
+            clearable
+            clearLabel="ล้างผู้จัดจำหน่าย"
           />
         </div>
 

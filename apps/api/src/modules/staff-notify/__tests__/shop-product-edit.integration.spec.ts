@@ -309,3 +309,20 @@ it('stops continuation pages after terminal delivery failure', async () => {
   expect(second.status).toBe('SKIPPED');
   expect(await db.notificationLog.count({where:{relatedId:'staff:'+event+':'+second.eventKey}})).toBe(0);
 });
+
+it('queues only actual saved fields when clearing a note and changing suppliers together', async () => {
+  await toggle(true);
+  const {id} = await device(true);
+  const first = await db.supplier.create({data:{name:'ผู้จัดจำหน่ายเดิม',phone:'020000001'}});
+  const second = await db.supplier.create({data:{name:'ผู้จัดจำหน่ายใหม่',phone:'020000002'}});
+  await db.product.update({where:{id},data:{supplierId:first.id,cosmeticNotes:'รอยมุมซ้าย'}});
+  const edits = {supplierId:second.id,cosmeticNotes:null,costPrice:14500};
+  await products.update(id,edits,actor);
+  await products.update(id,edits,actor);
+  expect((await db.product.findUniqueOrThrow({where:{id}})).cosmeticNotes).toBeNull();
+  const rows = await jobs(id);
+  expect(rows).toHaveLength(1);
+  const saved = JSON.stringify(rows[0].payload);
+  for (const phrase of ['เปลี่ยน 2 รายการ','รอยมุมซ้าย','ยังไม่ระบุ','ผู้จัดจำหน่ายเดิม','ผู้จัดจำหน่ายใหม่']) expect(saved).toContain(phrase);
+  expect(saved).not.toContain('ต้นทุน');
+});

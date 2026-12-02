@@ -23,6 +23,7 @@ function baseForm(overrides: Partial<EditForm> = {}): EditForm {
     shopWarrantyDays: '',
     accessoriesIncluded: '',
     cosmeticNotes: '',
+    supplier: null,
     deviceOrigin: '',
     partsHistory: '',
     partsHistoryNote: '',
@@ -63,4 +64,12 @@ describe('buildEditProductPayload', () => {
     const payload = buildEditProductPayload(baseForm({ costPrice: '15900' }));
     expect(payload.costPrice).toBe(15900);
   });
+});
+
+it('ส่งเฉพาะตำหนิและผู้จัดจำหน่ายที่เปลี่ยนจริง และส่ง null เมื่อล้าง', () => {
+  const old = baseForm({cosmeticNotes:'รอยมุมซ้าย', supplier:{id:'s1',name:'เดิม'}});
+  expect(buildEditProductPayload(old,old)).not.toHaveProperty('supplierId');
+  expect(buildEditProductPayload(old,old)).not.toHaveProperty('cosmeticNotes');
+  expect(buildEditProductPayload(baseForm(),old)).toMatchObject({supplierId:null,cosmeticNotes:null});
+  expect(buildEditProductPayload(baseForm({supplier:{id:'s2',name:'ใหม่'}}),old).supplierId).toBe('s2');
 });

@@ -1,4 +1,5 @@
 import { Combobox, type ComboOption } from '@/components/ui/combobox';
+import { staffDisplayName } from '@installment/shared';
 import { ListTodo, Clock, CalendarDays, AlertCircle, CheckCircle2, Search, User as UserIcon } from '@/lib/icons';
 import { type TodoView, type AssigneeRef } from '../types';
 
@@ -37,7 +38,7 @@ export function TodoFilters({
     { value: 'me', label: 'งานของฉัน' },
     ...staffUsers.map((u) => ({
       value: u.id,
-      label: u.nickname || u.name,
+      label: staffDisplayName(u),
       keywords: u.nickname ? [u.name] : undefined,
     })),
   ];

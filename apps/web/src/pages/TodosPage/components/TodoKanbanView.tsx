@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { formatThaiDateShort } from '@/lib/date';
 import { useAuth } from '@/contexts/AuthContext';
 import { KanbanBoard, type KanbanColumn } from '@/components/ui/KanbanBoard';
@@ -85,6 +86,8 @@ export function TodoKanbanView({
             : 0;
           const checkTotal = Array.isArray(t.checklist) ? t.checklist.length : 0;
           const assigneeName = t.assignee?.nickname || t.assignee?.name || '';
+          // ชื่อบนจอ "ชื่อ นามสกุล (ชื่อเล่น)" — อักษรย่อ/สีวงกลมคงใช้ assigneeName เดิม
+          const assigneeLabel = staffDisplayName(t.assignee);
           const canDelete =
             user?.role === 'OWNER' ||
             user?.role === 'BRANCH_MANAGER' ||
@@ -182,10 +185,10 @@ export function TodoKanbanView({
                     {t.createdBy && (
                       <span
                         className="inline-flex items-center gap-1 truncate"
-                        title={`สร้างโดย ${t.createdBy.nickname || t.createdBy.name}`}
+                        title={`สร้างโดย ${staffDisplayName(t.createdBy)}`}
                       >
                         <UserIcon className="size-3" />
-                        โดย {t.createdBy.nickname || t.createdBy.name}
+                        โดย {staffDisplayName(t.createdBy)}
                       </span>
                     )}
                   </div>
@@ -196,7 +199,7 @@ export function TodoKanbanView({
                         className={`size-6 rounded-full bg-linear-to-br ${avatarColor(
                           assigneeName,
                         )} text-white text-[10px] font-bold inline-flex items-center justify-center ring-2 ring-card shadow-sm`}
-                        title={assigneeName}
+                        title={assigneeLabel}
                       >
                         {assigneeName.charAt(0).toUpperCase()}
                       </div>

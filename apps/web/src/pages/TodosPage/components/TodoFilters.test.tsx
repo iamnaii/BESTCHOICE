@@ -45,8 +45,8 @@ describe('TodoFilters assignee filter', () => {
     await pickComboOption(user, 'ผู้รับมอบหมาย', 'งานของฉัน');
     expect(onAssignee).toHaveBeenLastCalledWith('me');
 
-    // the nickname is the label; the full name is a search keyword
-    await pickComboOption(user, 'ผู้รับมอบหมาย', 'ชาย', { search: 'สมชาย' });
+    // ป้าย = "ชื่อ นามสกุล (ชื่อเล่น)" · ค่าที่ส่งกลับยังเป็น id
+    await pickComboOption(user, 'ผู้รับมอบหมาย', 'สมชาย ใจดี (ชาย)', { search: 'สมชาย' });
     expect(onAssignee).toHaveBeenLastCalledWith('u1');
   });
 

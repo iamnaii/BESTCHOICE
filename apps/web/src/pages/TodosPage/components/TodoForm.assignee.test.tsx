@@ -27,7 +27,7 @@ const assignedElsewhere: Todo = {
   priority: 'MEDIUM',
   revision: 3,
   assigneeId: 'u9',
-  assignee: { id: 'u9', name: 'พนักงานสาขาอื่น' },
+  assignee: { id: 'u9', name: 'พนักงานสาขาอื่น', nickname: 'บี' },
   createdById: 'u1',
   tags: [],
   createdAt: '2026-11-01T00:00:00.000Z',
@@ -64,9 +64,9 @@ describe('TodoForm — assignee combobox (R2-4a)', () => {
     const assignee = screen.getByRole('combobox', { name: 'ผู้รับมอบหมาย' });
     expect(assignee).toHaveTextContent('ไม่ระบุ');
 
-    await pickComboOption(user, 'ผู้รับมอบหมาย', 'ชาย', { search: 'สมชาย' });
+    await pickComboOption(user, 'ผู้รับมอบหมาย', 'สมชาย ใจดี (ชาย)', { search: 'สมชาย' });
 
-    expect(assignee).toHaveTextContent('ชาย');
+    expect(assignee).toHaveTextContent('สมชาย ใจดี (ชาย)');
     await user.click(screen.getByRole('button', { name: 'สร้างงาน' }));
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
@@ -91,7 +91,7 @@ describe('TodoForm — assignee combobox (R2-4a)', () => {
     const user = userEvent.setup();
     view(assignedElsewhere);
     const assignee = screen.getByRole('combobox', { name: 'ผู้รับมอบหมาย' });
-    await waitFor(() => expect(assignee).toHaveTextContent('พนักงานสาขาอื่น'));
+    await waitFor(() => expect(assignee).toHaveTextContent('พนักงานสาขาอื่น (บี)'));
     await user.click(screen.getByRole('button', { name: 'บันทึกการแก้ไข' }));
     await waitFor(() =>
       expect(api.patch).toHaveBeenCalledWith(

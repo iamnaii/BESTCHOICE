@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { DeviceDisclosureSummary, deviceDisclosureHeadline } from './DeviceDisclosureSummary';
+import {
+  DeviceDisclosureSummary,
+  WarrantyTermsDetails,
+  deviceDisclosureHeadline,
+} from './DeviceDisclosureSummary';
 
 describe('deviceDisclosureHeadline', () => {
   it('origin + shop warranty days (effective days win)', () => {
@@ -47,23 +51,38 @@ describe('DeviceDisclosureSummary — เงื่อนไขประกัน
     expect(screen.getByText(/ข้อแรก/)).toBeVisible();
   });
 
-  it('termsCollapsible: เงื่อนไขอยู่ใน <details> "เงื่อนไขประกันร้าน" ที่ปิดไว้ก่อน', () => {
-    const { container } = render(<DeviceDisclosureSummary product={product} termsCollapsible />);
-    const details = container.querySelector('details');
-    expect(details).not.toBeNull();
-    expect(details).not.toHaveAttribute('open');
-    expect(details?.querySelector('summary')?.textContent).toBe('เงื่อนไขประกันร้าน');
-    expect(details?.textContent).toContain('ข้อแรก');
-    // บรรทัดแรก (ไทย/นอก · ประกัน) ยังอยู่นอกกล่องพับ
+  it('hideTerms (แผงใบขาย): ไม่แสดงเงื่อนไขในสรุป — บรรทัดไทย/นอก · ประกัน + อะไหล่ยังอยู่', () => {
+    const { container } = render(
+      <DeviceDisclosureSummary
+        product={{ ...product, partsHistory: 'ORIGINAL' as const }}
+        hideTerms
+      />,
+    );
+    expect(container.querySelector('details')).toBeNull();
+    expect(screen.queryByText(/ข้อแรก/)).toBeNull();
     expect(container.firstElementChild?.firstElementChild?.textContent).toBe(
       deviceDisclosureHeadline(product),
     );
+    expect(container.firstElementChild?.children).toHaveLength(2);
+  });
+});
+
+describe('WarrantyTermsDetails — กล่องเงื่อนไขประกันร้านแบบพับ', () => {
+  it('<details> "เงื่อนไขประกันร้าน" ปิดไว้ก่อน · แตะง่ายบนมือถือ (min-h-11) · จอใหญ่ min-h-9', () => {
+    const { container } = render(<WarrantyTermsDetails terms={'1. ข้อแรก\n2. ข้อสอง'} />);
+    const details = container.querySelector('details');
+    expect(details).not.toBeNull();
+    expect(details).not.toHaveAttribute('open');
+    const summary = details?.querySelector('summary');
+    expect(summary?.textContent).toBe('เงื่อนไขประกันร้าน');
+    expect(summary).toHaveClass('min-h-11', 'sm:min-h-9');
+    expect(details?.textContent).toContain('ข้อแรก');
   });
 
-  it('termsCollapsible แต่ไม่มีเงื่อนไข → ไม่มีกล่องพับเปล่า', () => {
-    const { container } = render(
-      <DeviceDisclosureSummary product={{ ...product, warrantyTerms: null }} termsCollapsible />,
-    );
+  it('ไม่มีเงื่อนไข → ไม่มีกล่องพับเปล่า', () => {
+    const { container } = render(<WarrantyTermsDetails terms={null} />);
     expect(container.querySelector('details')).toBeNull();
+    const { container: blank } = render(<WarrantyTermsDetails terms="  " />);
+    expect(blank.querySelector('details')).toBeNull();
   });
 });

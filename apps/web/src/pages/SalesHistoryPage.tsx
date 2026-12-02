@@ -11,7 +11,12 @@ import {
   staffDisplayName,
   type TradeInCreditSnapshot,
 } from '@installment/shared';
-import { DeviceDisclosureSummary, deviceOriginLabel, type DeviceDisclosureInfo } from '@/components/product/DeviceDisclosureSummary';
+import {
+  DeviceDisclosureSummary,
+  deviceOriginLabel,
+  type DeviceDisclosureInfo,
+  WarrantyTermsDetails,
+} from '@/components/product/DeviceDisclosureSummary';
 import SaleReceiptActions from '@/components/sales/SaleReceiptActions';
 import { hasSaleReceipt } from '@/components/sales/saleReceipt';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -294,6 +299,11 @@ export default function SalesHistoryPage() {
     setVoidTarget(sale);
   };
   // ด่านเดิมของปุ่มยกเลิก (voidGate) บนข้อมูลของแผง — สิทธิ์เดิม OWNER/BRANCH_MANAGER · บิล Tooltify ไม่มีแผง
+  // ยกเลิกสำเร็จแล้วแต่แผงยังโหลดข้อมูลใหม่ไม่เสร็จ (ข้อมูลเดิมค้าง) — ปุ่มกดซ้ำไม่ได้
+  const voidSettling =
+    voidMutation.isSuccess &&
+    voidMutation.variables?.id === saleDetail.data?.id &&
+    !saleDetail.data?.deletedAt;
   const detailVoidGate: VoidGate =
     saleDetail.data && isOwnerOrManager && !saleDetail.data.reportSource
       ? voidGate(saleDetail.data)
@@ -475,7 +485,7 @@ export default function SalesHistoryPage() {
     } finally { setIsExporting(false); }
   };
 
-  // แบบ ข (เจ้าของเคาะ 2 ธ.ค. 2569): แถวกระชับ — ความกว้างตามแบบ รวม 1120px = กล่องตารางโซน shop ที่จอ 1440
+  // แบบ ข (เจ้าของเคาะ 2 ธ.ค. 2569): แถวกระชับ — รวม 1104px (เผื่อจากกล่องตารางโซน shop 1120px ที่จอ 1440)
   // ปุ่มยกเลิกใบขายย้ายไปท้ายแผงรายละเอียดใบขาย (ไม่มีคอลัมน์ปุ่มในแถว)
   const columns = useMemo<Column<Sale>[]>(
     () => [
@@ -523,7 +533,7 @@ export default function SalesHistoryPage() {
       {
         key: 'product',
         label: 'สินค้า',
-        width: '216px',
+        width: '200px',
         render: (s: Sale) => (
           <div className="flex min-w-0 flex-col gap-0.5">
             <ProductModelLine product={s.product} />
@@ -601,18 +611,24 @@ export default function SalesHistoryPage() {
               width: '132px',
               align: 'right' as const,
               className: 'tabular-nums',
-              // ตัวเลขเดียว = ต้นทุนเครื่อง + ต้นทุนของแถม · ของแถมไม่ทราบ (null) = นับเฉพาะเครื่อง
+              // ตัวเลขเดียว = ต้นทุนเครื่อง + ต้นทุนของแถม · ของแถม 0 = ไม่มีบรรทัดแยก
+              // ของแถม null = มีของแถมแต่ไม่ได้บันทึกต้นทุน ⇒ ตัวเลขเครื่องอย่างเดียว + บอกว่ายังไม่รวม
               render: (s: Sale) => {
                 if (s.costPriceSnapshot == null) return '—';
                 const device = Number(s.costPriceSnapshot);
                 const gift = s.giftCostSnapshot == null ? null : Number(s.giftCostSnapshot);
+                const subLine =
+                  gift == null
+                    ? `เครื่อง ${device.toLocaleString()} · ยังไม่รวมของแถม`
+                    : gift > 0
+                      ? `เครื่อง ${device.toLocaleString()} + แถม ${gift.toLocaleString()}`
+                      : null;
                 return (
                   <div className="flex flex-col gap-0.5">
                     <span>{baht(device + (gift ?? 0))}</span>
-                    <span className="text-2xs leading-snug text-muted-foreground">
-                      เครื่อง {device.toLocaleString()}
-                      {gift != null && ` + แถม ${gift.toLocaleString()}`}
-                    </span>
+                    {subLine && (
+                      <span className="text-xs leading-snug text-muted-foreground">{subLine}</span>
+                    )}
                   </div>
                 );
               },
@@ -918,9 +934,11 @@ export default function SalesHistoryPage() {
           <SheetHeader><SheetTitle>รายละเอียดใบขาย</SheetTitle><SheetDescription>ยอดขาย วิธีรับเงิน และเอกสารที่เกี่ยวข้อง</SheetDescription></SheetHeader>
           <QueryBoundary isLoading={saleDetail.isLoading} isError={saleDetail.isError} error={saleDetail.error} onRetry={saleDetail.refetch}>
             {saleDetail.data && <div className="space-y-5 text-sm">
-              <div ref={saleSummaryRef} tabIndex={-1} className="focus-visible:outline-none"><p className="font-mono text-lg font-semibold">{saleDetail.data.saleNumber}</p><p className="text-muted-foreground">{formatThaiDateTime(saleDetail.data.createdAt, 'Asia/Bangkok')}</p>
+              <div ref={saleSummaryRef} tabIndex={-1} className="rounded-md focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"><p className="font-mono text-lg font-semibold">{saleDetail.data.saleNumber}</p><p className="text-muted-foreground">{formatThaiDateTime(saleDetail.data.createdAt, 'Asia/Bangkok')}</p>
                 <Badge variant={saleDetail.data.deletedAt ? 'destructive' : 'success'}>{saleDetail.data.deletedAt ? 'ยกเลิกแล้ว' : saleDetail.data.contract?.status === 'DRAFT' ? 'เตรียมสัญญา' : 'ขายสำเร็จ'}</Badge></div>
-              <div className="space-y-1"><Link className="text-primary underline" to={`/customers/${saleDetail.data.customer.id}`}>{saleDetail.data.customer.name}</Link><p><ProductModelLine product={saleDetail.data.product} /></p>{saleDetail.data.productDisclosure && <DeviceDisclosureSummary product={saleDetail.data.productDisclosure} termsCollapsible />}<p className="font-mono text-xs text-muted-foreground">{saleDetail.data.product.imeiSerial || saleDetail.data.product.serialNumber}</p></div>
+              <div className="space-y-1"><Link className="text-primary underline" to={`/customers/${saleDetail.data.customer.id}`}>{saleDetail.data.customer.name}</Link><p><ProductModelLine product={saleDetail.data.product} /></p>{saleDetail.data.productDisclosure && <DeviceDisclosureSummary product={saleDetail.data.productDisclosure} hideTerms />}<p className="font-mono text-xs text-muted-foreground">{saleDetail.data.product.imeiSerial || saleDetail.data.product.serialNumber}</p>
+                {/* แบบ ข — กล่องเงื่อนไขประกันร้าน (พับไว้) ต่อจาก IMEI */}
+                <WarrantyTermsDetails terms={saleDetail.data.productDisclosure?.warrantyTerms} /></div>
               <dl className="space-y-2 tabular-nums">
                 {[
                   ['ราคาขาย', Number(saleDetail.data.sellingPrice)], ['ส่วนลด', Number(saleDetail.data.discount)], ['ยอดสุทธิ', Number(saleDetail.data.netAmount)],
@@ -953,9 +971,12 @@ export default function SalesHistoryPage() {
               {detailVoidGate.kind !== 'none' && (
                 <div className="border-t border-border pt-4">
                   {detailVoidGate.kind === 'text' ? (
-                    <p className="text-xs leading-snug text-muted-foreground" title={detailVoidGate.title}>
-                      {detailVoidGate.text}
-                    </p>
+                    <div className="space-y-0.5 text-xs leading-snug text-muted-foreground">
+                      <p className="font-medium" title={detailVoidGate.title}>
+                        {detailVoidGate.text}
+                      </p>
+                      <p>{detailVoidGate.title}</p>
+                    </div>
                   ) : (
                     <Button
                       ref={voidButtonRef}
@@ -963,6 +984,7 @@ export default function SalesHistoryPage() {
                       variant="outline"
                       size="lg"
                       className="border-destructive/40 text-destructive hover:bg-destructive/10"
+                      disabled={voidSettling}
                       onClick={() => openVoidDialog(saleDetail.data!)}
                     >
                       <Ban aria-hidden="true" />

@@ -236,6 +236,35 @@ describe('SalesHistoryPage — ยกเลิกใบขาย (ท้าย�
     const sheet = await openSheet();
     const text = await within(sheet).findByText('ยกเลิกผ่านสัญญา');
     expect(text).toHaveAttribute('title', expect.stringContaining('ยกเลิกสัญญา'));
+    // คำอธิบายต้องเห็นบนจอ (title อย่างเดียวแตะบนมือถือไม่ได้)
+    expect(
+      within(sheet).getByText('ใบขายผ่อนร้านยกเลิกผ่านหน้าสัญญา (ยกเลิกสัญญา) ไม่ใช่ที่นี่'),
+    ).toBeVisible();
+    expect(within(sheet).queryByRole('button', { name: /ยกเลิกใบขาย/ })).not.toBeInTheDocument();
+  });
+
+  it('ด่านอ่านจากข้อมูลของแผง (GET /sales/:id) ไม่ใช่แถวในรายการ — แถว CASH แต่แผงเป็นผ่อนร้าน', async () => {
+    renderWithRole('OWNER');
+    const listOnly = apiGet.getMockImplementation()!;
+    apiGet.mockImplementation(async (url: string) =>
+      url === '/sales/s1'
+        ? {
+            data: {
+              ...saleRow,
+              saleType: 'INSTALLMENT',
+              contract: {
+                id: 'ct1',
+                contractNumber: 'CT-1',
+                status: 'ACTIVE',
+                monthlyPayment: '1000',
+                totalMonths: 10,
+              },
+            },
+          }
+        : listOnly(url),
+    );
+    const sheet = await openSheet();
+    expect(await within(sheet).findByText('ยกเลิกผ่านสัญญา')).toBeInTheDocument();
     expect(within(sheet).queryByRole('button', { name: /ยกเลิกใบขาย/ })).not.toBeInTheDocument();
   });
 
@@ -253,6 +282,11 @@ describe('SalesHistoryPage — ยกเลิกใบขาย (ท้าย�
     ]);
     const sheet = await openSheet();
     expect(await within(sheet).findByText('เปลี่ยนเครื่องแล้ว · EX-0001')).toBeInTheDocument();
+    expect(
+      within(sheet).getByText(
+        'ใบขายที่เปลี่ยนรุ่นเดิมแล้วยกเลิกไม่ได้ — ให้ฝ่ายบัญชีแก้รายการถ้าจำเป็น',
+      ),
+    ).toBeVisible();
     expect(within(sheet).queryByRole('button', { name: /ยกเลิกใบขาย/ })).not.toBeInTheDocument();
   });
 
@@ -303,6 +337,76 @@ describe('SalesHistoryPage — ยกเลิกใบขาย (ท้าย�
     expect(within(sheet).queryByRole('button', { name: /ยกเลิกใบขาย/ })).not.toBeInTheDocument();
     // ปุ่มหายไปแล้ว ⇒ โฟกัสกลับที่หัวแผง (เลขที่ใบขาย) ไม่หลุดไป body
     await waitFor(() => expect(within(sheet).getByText('SA-0001').parentElement).toHaveFocus());
+    // เป้าโฟกัสต้องมีวงโฟกัสที่เห็นได้ (ไม่ใช่ outline-none เฉย ๆ)
+    const focused = within(sheet).getByText('SA-0001').parentElement as HTMLElement;
+    expect(focused).toHaveClass('focus:ring-2');
+    expect(focused.className).not.toMatch(/outline-none/);
+  });
+
+  it('ยกเลิกสำเร็จแล้วระหว่างรอแผงโหลดใหม่ → ปุ่มยกเลิกกดซ้ำไม่ได้', async () => {
+    const rows = [{ ...saleRow }];
+    voidOnPost(rows);
+    renderWithRole('OWNER', rows);
+    let release!: () => void;
+    const refetchGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const base = apiGet.getMockImplementation()!;
+    apiGet.mockImplementation(async (url: string) => {
+      if (url === '/sales/s1' && apiPost.mock.calls.length > 0) await refetchGate;
+      return base(url);
+    });
+    const sheet = await confirmVoid();
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: /ยกเลิกใบขาย SA-0001/ })).not.toBeInTheDocument(),
+    );
+    // ข้อมูลเดิม (ยังไม่ยกเลิก) ค้างอยู่ระหว่างโหลด — ปุ่มต้องกดไม่ได้
+    expect(within(sheet).getByRole('button', { name: /ยกเลิกใบขาย/ })).toBeDisabled();
+    release();
+    await waitFor(() =>
+      expect(within(sheet).queryByRole('button', { name: /ยกเลิกใบขาย/ })).not.toBeInTheDocument(),
+    );
+    expect(apiPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('เปิดแผงจากลิงก์ ?saleId= ของใบที่ไม่อยู่ในหน้ารายการปัจจุบัน → ยกเลิกได้', async () => {
+    mockRole = 'OWNER';
+    const other = { ...saleRow, id: 's9', saleNumber: 'SA-0009' };
+    const rows = [{ ...saleRow }];
+    mockSales(rows);
+    const listOnly = apiGet.getMockImplementation()!;
+    apiGet.mockImplementation(async (url: string) =>
+      url === '/sales/s9' ? { data: other } : listOnly(url),
+    );
+    apiPost.mockImplementation(async (url: string, body: { reason: string }) => {
+      Object.assign(other, {
+        deletedAt: '2026-08-22T03:00:00Z',
+        voidReason: body.reason,
+        voidedBy: { id: 'me', name: 'เจ้าของ ทดสอบ' },
+      });
+      return {
+        data: { saleNumber: 'SA-0009', restoredProductIds: ['p1'], reversalEntryNumbers: [] },
+      };
+    });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/sales?saleId=s9']}>
+          <SalesHistoryPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const sheet = await screen.findByRole('dialog', { name: 'รายละเอียดใบขาย' });
+    await within(sheet).findByText('SA-0009');
+    expect(screen.queryByRole('link', { name: 'SA-0009' })).not.toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole('button', { name: /ยกเลิกใบขาย/ }));
+    await userEvent.type(screen.getByRole('textbox', { name: /เหตุผล/ }), 'คีย์ผิดรุ่นเครื่อง');
+    await userEvent.click(screen.getByRole('button', { name: /ยืนยันยกเลิก/ }));
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith('/sales/s9/void', { reason: 'คีย์ผิดรุ่นเครื่อง' }),
+    );
+    expect(await within(sheet).findByText(/เหตุผล: คีย์ผิดรุ่นเครื่อง/)).toBeInTheDocument();
   });
 
   // Payroll D4 ส่วนที่ 2 (Task 6, กระดาน 6C) — ค่าคอมที่จ่ายแล้วในเงินเดือนไม่บล็อกการยกเลิกอีกต่อไป: ระบบหักคืนงวดถัดไปเอง

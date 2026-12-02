@@ -34,11 +34,14 @@ export function deviceDisclosureHeadline(product: DeviceDisclosureInfo): string 
 
 export function DeviceDisclosureSummary({
   product,
-  termsCollapsible = false,
+  hideTerms = false,
 }: {
   product: DeviceDisclosureInfo;
-  /** พับเงื่อนไขประกันร้านไว้ใน `<details>` ที่ปิดก่อน (แผงใบขาย) · ไม่ส่ง = ย่อหน้าเปิดตามเดิม */
-  termsCollapsible?: boolean;
+  /**
+   * ไม่แสดงเงื่อนไขประกันร้านในสรุปนี้ — ผู้เรียกวางเอง (แผงใบขายวาง `WarrantyTermsDetails` ต่อจาก IMEI)
+   * · ไม่ส่ง = ย่อหน้าเงื่อนไขเปิดอยู่ตามเดิม (หน้าสินค้า / สร้างสัญญา / POS / สต็อก)
+   */
+  hideTerms?: boolean;
 }) {
   return (
     <div className="mt-1 space-y-1 text-xs text-muted-foreground">
@@ -53,20 +56,23 @@ export function DeviceDisclosureSummary({
           {partsHistoryText(product.partsHistory, product.partsHistoryNote)}
         </div>
       )}
-      {product.warrantyTerms &&
-        (termsCollapsible ? (
-          <details className="group rounded-lg border border-border bg-muted/50 px-3">
-            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 text-sm font-medium leading-snug text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-              <span>เงื่อนไขประกันร้าน</span>
-              <ChevronDown className="size-3.5 shrink-0 group-open:rotate-180" aria-hidden="true" />
-            </summary>
-            <p className="whitespace-pre-wrap break-words pb-2 leading-snug">
-              {product.warrantyTerms}
-            </p>
-          </details>
-        ) : (
-          <p className="whitespace-pre-wrap break-words">{product.warrantyTerms}</p>
-        ))}
+      {product.warrantyTerms && !hideTerms && (
+        <p className="whitespace-pre-wrap break-words">{product.warrantyTerms}</p>
+      )}
     </div>
+  );
+}
+
+/** เงื่อนไขประกันร้านแบบพับ — `<details>` ปิดไว้ก่อน (แผงรายละเอียดใบขาย) · ไม่มีเงื่อนไข = ไม่แสดง */
+export function WarrantyTermsDetails({ terms }: { terms?: string | null }) {
+  if (!terms?.trim()) return null;
+  return (
+    <details className="group rounded-lg border border-border bg-muted/50 px-3 text-xs text-muted-foreground">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-medium leading-snug text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-9 [&::-webkit-details-marker]:hidden">
+        <span>เงื่อนไขประกันร้าน</span>
+        <ChevronDown className="size-3.5 shrink-0 group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <p className="whitespace-pre-wrap break-words pb-2 leading-snug">{terms}</p>
+    </details>
   );
 }

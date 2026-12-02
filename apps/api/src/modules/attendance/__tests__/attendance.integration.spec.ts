@@ -164,7 +164,7 @@ describe('attendance บน Postgres จริง', () => {
   });
 
   it('I4 correctDay by OWNER writes AttendanceCorrection and an AuditLog row inside the Merkle chain', async () => {
-    const day = await prisma.attendanceDay.findFirstOrThrow({ where: { userId: staffA } });
+    const day = await prisma.attendanceDay.findFirstOrThrow({ where: { userId: staffA, workDate: dbDate(DAY) } });
     const updated = await attendance.correctDay({ id: ownerId, role: 'OWNER' }, day.id, { clockOut: at(19, 0).toISOString(), reason: 'ลูกค้ารายสุดท้ายออกตอนหนึ่งทุ่ม ตรวจกับกล้องแล้ว' });
     expect(Number(updated.otHours)).toBe(0);
     expect(updated.flags).toContain('CORRECTED');

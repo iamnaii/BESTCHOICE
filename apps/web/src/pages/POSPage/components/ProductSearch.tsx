@@ -10,6 +10,7 @@ import api, { getErrorMessage } from '@/lib/api';
 import type { Product } from '../types';
 import { describeScanBlock, isScanCandidate, scanIdLabel, type ScanBlockMessage, type ScanOutcome } from '../scanOutcome';
 import { formatDeviceCode, formatDeviceTitle } from '../deviceLine';
+import CopyButton from './CopyButton';
 
 const inputClass =
   'w-full min-h-11 bg-background px-3 py-2 border border-input rounded-lg text-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-offset-[3px] focus-visible:ring-offset-background';
@@ -30,14 +31,34 @@ interface ProductSearchProps {
 }
 
 /** "รุ่น · ความจุ · สี" over "IMEI: …" — the only facts a POS device row shows (spec 4.3). */
-function DeviceLine({ product, showBranch }: { product: Product; showBranch: boolean }) {
+function DeviceLine({
+  product,
+  showBranch,
+  copyable = false,
+}: {
+  product: Product;
+  showBranch: boolean;
+  /** Selected row only — list rows are buttons themselves, so they cannot hold a copy button. */
+  copyable?: boolean;
+}) {
   const code = formatDeviceCode(product, showBranch ? product.branch?.name : undefined);
+  const copyValue = product.imeiSerial?.trim() || product.legacyProductCode?.trim() || '';
   return (
     <span className="block min-w-0 break-words leading-snug">
       <span className="block text-sm font-medium text-foreground">
         {formatDeviceTitle(product)}
       </span>
-      {code && <span className="block text-xs text-muted-foreground tabular-nums">{code}</span>}
+      {code && (
+        <span className="block text-xs text-muted-foreground tabular-nums">
+          {code}
+          {copyable && copyValue && (
+            <CopyButton
+              value={copyValue}
+              label={product.imeiSerial?.trim() ? 'คัดลอก IMEI' : 'คัดลอกรหัสสินค้า'}
+            />
+          )}
+        </span>
+      )}
     </span>
   );
 }
@@ -164,7 +185,7 @@ export default function ProductSearch({
                 </Alert>
               )}
               <div className="flex items-start justify-between gap-2 bg-muted rounded-lg p-3">
-                <DeviceLine product={selectedProduct} showBranch={showBranch} />
+                <DeviceLine product={selectedProduct} showBranch={showBranch} copyable />
                 <button
                   onClick={() => {
                     setScanState(null);

@@ -635,7 +635,7 @@ describe('DOC-02 goods receipts and trade-in vouchers — real purchase orders, 
     await printButton.waitFor({ state: 'visible' });
     await waitEnabled(printButton, true, 'print button');
     const bodyText = await page.locator('body').innerText();
-    for (const needle of ['ใบรับของ', 'GOODS RECEIPT', 'เลขที่เอกสาร', firstReceiving.grNumber, 'อ้างอิงใบสั่งซื้อ', ownerPo.poNumber, 'ผู้จัดจำหน่าย', supplier.name, 'ผู้รับของ', `${BRAND} iPhone 15 Black 128GB`, `${BRAND} Galaxy A55 Navy 256GB`, 'ชุดชาร์จ', 'ผ่าน', 'ไม่ผ่าน', 'จอภาพ', 'จอแตก', 'ตรวจรับทั้งหมด 6 รายการ', 'ผ่าน 5 · ไม่ผ่าน 1', 'ผู้ตรวจสอบ', shopCompany.nameTh, 'รับรอบแรก', 'อ้างอิงเอกสารผู้จัดจำหน่าย', 'ใบส่งของ / ใบแจ้งหนี้ TEST-DN-']) {
+    for (const needle of ['ใบรับของ', 'GOODS RECEIPT', 'เลขที่เอกสาร', firstReceiving.grNumber, 'อ้างอิงใบสั่งซื้อ', ownerPo.poNumber, 'ผู้จัดจำหน่าย', supplier.name, 'ผู้รับของ', `${BRAND} iPhone 15 Black (สีดำ) 128GB`, `${BRAND} Galaxy A55 Navy 256GB`, 'ชุดชาร์จ', 'ผ่าน', 'ไม่ผ่าน', 'จอภาพ', 'จอแตก', 'ตรวจรับทั้งหมด 6 รายการ', 'ผ่าน 5 · ไม่ผ่าน 1', 'ผู้ตรวจสอบ', shopCompany.nameTh, 'รับรอบแรก', 'อ้างอิงเอกสารผู้จัดจำหน่าย', 'ใบส่งของ / ใบแจ้งหนี้ TEST-DN-']) {
       expect(bodyText).toContain(needle);
     }
     expect(await page.getByText('ไม่ผ่าน', { exact: true }).count()).toBe(1);

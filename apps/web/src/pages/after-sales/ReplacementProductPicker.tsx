@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { colorDisplayName } from '@installment/shared';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle } from '@/lib/icons';
 import api from '@/lib/api';
@@ -93,7 +94,7 @@ export default function ReplacementProductPicker({
             }`}
           >
             <span className="block text-sm font-semibold">
-              {[p.brand, p.model, p.storage, p.color].filter(Boolean).join(' ')}
+              {[p.brand, p.model, p.storage, colorDisplayName(p.color)].filter(Boolean).join(' ')}
             </span>
             <span className="mt-0.5 block text-xs text-muted-foreground">
               IMEI {p.imeiSerial ?? '—'} · {p.cashPrice ? `฿${baht(p.cashPrice)}` : '—'}

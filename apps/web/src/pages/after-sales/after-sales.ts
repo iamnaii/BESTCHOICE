@@ -97,7 +97,7 @@ export interface CaseExchangeInfo {
   replacementContract: { id: string; contractNumber: string; status: string } | null;
   /** PR 5 — ใบขายที่ถูกสลับเครื่อง (เคสขายสด) */
   sale: { id: string; saleNumber: string } | null;
-  requestedBy: { id: string; name: string } | null;
+  requestedBy: { id: string; name: string; nickname?: string | null } | null;
 }
 
 export interface CaseRow {
@@ -114,7 +114,7 @@ export interface CaseRow {
   deviceImei: string | null;
   customer: { id: string; name: string; phone: string | null };
   branch: { id: string; name: string };
-  receivedBy: { id: string; name: string };
+  receivedBy: { id: string; name: string; nickname?: string | null };
   repairTicket: {
     id: string;
     ticketNumber: string;

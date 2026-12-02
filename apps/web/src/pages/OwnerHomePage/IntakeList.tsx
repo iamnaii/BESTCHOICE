@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router';
 import type { OwnerHomeIntake } from '@installment/shared';
 import { ArrowUpRight, PackageCheck } from '@/lib/icons';
 import { timeHHMM } from '@/pages/ShopHomePage/format';
+import { amount } from './owner-home';
 import { Button } from '@/components/ui/button';
 
 export const categoryLabels = {
@@ -12,6 +13,7 @@ export const categoryLabels = {
 export const sourceLabels = {
   SUPPLIER: 'ผู้จัดจำหน่าย',
   TRADE_IN: 'รับซื้อ / เทิร์น',
+  DIRECT_STOCK: 'ลงรับตรงในทะเบียน',
   TRANSFER: 'รับโอนจากสาขาอื่น',
 } as const;
 
@@ -92,6 +94,51 @@ export function IntakeList({
               <ArrowUpRight className="ml-1 size-3.5" aria-hidden="true" />
             </Link>
           ))}
+        {data.costSummary && (
+          <div className="space-y-2">
+            <p className="text-base font-semibold tabular-nums">
+              ต้นทุนรวม {amount(data.costSummary.totalCost)}
+            </p>
+            {data.costSummary.suppliers.length > 0 && (
+              <table className="w-full border-collapse text-sm">
+                <caption className="pb-2 pt-1 text-left font-semibold">
+                  ต้นทุนแยกตามผู้จัดจำหน่าย
+                </caption>
+                <thead className="border-b border-border text-xs text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="py-2 text-left font-medium">
+                      ผู้จัดจำหน่าย
+                    </th>
+                    <th scope="col" className="pl-2 text-right font-medium">
+                      เครื่อง
+                    </th>
+                    <th scope="col" className="pl-2 text-right font-medium">
+                      ต้นทุนรวม
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {data.costSummary.suppliers.map((supplier) => (
+                    <tr key={supplier.key}>
+                      <th
+                        scope="row"
+                        className="py-2 text-left font-normal [overflow-wrap:anywhere]"
+                      >
+                        {supplier.name}
+                      </th>
+                      <td className="pl-2 text-right tabular-nums">
+                        {supplier.quantity.toLocaleString('th-TH')}
+                      </td>
+                      <td className="pl-2 text-right font-medium tabular-nums">
+                        {amount(supplier.totalCost)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
         {data.failedSources.length > 0 && (
           <div
             role="alert"
@@ -114,43 +161,94 @@ export function IntakeList({
           </p>
         )}
         {rows.length > 0 && (
-          <ul className="divide-y divide-border border-t border-border">
-            {rows.map((row) => (
-              <li
-                key={row.id}
-                className="grid min-w-0 grid-cols-[3rem_minmax(0,1fr)] items-start gap-x-2 py-3.5 text-sm md:grid-cols-[3.5rem_minmax(10rem,1.5fr)_minmax(4rem,.6fr)_minmax(5rem,.8fr)_minmax(5rem,1fr)] md:items-center"
+          <section id="intake-devices" className="space-y-3 pt-3" aria-label="รายการรายเครื่อง">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h3 className="text-base font-semibold">รายการรายเครื่อง</h3>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {rows.length < data.totalRows
+                  ? `แสดง ${rows.length.toLocaleString('th-TH')} จาก ${data.totalRows.toLocaleString('th-TH')} เครื่อง`
+                  : `${rows.length.toLocaleString('th-TH')} เครื่อง`}
+              </span>
+            </div>
+            <div
+              role="region"
+              aria-label="เลื่อนดูคอลัมน์รายการรายเครื่อง"
+              tabIndex={0}
+              className="overflow-x-auto rounded-lg border border-border focus-visible:outline-2 focus-visible:outline-primary"
+            >
+              <table
+                aria-label="รายการรายเครื่อง"
+                className="w-full min-w-[46rem] table-fixed text-left text-sm [overflow-wrap:anywhere]"
               >
-                <time
-                  className="pt-0.5 text-xs tabular-nums text-muted-foreground"
-                  dateTime={row.receivedAt}
-                >
-                  {timeHHMM(row.receivedAt)}
-                </time>
-                <div className="min-w-0">
-                  <p className="break-words font-semibold">
-                    {[row.brand, row.model].filter(Boolean).join(' ')}
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {categoryLabels[row.category]}
-                    {row.identifierSuffix && ' · เลขท้าย ' + row.identifierSuffix}
-                  </p>
-                </div>
-                <span className="col-start-2 mt-1 break-words text-xs text-muted-foreground md:col-start-auto md:mt-0 md:text-sm">
-                  {row.branchName}
-                </span>
-                <span className="col-start-2 break-words text-xs text-muted-foreground md:col-start-auto md:text-sm">
-                  {sourceLabels[row.source]}
-                </span>
-                <Link
-                  to={row.href}
-                  className="col-start-2 inline-flex min-h-8 min-w-0 items-center gap-1 break-all text-sm font-medium text-primary hover:underline md:col-start-auto md:justify-self-end"
-                >
-                  {row.documentNumber}
-                  <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+                <thead className="bg-muted/60 text-xs text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="w-[26%] px-4 py-3 font-medium">
+                      รุ่น
+                    </th>
+                    <th scope="col" className="w-[10%] px-3 py-3 font-medium">
+                      ความจุ
+                    </th>
+                    <th scope="col" className="w-[12%] px-3 py-3 font-medium">
+                      สี
+                    </th>
+                    <th scope="col" className="w-[18%] px-3 py-3 font-medium">
+                      สาขาที่รับ
+                    </th>
+                    <th scope="col" className="w-[20%] px-3 py-3 font-medium">
+                      ผู้จัดจำหน่าย
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-right font-medium">
+                      ต้นทุน
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {rows.map((row) => (
+                    <tr key={row.id}>
+                      <th scope="row" className="px-4 py-2 font-normal">
+                        <p className="font-semibold">
+                          {[row.brand, row.model].filter(Boolean).join(' ')}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {categoryLabels[row.category]}
+                          {row.identifierSuffix && ' · เลขท้าย ' + row.identifierSuffix}
+                        </p>
+                        <Link
+                          to={row.href}
+                          className="inline-flex min-h-11 min-w-11 max-w-full items-center gap-1 rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                          <span>{row.documentNumber}</span>
+                          <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+                        </Link>
+                      </th>
+                      <td className="px-3 py-2 tabular-nums">{row.storage || 'ไม่ระบุ'}</td>
+                      <td className="px-3 py-2">{row.color || 'ไม่ระบุ'}</td>
+                      <td className="px-3 py-2">
+                        <p>{row.branchName}</p>
+                        <time
+                          dateTime={row.receivedAt}
+                          className="text-xs text-muted-foreground tabular-nums"
+                        >
+                          {timeHHMM(row.receivedAt)} น.
+                        </time>
+                      </td>
+                      <td className="px-3 py-2">
+                        <p>
+                          {row.source === 'TRADE_IN'
+                            ? 'รับจากลูกค้า'
+                            : row.supplierName || 'ไม่ระบุ'}
+                        </p>
+                        <p className="text-xs text-muted-foreground">{sourceLabels[row.source]}</p>
+                      </td>
+                      <td className="px-4 py-2 text-right font-semibold tabular-nums">
+                        {amount(row.unitCost)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         )}
       </div>
     </section>

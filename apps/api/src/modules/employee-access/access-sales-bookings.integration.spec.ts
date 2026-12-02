@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { bangkokDateString, bangkokStartOfDay } from '../../utils/date.util';
 import { bookingScopeWhere } from './access-sales-scope';
 const url = process.env.EMPLOYEE_ACCESS_TEST_DATABASE_URL;
 if (!url?.includes('/bc_access_task2?host=/tmp/bc-access-sales-bookings.'))
@@ -230,6 +231,9 @@ beforeAll(async () => {
       { provide: AccessSnapshotService, useValue: snapshots },
       SalesService,
       SaleVoidService,
+      { provide: SaleReceiptPdfService, useValue: {} },
+      { provide: SaleReceiptTokenService, useValue: {} },
+      { provide: SaleReceiptLineService, useValue: {} },
       BookingsService,
       ShopCashSaleTemplate,
       ShopExternalFinanceSaleTemplate,
@@ -401,7 +405,7 @@ it('keeps historical sales, original assignment tuples, nested sources and count
   expect(historical.body.product).toBeNull();
   await grant(staff, ['sensitive.cost.read', 'sensitive.profit.read', 'customers.read'], [branchA]);
   const visible = await http('get', '/sales/' + a.id, undefined, staff).expect(200);
-  expect(visible.body.costPriceSnapshot).toBe('6000');
+  expect(visible.body.costPriceSnapshot).toBeNull();
   expect(visible.body.customer.id).toBe(ca);
   const assigned = await user();
   await grant(assigned, ['sales.read'], [branchB], true);
@@ -1050,14 +1054,15 @@ it('review1 permits scoped pending cancellation without money but reserves actua
   ).toBe(0);
 });
 
-it('review1 authorizes profit against exact filtered contributors, including rows beyond the page', async () => {
+it('limits even profit-granted staff to today in Bangkok for list, export and detail', async () => {
   const a = (await db.branch.create({ data: { name: 'Profit A', companyId: shopId } })).id;
   const b = (await db.branch.create({ data: { name: 'Profit B', companyId: shopId } })).id;
   const staff = await user();
-  await grant(staff, ['sales.read'], [a, b]);
+  await grant(staff, ['sales.read', 'sales.export'], [a, b]);
   await grant(staff, ['sensitive.cost.read', 'sensitive.profit.read'], [a]);
   const pa = await product(a),
     pb = await product(b);
+  const midnight = bangkokStartOfDay(new Date());
   const saleA = await db.sale.create({
     data: {
       saleNumber: 'AA-' + randomUUID(),
@@ -1068,7 +1073,7 @@ it('review1 authorizes profit against exact filtered contributors, including row
       salespersonId: actor,
       sellingPrice: 10000,
       netAmount: 10000,
-      createdAt: new Date('2025-02-15T05:00:00Z'),
+      createdAt: midnight,
       costSnapshot: { create: { mainProductCost: 6000 } },
     },
   });
@@ -1082,19 +1087,22 @@ it('review1 authorizes profit against exact filtered contributors, including row
       salespersonId: actor,
       sellingPrice: 10000,
       netAmount: 10000,
-      createdAt: new Date('2024-02-15T05:00:00Z'),
+      createdAt: new Date(midnight.getTime() - 1),
       costSnapshot: { create: { mainProductCost: 6000 } },
     },
   });
   const get = async (query: string) =>
     (await http('get', '/sales' + query, undefined, staff).expect(200)).body;
-  expect((await get('?branchId=' + a)).summary.totalProfit).toBe(4000);
-  expect((await get('?limit=1')).summary.totalProfit).toBeNull();
-  expect((await get('?startDate=2025-02-01&endDate=2025-02-28')).summary.totalProfit).toBe(4000);
-  expect((await get('?search=' + saleA.saleNumber)).summary.totalProfit).toBe(4000);
-  expect((await get('?saleType=CASH')).summary.totalProfit).toBe(4000);
-  await db.sale.update({ where: { id: saleB.id }, data: { deletedAt: new Date() } });
-  expect((await get('')).summary.totalProfit).toBe(4000);
-  expect((await get('?includeVoided=true')).summary.totalProfit).toBeNull();
-  expect((await get('?branchId=' + a + '&includeVoided=true')).summary.totalProfit).toBe(4000);
+  const today = await get('');
+  expect(today.total).toBe(1);
+  expect(today.data[0].id).toBe(saleA.id);
+  expect(today.data[0].costPriceSnapshot).toBeNull();
+  expect(today.summary).toMatchObject({ totalAmount: 10000, totalProfit: null, missingCostCount: null });
+  const yesterday = bangkokDateString(new Date(midnight.getTime() - 1));
+  expect((await get('?startDate=' + yesterday + '&endDate=' + yesterday)).total).toBe(0);
+  expect((await get('?search=' + saleB.saleNumber + '&includeVoided=true')).total).toBe(0);
+  const exported = await http('get', '/sales/export', undefined, staff).expect(200);
+  expect(exported.body.data.map((row: { id: string }) => row.id)).toEqual([saleA.id]);
+  await http('get', '/sales/' + saleB.id, undefined, staff).expect(404);
+  await http('get', '/sales/' + saleB.id, undefined, owner).expect(200);
 });

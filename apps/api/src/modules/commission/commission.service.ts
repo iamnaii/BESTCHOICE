@@ -184,6 +184,7 @@ export class CommissionService {
    * List commissions with filters, pagination, and includes
    */
   async findAll(filters: {
+    branchId?: string;
     salespersonId?: string;
     period?: string;
     status?: string;
@@ -195,6 +196,10 @@ export class CommissionService {
     const skip = (page - 1) * limit;
 
     const where: Record<string, unknown> = { deletedAt: null };
+    if (filters.branchId) where.OR = [
+      { sale: { branchId: filters.branchId } },
+      { saleId: null, contract: { branchId: filters.branchId } },
+    ];
     if (filters.salespersonId) where.salespersonId = filters.salespersonId;
     if (filters.period) where.period = filters.period;
     if (filters.status) where.status = filters.status;

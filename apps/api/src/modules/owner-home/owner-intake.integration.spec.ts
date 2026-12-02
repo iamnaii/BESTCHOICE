@@ -183,7 +183,7 @@ describe('owner daily intake', () => {
     expect(counts).toEqual({ today: 4, monthToDate: 4, previousToDate: 0, previousMonth: 1 });
     expect(result.transfers).toBe(1);
     expect(result.rows).toHaveLength(4);
-    expect(result.rows[0].href).toContain(`tradeInId=${tradeId}`);
+    expect(result.rows.some((row) => row.href.includes(`tradeInId=${tradeId}`))).toBe(true);
     expect(result.rows.find((row) => row.category === 'TABLET')).toMatchObject({
       identifierSuffix: '1234',
       branchId: origin,
@@ -259,6 +259,119 @@ describe('owner daily intake', () => {
     } finally {
       failed.mockRestore();
     }
+  });
+  it('reconciles register-only units with the list and periods without counting documented units twice', async () => {
+    const when = new Date('2026-11-24T08:00:00+07:00');
+    const cutoff = new Date('2026-11-24T10:00:00+07:00');
+    const direct = await product(destination, 'PHONE_USED');
+    const tablet = await product(origin, 'TABLET');
+    const accessory = await product(origin, 'ACCESSORY');
+    const hidden = await product(financeBranch, 'PHONE_USED');
+    const deleted = await product(origin, 'PHONE_USED');
+    const later = await product(origin, 'TABLET');
+    const receipt = await purchase(origin, when, ['PHONE_NEW']);
+    const bought = await trade(when, 'iPhone 15');
+    await db.product.updateMany({
+      where: {
+        id: {
+          in: [
+            direct.id,
+            tablet.id,
+            accessory.id,
+            hidden.id,
+            deleted.id,
+            ...receipt.products,
+            bought.productId!,
+          ],
+        },
+      },
+      data: { stockInDate: when },
+    });
+    await db.product.update({ where: { id: direct.id }, data: { status: 'SOLD_INSTALLMENT' } });
+    await db.product.update({ where: { id: deleted.id }, data: { deletedAt: when } });
+    await db.product.update({
+      where: { id: later.id },
+      data: { stockInDate: new Date(+cutoff + 1) },
+    });
+    await db.stockTransfer.create({
+      data: {
+        productId: direct.id,
+        fromBranchId: origin,
+        toBranchId: destination,
+        transferredBy: user,
+        status: 'CONFIRMED',
+        confirmedAt: new Date(+cutoff + 60000),
+      },
+    });
+    const result = await service.read(cutoff);
+    expect(result.counts).toEqual({ total: 4, phones: 3, tablets: 1, unknown: 0 });
+    expect(result.totalRows).toBe(4);
+    expect((await service.receivedDevices(ownerPeriods(cutoff))).today).toBe(4);
+    const details = await service.read(cutoff, { source: 'DIRECT_STOCK' }, [origin]);
+    expect(details.totalRows).toBe(2);
+    expect(details.rows.find((row) => row.productId === direct.id)).toMatchObject({
+      source: 'DIRECT_STOCK',
+      receivedAt: when.toISOString(),
+      branchId: origin,
+      href: `/products/${direct.id}?zone=shop`,
+    });
+    expect((await service.read(cutoff, { source: 'DIRECT_STOCK' }, [destination])).totalRows).toBe(
+      0,
+    );
+  });
+  it('sorts and totals variants and supplier costs across all pages', async () => {
+    const when = new Date('2026-11-23T08:00:00+07:00');
+    const received = await purchase(origin, when, ['PHONE_NEW']);
+    await db.goodsReceivingItem.update({
+      where: { productId: received.products[0] },
+      data: { receivedCost: 90.05 },
+    });
+    const otherSupplier = await db.supplier.create({
+      data: { name: 'Fixture', phone: '020000001' },
+    });
+    for (const [storage, color] of [
+      ['1TB', 'Red'],
+      ['128 GB', 'Blue'],
+      ['128GB', 'Blue'],
+      ['128GB', 'Red'],
+    ]) {
+      const row = await product(origin, 'PHONE_USED');
+      await db.product.update({
+        where: { id: row.id },
+        data: {
+          stockInDate: when,
+          costPrice: 10.01,
+          supplierId: storage === '1TB' ? null : color === 'Red' ? otherSupplier.id : supplier,
+          storage,
+          color,
+        },
+      });
+    }
+    const day = { date: '2026-11-23', limit: 1 };
+    const first = await service.read(asOf, day);
+    const last = await service.read(asOf, { ...day, page: 5 });
+    expect(first.totalRows).toBe(5);
+    expect(first.costSummary?.totalCost).toBe(130.09);
+    expect(last.costSummary).toEqual(first.costSummary);
+    expect(first.costSummary?.suppliers[0].totalCost).toBe(110.07);
+    expect(first.costSummary?.suppliers).toHaveLength(3);
+    expect(first.costSummary?.suppliers).toEqual(
+      expect.arrayContaining([
+        { key: `supplier:${supplier}`, name: 'Fixture', quantity: 3, totalCost: 110.07 },
+        { key: `supplier:${otherSupplier.id}`, name: 'Fixture', quantity: 1, totalCost: 10.01 },
+        { key: 'unknown', name: 'ไม่ระบุผู้จัดจำหน่าย', quantity: 1, totalCost: 10.01 },
+      ]),
+    );
+    expect(
+      first.costSummary?.variants.map((g) => [g.storage, g.color, g.quantity, g.totalCost]),
+    ).toEqual([
+      ['128GB', 'Blue', 2, 20.02],
+      ['128GB', 'Red', 1, 10.01],
+      ['1TB', 'Red', 1, 10.01],
+      [null, null, 1, 90.05],
+    ]);
+    expect(first.rows[0]).toMatchObject({ supplierName: 'Fixture', unitCost: 10.01 });
+    expect(last.rows[0]).toMatchObject({ supplierName: 'Fixture', unitCost: 90.05 });
   });
   it('withholds the total if a legacy GR has no remaining reliable branch evidence', async () => {
     const old = await purchase(null, new Date('2026-11-28T08:00:00+07:00'), ['PHONE_NEW']);

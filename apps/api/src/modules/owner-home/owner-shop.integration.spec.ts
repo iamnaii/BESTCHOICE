@@ -57,7 +57,16 @@ it('uses Bangkok cutoff, individual branch costs and the posted supplier balance
     });
   };
   await sell(first.id, 10000, 7000);
-  await sell(first.id, 5000, null);
+  const coworker = await db.user.create({
+    data: {
+      email: randomUUID() + '@test.invalid',
+      password: 'test',
+      name: user.name,
+      role: 'SALES',
+    },
+  });
+  const coworkerSale = await sell(first.id, 5000, null);
+  await db.sale.update({ where: { id: coworkerSale.id }, data: { salespersonId: coworker.id } });
   await sell(second.id, 2500, 1200);
   await sell(excluded.id, 80000, 30000);
   await sell(first.id, 2200, 1, new Date('2034-11-30T23:59:59+07:00'));
@@ -151,6 +160,24 @@ it('uses Bangkok cutoff, individual branch costs and the posted supplier balance
     sales.findAll(filters, { ...actor, accessibleCompanies: ['FINANCE'] }),
   ).rejects.toThrow();
   const result = await new OwnerShopService(db).read(user.id, false, asOf);
+  const todayEmployees = [
+    { id: user.id, name: user.name, amount: 12500, units: 2 },
+    { id: coworker.id, name: coworker.name, amount: 5000, units: 1 },
+  ];
+  expect(result.sales).toEqual({
+    status: 'ready',
+    data: {
+      amount: 17500,
+      units: 3,
+      employees: todayEmployees,
+      employeesByPeriod: {
+        today: todayEmployees,
+        monthToDate: todayEmployees,
+        previousToDate: [{ id: user.id, name: user.name, amount: 200, units: 2 }],
+        previousMonth: [{ id: user.id, name: user.name, amount: 2400, units: 3 }],
+      },
+    },
+  });
   expect(result.branches.status).toBe('ready');
   if (result.branches.status !== 'ready') throw new Error('Branch read failed');
   expect(result.branches.data.find((row) => row.id === first.id)).toMatchObject({

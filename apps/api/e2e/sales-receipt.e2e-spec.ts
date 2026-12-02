@@ -161,6 +161,8 @@ describe('Sale receipt on isolated PostgreSQL', () => {
 
   it('SALES actor is scoped to their branch; installment sales are refused', async () => {
     await expect(service.loadReceiptModel(otherBranchSale, salesA)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.loadReceiptModel(tradeInSale, salesA)).rejects.toBeInstanceOf(NotFoundException);
+    await db.sale.update({ where: { id: tradeInSale }, data: { createdAt: new Date() } });
     await expect(service.loadReceiptModel(tradeInSale, salesA)).resolves.toMatchObject({ saleNumber: `${prefix}-TRADE` });
     const installment = await db.sale.create({ data: {
       saleNumber: `${prefix}-INST`, saleType: 'INSTALLMENT', customerId, branchId: branchA, salespersonId: userA,

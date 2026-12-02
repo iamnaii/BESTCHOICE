@@ -60,4 +60,13 @@ export interface OwnerHomeResponse {
   finance?: OwnerSection<OwnerHomeFinance>;
   profit: OwnerSection<OwnerHomeProfit>;
   intake?: OwnerSection<OwnerHomeIntake>;
+  /** Tooltify (old system) history before the 1 Dec 2026 cutover. */
+  legacyHistory?: {
+    /** Periods whose figures include Tooltify history. */
+    periods: OwnerPeriod[];
+    /** Tooltify device lines without a verified branch: in sales and profit, not in sold units. */
+    unattributedDevices?: Partial<Record<OwnerPeriod, number>>;
+    /** Pre-cutover periods whose Tooltify history could not be read (figures withheld). */
+    unavailable?: OwnerPeriod[];
+  };
 }

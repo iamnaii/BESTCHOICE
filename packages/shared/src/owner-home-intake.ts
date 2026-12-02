@@ -1,7 +1,13 @@
 import { productCatalog } from './product-catalog';
 
 export type OwnerIntakeCategory = 'PHONE' | 'TABLET' | 'UNKNOWN';
-export type OwnerIntakeSource = 'SUPPLIER' | 'TRADE_IN' | 'TRANSFER' | 'DIRECT_STOCK';
+/** `TOOLTIFY_HISTORY`: a verified old-system receipt (no product, document, supplier or link). */
+export type OwnerIntakeSource =
+  | 'SUPPLIER'
+  | 'TRADE_IN'
+  | 'TRANSFER'
+  | 'DIRECT_STOCK'
+  | 'TOOLTIFY_HISTORY';
 
 export interface OwnerIntakeVariant {
   brand: string;

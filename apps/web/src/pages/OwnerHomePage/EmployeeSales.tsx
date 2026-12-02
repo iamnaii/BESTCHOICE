@@ -1,6 +1,12 @@
 import type { OwnerDeviceActivity, OwnerEmployeeSales, OwnerPeriod } from '@installment/shared';
 import { Unavailable } from './OwnerDetails';
-import { ownerPeriodLabel, visibleOwnerPeriods } from './owner-home';
+import {
+  employeeLabel,
+  ownerPeriodLabel,
+  visibleOwnerPeriods,
+  type LegacyHistory,
+} from './owner-home';
+import { LegacyFootnote, LegacyPeriodLabel } from './LegacyHistory';
 
 const mobileRow =
   'grid grid-cols-[minmax(0,1.3fr)_minmax(0,.7fr)_minmax(0,1fr)] items-baseline sm:table-row';
@@ -9,11 +15,15 @@ export function EmployeeSales({
   sales,
   periods,
   retry,
+  legacy,
 }: {
   sales?: { employeesByPeriod: Record<OwnerPeriod, OwnerEmployeeSales[]> };
   periods?: OwnerDeviceActivity['periods'];
   retry: () => void;
+  /** Tooltify history before the cutover (`OwnerHomeResponse.legacyHistory`). */
+  legacy?: LegacyHistory;
 }) {
+  const legacyPeriods = legacy?.periods ?? [];
   const fullPrior = !!periods && periods.previousToDate.end === periods.previousMonth.end;
   const byPeriod = sales?.employeesByPeriod;
   return (
@@ -63,7 +73,9 @@ export function EmployeeSales({
             </tr>
           </thead>
           {visibleOwnerPeriods(fullPrior).map(({ key, label }) => {
-            const employees = byPeriod[key];
+            // Old-system history of this pre-cutover period could not be read: show no partial list.
+            const failed = !!legacy?.unavailable?.includes(key);
+            const employees = failed ? [] : byPeriod[key];
             const units = employees.reduce((sum, employee) => sum + employee.units, 0);
             const amount =
               employees.reduce((sum, employee) => sum + Math.round(employee.amount * 100), 0) / 100;
@@ -90,26 +102,35 @@ export function EmployeeSales({
                         {ownerPeriodLabel(periods[key], key !== 'previousMonth')}
                       </span>
                     )}
+                    {legacyPeriods.includes(key) && <LegacyPeriodLabel />}
                   </th>
-                  <th
-                    role="rowheader"
-                    scope="row"
-                    className="px-3 py-2 text-left font-medium sm:px-4"
-                  >
-                    {employees.length ? 'รวม' : 'ไม่มีรายการขาย'}
-                  </th>
-                  <td
-                    role="cell"
-                    className="px-2 py-2 text-right font-semibold tabular-nums sm:px-4"
-                  >
-                    {units.toLocaleString('th-TH')}
-                  </td>
-                  <td
-                    role="cell"
-                    className="px-3 py-2 text-right font-semibold tabular-nums sm:px-4"
-                  >
-                    {amount.toLocaleString('th-TH')}
-                  </td>
+                  {failed ? (
+                    <td role="cell" colSpan={3} className="col-span-3 px-3 py-2 sm:px-4">
+                      <Unavailable retry={retry}>โหลดยอดขายช่วงนี้ไม่ได้</Unavailable>
+                    </td>
+                  ) : (
+                    <>
+                      <th
+                        role="rowheader"
+                        scope="row"
+                        className="px-3 py-2 text-left font-medium sm:px-4"
+                      >
+                        {employees.length ? 'รวม' : 'ไม่มีรายการขาย'}
+                      </th>
+                      <td
+                        role="cell"
+                        className="px-2 py-2 text-right font-semibold tabular-nums sm:px-4"
+                      >
+                        {units.toLocaleString('th-TH')}
+                      </td>
+                      <td
+                        role="cell"
+                        className="px-3 py-2 text-right font-semibold tabular-nums sm:px-4"
+                      >
+                        {amount.toLocaleString('th-TH')}
+                      </td>
+                    </>
+                  )}
                 </tr>
                 {employees.map((employee) => (
                   <tr role="row" key={employee.id} className={mobileRow}>
@@ -118,7 +139,7 @@ export function EmployeeSales({
                       scope="row"
                       className="px-3 py-1.5 text-left font-normal [overflow-wrap:anywhere] sm:px-4"
                     >
-                      {employee.name}
+                      {employeeLabel(employee)}
                     </th>
                     <td role="cell" className="px-2 py-1.5 text-right tabular-nums sm:px-4">
                       {employee.units.toLocaleString('th-TH')}
@@ -132,6 +153,9 @@ export function EmployeeSales({
             );
           })}
         </table>
+      )}
+      {byPeriod && legacyPeriods.length > 0 && (
+        <LegacyFootnote className="border-t border-border px-3 py-3 sm:px-5" />
       )}
     </section>
   );

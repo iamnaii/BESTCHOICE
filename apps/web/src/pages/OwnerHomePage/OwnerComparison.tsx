@@ -3,6 +3,7 @@ import type {
   OwnerDeviceActivity,
   OwnerDeviceCounts,
   OwnerHomeProfit,
+  OwnerPeriod,
 } from '@installment/shared';
 import { Button } from '@/components/ui/button';
 import { ArrowUpRight, BarChart3 } from '@/lib/icons';
@@ -13,6 +14,7 @@ import {
   ready,
   visibleOwnerPeriods,
 } from './owner-home';
+import { LegacyFootnote, LegacyPeriodLabel } from './LegacyHistory';
 
 function change(
   delta: number | null | undefined,
@@ -85,12 +87,15 @@ export function OwnerComparison({
   companies,
   openProfit,
   retry,
+  legacyPeriods = [],
 }: {
   devices?: OwnerDeviceActivity;
   report?: OwnerHomeProfit;
   companies: Company[];
   openProfit: () => void;
   retry: () => void;
+  /** Periods whose figures include Tooltify history (`legacyHistory.periods`). */
+  legacyPeriods?: OwnerPeriod[];
 }) {
   const sold = ready(devices?.sold);
   const received = ready(devices?.received);
@@ -169,6 +174,7 @@ export function OwnerComparison({
                       {ownerPeriodLabel(periods[key], key !== 'previousMonth')}
                     </span>
                   )}
+                  {legacyPeriods.includes(key) && <LegacyPeriodLabel />}
                 </th>
                 <Cell
                   label="ขายได้"
@@ -204,6 +210,7 @@ export function OwnerComparison({
           ยอดเพิ่มหรือลดเทียบกับ{fullPrior ? 'ยอดเต็มเดือนก่อน' : 'วันและเวลาเดียวกันของเดือนก่อน'}
         </p>
         <p>ขายได้นับทุกเครื่องในบิลขายสดและขายผ่อน รวมเครื่องแถม</p>
+        {legacyPeriods.length > 0 && <LegacyFootnote />}
         <p>
           รับเข้านับเครื่องจากผู้จัดจำหน่าย เครื่องรับซื้อหรือเทิร์น และเครื่องที่ลงรับตรงในทะเบียน
           ส่วนเครื่องโอนระหว่างสาขาดูได้ในรายการรับเข้า

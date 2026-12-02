@@ -1,6 +1,7 @@
 import type { OwnerDeviceActivity, OwnerEmployeeSales, OwnerPeriod } from '@installment/shared';
 import { Unavailable } from './OwnerDetails';
-import { ownerPeriodLabel, visibleOwnerPeriods } from './owner-home';
+import { employeeLabel, ownerPeriodLabel, visibleOwnerPeriods } from './owner-home';
+import { LegacyFootnote, LegacyPeriodLabel } from './LegacyHistory';
 
 const mobileRow =
   'grid grid-cols-[minmax(0,1.3fr)_minmax(0,.7fr)_minmax(0,1fr)] items-baseline sm:table-row';
@@ -9,10 +10,13 @@ export function EmployeeSales({
   sales,
   periods,
   retry,
+  legacyPeriods = [],
 }: {
   sales?: { employeesByPeriod: Record<OwnerPeriod, OwnerEmployeeSales[]> };
   periods?: OwnerDeviceActivity['periods'];
   retry: () => void;
+  /** Periods whose figures include Tooltify history (`legacyHistory.periods`). */
+  legacyPeriods?: OwnerPeriod[];
 }) {
   const fullPrior = !!periods && periods.previousToDate.end === periods.previousMonth.end;
   const byPeriod = sales?.employeesByPeriod;
@@ -90,6 +94,7 @@ export function EmployeeSales({
                         {ownerPeriodLabel(periods[key], key !== 'previousMonth')}
                       </span>
                     )}
+                    {legacyPeriods.includes(key) && <LegacyPeriodLabel />}
                   </th>
                   <th
                     role="rowheader"
@@ -118,7 +123,7 @@ export function EmployeeSales({
                       scope="row"
                       className="px-3 py-1.5 text-left font-normal [overflow-wrap:anywhere] sm:px-4"
                     >
-                      {employee.name}
+                      {employeeLabel(employee)}
                     </th>
                     <td role="cell" className="px-2 py-1.5 text-right tabular-nums sm:px-4">
                       {employee.units.toLocaleString('th-TH')}
@@ -132,6 +137,9 @@ export function EmployeeSales({
             );
           })}
         </table>
+      )}
+      {byPeriod && legacyPeriods.length > 0 && (
+        <LegacyFootnote className="border-t border-border px-3 py-3 sm:px-5" />
       )}
     </section>
   );

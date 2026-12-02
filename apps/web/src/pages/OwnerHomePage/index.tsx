@@ -164,6 +164,7 @@ function Overview({
           companies={companies}
           retry={retry}
           openProfit={() => setDetail('profit')}
+          legacyPeriods={home.legacyHistory?.periods}
         />
       ) : (
         <ProfitComparison
@@ -172,7 +173,14 @@ function Overview({
           open={() => setDetail('profit')}
         />
       )}
-      {shop && <EmployeeSales sales={sales} periods={home.devices?.periods} retry={retry} />}
+      {shop && (
+        <EmployeeSales
+          sales={sales}
+          periods={home.devices?.periods}
+          retry={retry}
+          legacyPeriods={home.legacyHistory?.periods}
+        />
+      )}
       <section
         aria-label="ตัวเลขหลัก"
         className={

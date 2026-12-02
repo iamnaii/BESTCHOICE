@@ -91,3 +91,12 @@ const periodOptions: { key: OwnerPeriod; label: string }[] = [
 export function visibleOwnerPeriods(fullPrior: boolean) {
   return periodOptions.filter(({ key }) => key !== 'previousToDate' || !fullPrior);
 }
+
+// Tooltify history before the 1 Dec 2026 cutover (owner decision 2 Dec 2026 — wording verbatim).
+export const LEGACY_LABEL = 'ข้อมูลจากระบบเก่า';
+export const LEGACY_FOOTNOTE =
+  'ช่วงก่อน 1 ธ.ค. 2569 ใช้ยอดขายและกำไรจากระบบเก่า (Tooltify) — กำไรของระบบเก่าคือราคาขายลบต้นทุนตามที่ระบบเก่าบันทึก ไม่ใช่กำไรตามบัญชี';
+/** The API names old-system salespeople `tooltify:<name>`. */
+export function employeeLabel(employee: { id: string; name: string }) {
+  return employee.id.startsWith('tooltify:') ? employee.name + ' · ระบบเก่า' : employee.name;
+}

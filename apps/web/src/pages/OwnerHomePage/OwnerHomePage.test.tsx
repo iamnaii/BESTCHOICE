@@ -35,6 +35,9 @@ vi.mock('@/components/layout/LayoutContext', () => ({
 }));
 
 const asOf = '2026-12-01T17:30:00.000Z'; // 00:30 on 2 December in Bangkok
+// Owner-approved wording (2 Dec 2026) — pinned verbatim.
+const LEGACY_FOOTNOTE =
+  'ช่วงก่อน 1 ธ.ค. 2569 ใช้ยอดขายและกำไรจากระบบเก่า (Tooltify) — กำไรของระบบเก่าคือราคาขายลบต้นทุนตามที่ระบบเก่าบันทึก ไม่ใช่กำไรตามบัญชี';
 const ok = <T,>(data: T): OwnerSection<T> => ({ status: 'ready', data });
 const emptyQueue = ok<OwnerWorkItem>({ label: '', count: 0, amount: null, href: '/' });
 const intake: OwnerHomeIntake = {
@@ -348,6 +351,91 @@ describe('ภาพรวมเจ้าของ', () => {
       '/owner-home/profit',
       expect.objectContaining({ params: { asOf }, signal: expect.any(AbortSignal) }),
     );
+  });
+
+  it('marks Tooltify periods, explains them once per table and tags old-system salespeople', async () => {
+    if (home.shop?.status !== 'ready' || home.shop.data.sales.status !== 'ready')
+      throw Error('shop fixture');
+    const sales = home.shop.data.sales.data;
+    mocks.get.mockResolvedValue({
+      data: {
+        ...home,
+        legacyHistory: { periods: ['previousMonth'] },
+        shop: ok({
+          ...home.shop.data,
+          sales: ok({
+            ...sales,
+            employeesByPeriod: {
+              ...sales.employeesByPeriod,
+              previousMonth: [
+                { id: 'tooltify:สมชาย', name: 'สมชาย', amount: 39800, units: 3 },
+                ...sales.employeesByPeriod.previousMonth,
+              ],
+            },
+          }),
+        }),
+      },
+    });
+    show(<OwnerHomePage />);
+    const comparison = within(
+      await screen.findByRole('region', { name: 'ยอดขาย รับเข้า และกำไรสุทธิ' }),
+    );
+    expect(
+      within(comparison.getByRole('row', { name: /^เดือนที่แล้วเต็มเดือน/ })).getByText(
+        'ข้อมูลจากระบบเก่า',
+      ),
+    ).toBeVisible();
+    for (const period of [/^วันนี้/, /^เดือนนี้ถึงวันนี้/])
+      expect(
+        within(comparison.getByRole('row', { name: period })).queryByText('ข้อมูลจากระบบเก่า'),
+      ).not.toBeInTheDocument();
+    expect(comparison.getAllByText(LEGACY_FOOTNOTE)).toHaveLength(1);
+
+    const staff = within(screen.getByRole('region', { name: 'ยอดขายรายพนักงาน' }));
+    const prior = within(staff.getByRole('rowgroup', { name: 'เดือนที่แล้วเต็มเดือน' }));
+    expect(prior.getByRole('row', { name: 'สมชาย · ระบบเก่า 3 39,800' })).toBeVisible();
+    expect(prior.getByRole('row', { name: 'พนักงานทดสอบ 25 93,000' })).toBeVisible();
+    expect(prior.getByText('ข้อมูลจากระบบเก่า')).toBeVisible();
+    expect(
+      within(staff.getByRole('rowgroup', { name: 'วันนี้' })).queryByText('ข้อมูลจากระบบเก่า'),
+    ).not.toBeInTheDocument();
+    expect(staff.getAllByText(LEGACY_FOOTNOTE)).toHaveLength(1);
+  });
+
+  it('shows no old-system label or note when no period uses Tooltify history', async () => {
+    mocks.get.mockResolvedValue({ data: home });
+    show(<OwnerHomePage />);
+    await screen.findByRole('region', { name: 'ยอดขาย รับเข้า และกำไรสุทธิ' });
+    expect(screen.queryByText('ข้อมูลจากระบบเก่า')).not.toBeInTheDocument();
+    expect(screen.queryByText(LEGACY_FOOTNOTE)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ระบบเก่า/)).not.toBeInTheDocument();
+  });
+
+  it('adds Tooltify profit inside that month’s total in the profit detail, labelled', async () => {
+    if (home.profit.status !== 'ready') throw Error('profit fixture');
+    const ledger = {
+      ...home.profit.data.current,
+      consolidated: { amount: 300, count: 0, eliminated: 0, status: 'ready' as const, issues: [] },
+    };
+    const report = {
+      ...home.profit.data,
+      current: ledger,
+      trend: [{ ...ledger, month: '2026-11', partial: false, legacyProfit: 2550.5 }, ledger],
+    };
+    mocks.get.mockResolvedValueOnce({ data: home }).mockResolvedValueOnce({ data: ok(report) });
+    show(<OwnerHomePage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'ดูรายละเอียดกำไร' }));
+    const modal = within(await screen.findByRole('dialog'));
+    const november = (await modal.findByText(/พฤศจิกายน/)).closest('summary')!;
+    expect(november).toHaveTextContent('2,850.5 บาท');
+    expect(november).toHaveTextContent('ข้อมูลจากระบบเก่า');
+    const december = modal.getByText(/ธันวาคม 2569 · เดือนยังไม่ครบ ·/).closest('summary')!;
+    expect(december).toHaveTextContent('300 บาท');
+    expect(december).not.toHaveTextContent('ข้อมูลจากระบบเก่า');
+    expect(modal.getByText('กำไรจากระบบเก่า (Tooltify)').parentElement).toHaveTextContent(
+      '2,550.5 บาท',
+    );
+    expect(modal.getAllByText(LEGACY_FOOTNOTE)).toHaveLength(1);
   });
 
   it('opens the branch and business date of the exact cash close, including an earlier day', async () => {

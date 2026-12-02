@@ -104,7 +104,7 @@ export function UserTable({
             {u.avatarUrl ? (
               <img
                 src={u.avatarUrl}
-                alt={u.name || 'รูปโปรไฟล์'}
+                alt={staffDisplayName(u) || 'รูปโปรไฟล์'}
                 className="size-9 rounded-full object-cover shrink-0"
               />
             ) : (

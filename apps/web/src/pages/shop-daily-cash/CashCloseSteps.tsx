@@ -40,8 +40,9 @@ const ROLE_LABEL: Record<string, string> = { BRANCH_MANAGER: 'ผู้จัด
 export const CONFIRMERS = 'เจ้าของ ผู้จัดการการเงิน หรือผู้จัดการสาขา';
 export const BIG_BUTTON = 'h-14 px-7 text-[17px]';
 
+/** "ชื่อ นามสกุล (ชื่อเล่น) · บทบาท" — บทบาทคั่นด้วยจุดกลาง (ไม่ซ้อนวงเล็บชุดที่สอง) · คนคั่นด้วยจุลภาค */
 export const counterNames = (readiness: CashCloseStatusResponse['readiness']) =>
-  readiness.counters.map((person) => `${staffDisplayName(person)} (${ROLE_LABEL[person.role] ?? person.role})`).join(' · ');
+  readiness.counters.map((person) => `${staffDisplayName(person)} · ${ROLE_LABEL[person.role] ?? person.role}`).join(', ');
 
 /** แถบขั้นตอนเล็กใต้ปุ่ม: 1 ส่งยอด → 2 ยืนยันรับเงิน → 3 เงินถึงบริษัท */
 function ProgressChips({ steps }: { steps: [Tone, string][] }) {

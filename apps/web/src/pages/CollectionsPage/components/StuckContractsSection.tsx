@@ -220,7 +220,7 @@ export default function StuckContractsSection() {
               id={`${uiFieldId}-1`}
               value={targetUserId}
               onChange={(value) => setTargetUserId(value)}
-              options={staff.map((u) => ({ value: u.id, label: `${staffDisplayName(u)} (${u.role})` }))}
+              options={staff.map((u) => ({ value: u.id, label: `${staffDisplayName(u)} · ${u.role}` }))}
               placeholder="— เลือก —"
               loading={staffLoading}
             />

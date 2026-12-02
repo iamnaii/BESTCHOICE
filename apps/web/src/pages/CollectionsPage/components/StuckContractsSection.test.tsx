@@ -60,11 +60,11 @@ describe('StuckContractsSection — reassign combobox (R2-4a)', () => {
     expect(confirm).toBeDisabled();
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/users'));
 
-    await pickComboOption(user, 'เลือกผู้รับผิดชอบใหม่', 'สมหญิง รักงาน (หญิง) (BRANCH_MANAGER)', {
+    await pickComboOption(user, 'เลือกผู้รับผิดชอบใหม่', 'สมหญิง รักงาน (หญิง) · BRANCH_MANAGER', {
       search: 'สมหญิง',
     });
 
-    expect(picker).toHaveTextContent('สมหญิง รักงาน (หญิง) (BRANCH_MANAGER)');
+    expect(picker).toHaveTextContent('สมหญิง รักงาน (หญิง) · BRANCH_MANAGER');
     expect(confirm).toBeEnabled();
     await user.click(confirm);
     await waitFor(() =>

@@ -23,5 +23,8 @@ describe('ToleranceApprovalDialog — ผู้อนุมัติ "ชื่�
       />,
     );
     expect(screen.getByText('สมใจ ทดลอง (ใจ)')).toBeInTheDocument();
+    // บทบาทคั่นด้วยจุดกลาง ไม่ซ้อนวงเล็บชุดที่สองหลังชื่อเล่น
+    const line = screen.getByText('สมใจ ทดลอง (ใจ)').parentElement!;
+    expect(line).toHaveTextContent('อนุมัติโดย: สมใจ ทดลอง (ใจ) · OWNER');
   });
 });

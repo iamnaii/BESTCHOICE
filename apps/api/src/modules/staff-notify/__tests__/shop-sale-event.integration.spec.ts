@@ -1,3 +1,4 @@
+import { assertShopTestDatabase } from './shop-test-database';
 import { randomUUID } from 'node:crypto';
 import { afterAll, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -5,9 +6,7 @@ import { SaleCompletedNotifier } from '../sale-completed-notifier.service';
 import { recordShopSaleEvent } from '../shop-sale-event';
 import { STAFF_NOTIFY_RULES_KEY } from '../staff-event-catalog';
 
-if (!process.env.DATABASE_URL?.includes('/bc_vitest_test?host=/tmp/bc-vitest-db.')) {
-  throw new Error('Run with tools/test-db-vitest.sh');
-}
+assertShopTestDatabase();
 const db = new PrismaService();
 afterAll(() => db.$disconnect());
 

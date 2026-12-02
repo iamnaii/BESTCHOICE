@@ -315,8 +315,6 @@ jobs:
           PETTY_FILES=$(ls src/modules/shop-petty-cash/__tests__/*.integration.spec.ts)
           # ถังขยะรวม ก้อน 8 A10 (2026-10-26) — โฟลเดอร์ใหม่ ⇒ glob ใหม่ (glob ไม่ recurse เอง)
           TRASH_FILES=$(ls src/modules/trash/__tests__/*.integration.spec.ts)
-          # แจ้งพนักงาน LINE ก้อน 7 A16 (2026-10-26) — โฟลเดอร์ใหม่ ⇒ glob ใหม่ (glob ไม่ recurse เอง)
-          STAFF_NOTIFY_FILES=$(ls src/modules/staff-notify/__tests__/*.integration.spec.ts)
           ATTENDANCE_FILES=$(ls src/modules/attendance/__tests__/*.integration.spec.ts)
           npx vitest run --no-file-parallelism $FILES \
             src/modules/installments/reschedule.service.spec.ts \
@@ -341,13 +339,24 @@ jobs:
             $DEFECT_FILES \
             $PETTY_FILES \
             $TRASH_FILES \
-            $STAFF_NOTIFY_FILES \
             $ATTENDANCE_FILES
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_db?schema=public
           DATABASE_URL_FINANCE: postgresql://test:test@localhost:5433/test_finance_db?schema=public
           JWT_SECRET: test-secret
           NODE_ENV: test
+
+      - name: Staff LINE integration tests (isolated report cursors and delivery queue)
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://test:test@localhost:5432/staff_line_test?schema=public
+          PGPASSWORD: test
+          NODE_ENV: test
+          TZ: Asia/Bangkok
+        run: |
+          createdb -h localhost -p 5432 -U test staff_line_test
+          npx prisma migrate deploy --schema prisma/schema.prisma
+          npx vitest run --no-file-parallelism src/modules/staff-notify/__tests__/*.integration.spec.ts
 
   # ============================================
   # Build เว็บทั้งสองแอป "ครั้งเดียว" — เป็นทั้ง gate (PR) และตัวผลิต artifact ให้ deploy-web (main)

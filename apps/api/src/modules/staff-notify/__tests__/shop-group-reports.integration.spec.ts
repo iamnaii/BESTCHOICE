@@ -1,3 +1,4 @@
+import { assertShopTestDatabase } from './shop-test-database';
 import { NotificationDispatchService } from '../../notifications/services/notification-dispatch.service';
 import type { FlexMessagePayload } from '../../line-oa/flex-messages/base-template';
 import { NotificationStatsService } from '../../notifications/services/notification-stats.service';
@@ -15,9 +16,7 @@ import { ShopGroupReports } from '../shop-group-reports.service';
 import { recordShopSaleEvent } from '../shop-sale-event';
 import { SaleCompletedNotifier } from '../sale-completed-notifier.service';
 
-if (!process.env.DATABASE_URL?.includes('/bc_vitest_test?host=/tmp/bc-vitest-db.')) {
-  throw new Error('Run with tools/test-db-vitest.sh');
-}
+assertShopTestDatabase();
 const db = new PrismaService();
 const configKeys = ['staff_notify_rules', 'shop_daily_line_cursor', 'shop_intake_line_cursor',
   ...['daily', 'intake', 'sale', 'sale_voided'].map(event => `shop_${event}_line_cursor_enabled_since`)];

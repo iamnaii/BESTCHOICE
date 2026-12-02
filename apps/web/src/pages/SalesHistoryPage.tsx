@@ -3,7 +3,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { BookingSaleReceipt, type BookingSaleReceiptData } from '@/components/sales/BookingSaleReceipt';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { invalidateSalesQueries } from '@/lib/invalidate-sales-queries';
-import { computeDefaultTimeRange, formatThaiDateTime } from '@/lib/date';
+import { computeDefaultTimeRange, formatThaiDateTime, toBangkokDateString, toBangkokExpiryInstant } from '@/lib/date';
 import { createExportGuard, ExportError, fetchExportSnapshot, type ExportSnapshot } from '@/lib/fetch-export-pages';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import type { TradeInCreditSnapshot } from '@installment/shared';
@@ -81,7 +81,7 @@ interface SalesSummary {
   totalAmount: number;
   totalDiscount: number;
   totalProfit: number | null;
-  missingCostCount?: number;
+  missingCostCount?: number | null;
   cashCount: number;
   cashAmount: number;
   installmentCount: number;
@@ -128,20 +128,36 @@ export default function SalesHistoryPage() {
   const openSale = (id: string) => setSearchParams(previous => {
     const next = new URLSearchParams(previous); next.set('saleId', id); return next;
   });
-  const saleDetail = useQuery<Sale>({
-    queryKey: ['sale', saleId], enabled: !!saleId,
-    queryFn: async () => (await api.get(`/sales/${encodeURIComponent(saleId!)}`)).data,
-  });
   const { user } = useAuth();
   const isOwner = user?.role === 'OWNER';
   const isOwnerOrManager = user?.role === 'OWNER' || user?.role === 'BRANCH_MANAGER';
 
+  const [today, setToday] = useState(() => toBangkokDateString());
+  const staffDay = isOwner ? undefined : today;
+  useEffect(() => {
+    if (isOwner) return;
+    const refreshDay = () => setToday(toBangkokDateString());
+    const timer = window.setTimeout(refreshDay, Math.max(0, Date.parse(toBangkokExpiryInstant(today)) - Date.now()));
+    window.addEventListener('focus', refreshDay);
+    document.addEventListener('visibilitychange', refreshDay);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', refreshDay);
+      document.removeEventListener('visibilitychange', refreshDay);
+    };
+  }, [isOwner, today]);
+  const saleDetail = useQuery<Sale>({
+    queryKey: ['sale', saleId, user?.id, user?.role, user?.branchId, staffDay], enabled: !!user && !!saleId,
+    queryFn: async () => (await api.get(`/sales/${encodeURIComponent(saleId!)}`)).data,
+  });
   // Filter states
   const [saleTypeFilter, setSaleTypeFilter] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
-  const [startDate, setStartDate] = useState(() => searchParams.get('startDate') ?? '');
-  const [endDate, setEndDate] = useState(() => searchParams.get('endDate') ?? '');
+  const [ownerStart, setStartDate] = useState(() => searchParams.get('startDate') ?? '');
+  const [ownerEnd, setEndDate] = useState(() => searchParams.get('endDate') ?? '');
+  const startDate = staffDay ?? ownerStart;
+  const endDate = staffDay ?? ownerEnd;
   const [asOf, setAsOf] = useState(() => isOwner ? searchParams.get('asOf') ?? '' : '');
   const [ownerShopSales, setOwnerShopSales] = useState(() => isOwner && searchParams.get('ownerShopSales') === 'true');
   const [missingCost, setMissingCost] = useState(() => isOwner && searchParams.get('missingCost') === 'true');
@@ -156,7 +172,8 @@ export default function SalesHistoryPage() {
   const queryClient = useQueryClient();
 
   // Void dialog state
-  const [voidTarget, setVoidTarget] = useState<Sale | null>(null);
+  const [selectedVoidSale, setVoidTarget] = useState<Sale | null>(null);
+  const voidTarget = selectedVoidSale && (!staffDay || toBangkokDateString(new Date(selectedVoidSale.createdAt)) === staffDay) ? selectedVoidSale : null;
   const [voidReason, setVoidReason] = useState('');
   const voidReasonOk = voidReason.trim().length >= VOID_REASON_MIN;
 
@@ -196,7 +213,8 @@ export default function SalesHistoryPage() {
     error,
     refetch,
   } = useQuery<SalesResponse>({
-    queryKey: ['sales-history', saleTypeFilter, search, startDate, endDate, paymentMethodFilter, salespersonFilter, branchFilter, contractStatusFilter, includeVoided, asOf, ownerShopSales, missingCost, page],
+    enabled: !!user,
+    queryKey: ['sales-history', user?.id, user?.role, user?.branchId, saleTypeFilter, search, startDate, endDate, paymentMethodFilter, salespersonFilter, branchFilter, contractStatusFilter, includeVoided, asOf, ownerShopSales, missingCost, page],
     queryFn: async () => {
       const { data } = await api.get(`/sales?${buildParams()}`);
       return data;
@@ -276,7 +294,7 @@ export default function SalesHistoryPage() {
     setIncludeVoided(false);
   };
 
-  const hasActiveFilters = saleTypeFilter || search || startDate || endDate || paymentMethodFilter || salespersonFilter || branchFilter || contractStatusFilter || includeVoided || asOf || missingCost || ownerShopSales;
+  const hasActiveFilters = saleTypeFilter || search || (isOwner && (startDate || endDate)) || paymentMethodFilter || salespersonFilter || branchFilter || contractStatusFilter || includeVoided || asOf || missingCost || ownerShopSales;
 
   const [isExporting, setIsExporting] = useState(false);
   // Excel export
@@ -618,7 +636,7 @@ export default function SalesHistoryPage() {
 
   return (
     <div>
-      <PageHeader title="รายการขาย" subtitle="ยอดขายตามตัวกรอง แยกจากยอดเงินที่รับ" />
+      <PageHeader title="รายการขาย" subtitle={isOwner ? "ยอดขายตามตัวกรอง แยกจากยอดเงินที่รับ" : "แสดงเฉพาะรายการขายวันนี้ตามเวลาไทย"} />
 
       {(asOf || missingCost || ownerShopSales) && <p className="mb-4 text-sm text-muted-foreground">
         {ownerShopSales && 'รายการขาย SHOP · '}{missingCost && 'เฉพาะบิลที่ขาดต้นทุน · '}{asOf && 'ตัดยอด ' + formatThaiDateTime(asOf, 'Asia/Bangkok')}
@@ -668,7 +686,7 @@ export default function SalesHistoryPage() {
               </CardContent>
             </div>
           </Card>
-          {isOwner && (
+          {isOwner && summary.totalProfit != null && (
             <Card className="rounded-xl border border-border/50 bg-card shadow-sm overflow-hidden hover:shadow-card-hover transition-all">
               <div className="flex h-full">
                 <div className="w-1 shrink-0 rounded-r-full bg-warning" />
@@ -746,23 +764,25 @@ export default function SalesHistoryPage() {
 
         {/* Row 2: Date filters + shortcuts + Excel */}
         <div className="flex flex-wrap items-center gap-3 mb-3">
-          <ThaiDateInput
-            aria-label="วันเริ่มต้น" value={startDate}
-            onChange={(e) => { setStartDate(e.target.value); setAsOf(''); }}
-            className={`${inputClass} w-40`}
-          />
-          <span className="text-sm text-muted-foreground">ถึง</span>
-          <ThaiDateInput
-            aria-label="วันสิ้นสุด" value={endDate}
-            onChange={(e) => { setEndDate(e.target.value); setAsOf(''); }}
-            className={`${inputClass} w-40`}
-          />
-          <div className="flex flex-wrap gap-1.5">
-            <button data-ui-control="button" onClick={() => setDateRange('today')} className="px-3 py-2 text-xs rounded-lg border border-input hover:bg-accent transition-colors">วันนี้</button>
-            <button data-ui-control="button" onClick={() => setDateRange('week')} className="px-3 py-2 text-xs rounded-lg border border-input hover:bg-accent transition-colors">สัปดาห์นี้</button>
-            <button data-ui-control="button" onClick={() => setDateRange('last_month')} className="px-3 py-2 text-xs rounded-lg border border-input hover:bg-accent">เดือนก่อน</button>
-            <button data-ui-control="button" onClick={() => setDateRange('month')} className="px-3 py-2 text-xs rounded-lg border border-input hover:bg-accent transition-colors">เดือนนี้</button>
-          </div>
+          {isOwner && <>
+            <ThaiDateInput
+              aria-label="วันเริ่มต้น" value={startDate}
+              onChange={(e) => { setStartDate(e.target.value); setAsOf(''); }}
+              className={`${inputClass} w-40`}
+            />
+            <span className="text-sm text-muted-foreground">ถึง</span>
+            <ThaiDateInput
+              aria-label="วันสิ้นสุด" value={endDate}
+              onChange={(e) => { setEndDate(e.target.value); setAsOf(''); }}
+              className={`${inputClass} w-40`}
+            />
+            <div className="flex flex-wrap gap-1.5">
+              <button data-ui-control="button" onClick={() => setDateRange('today')} className="px-3 py-2 text-xs rounded-lg border border-input hover:bg-accent transition-colors">วันนี้</button>
+              <button data-ui-control="button" onClick={() => setDateRange('week')} className="px-3 py-2 text-xs rounded-lg border border-input hover:bg-accent transition-colors">สัปดาห์นี้</button>
+              <button data-ui-control="button" onClick={() => setDateRange('last_month')} className="px-3 py-2 text-xs rounded-lg border border-input hover:bg-accent">เดือนก่อน</button>
+              <button data-ui-control="button" onClick={() => setDateRange('month')} className="px-3 py-2 text-xs rounded-lg border border-input hover:bg-accent transition-colors">เดือนนี้</button>
+            </div>
+          </>}
           <div className="ml-auto flex gap-2">
             {hasActiveFilters && (
               <button data-ui-control="button" onClick={clearFilters} className="flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg border border-input hover:bg-accent transition-colors text-muted-foreground">

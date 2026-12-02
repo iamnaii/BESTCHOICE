@@ -73,16 +73,26 @@ describe('ShopHomeController', () => {
     expect(service.build).toHaveBeenCalledWith(owner, undefined);
   });
 
-  it('BRANCH_MANAGER และ SALES ถูกบังคับ branchId ของตัวเอง แม้ไม่ส่งหรือส่ง branchId อื่น', async () => {
-    await controller.get(bm, 'b-9');
-    expect(service.build).toHaveBeenLastCalledWith(bm, 'b-1');
-    await controller.get(sales, undefined);
-    expect(service.build).toHaveBeenLastCalledWith(sales, 'b-1');
+  it.each(['SALES', 'BRANCH_MANAGER', 'FINANCE_MANAGER', 'ACCOUNTANT'])('limits %s to their assigned SHOP branch', async (role) => {
+    const actor = { ...bm, role };
+    await controller.get(actor);
+    expect(service.build).toHaveBeenCalledWith(actor, 'b-1');
+    service.build.mockClear();
+    await expect(controller.get(actor, 'b-2')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(controller.get({ ...actor, branchId: null })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(controller.get({ ...actor, accessibleCompanies: ['FINANCE'] })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.build).not.toHaveBeenCalled();
   });
 
-  it('SALES ที่ไม่มีสาขาผูก → ForbiddenException และไม่เรียก service', async () => {
-    await expect(controller.get({ id: 's', role: 'SALES', branchId: null }, undefined)).rejects.toBeInstanceOf(ForbiddenException);
+  it('managed dashboard grants must cover the home branch; sensitive cost has its own grant', async () => {
+    const grant = { positionId: 'p', scope: 'BRANCHES' as const, company: 'SHOP' as const, permissions: ['dashboard.read'] as const };
+    const access = { userId: bm.id, revision: 1, managed: true, isOwner: false };
+    const actor = (branchIds: string[]) => ({ ...bm, access: { ...access, grants: [{ ...grant, branchIds }] } });
+    await expect(controller.get(actor(['b-2']))).rejects.toBeInstanceOf(ForbiddenException);
     expect(service.build).not.toHaveBeenCalled();
+    const result = await controller.get(actor(['b-1']));
+    expect(result.watch.map(row => row.key)).not.toContain('PO_APPROVAL');
+    expect(result.slowMovers[0]).not.toHaveProperty('costPrice');
   });
 
   it('SALES ได้ response ที่ผ่าน redactShopHome และไม่มีแถว PO_APPROVAL', async () => {

@@ -1470,9 +1470,9 @@
     "category": "graphic"
   },
   {
-    "path": "apps/web/src/pages/POSPage/components/SaleSummary.tsx",
+    "path": "apps/web/src/pages/POSPage/components/MoneySummary.tsx",
     "kind": "image-or-css-icon",
-    "context": "SaleSummary > Card > CardContent > div > button > <span className=\"flex items-center justify-center gap-2\"> > <span className=\"animate-spin rounded-full h-4 w-4 border-b-2 border-white\" /> > className=\"animate-spin rounded-full h-4 w-4 border-b-2 border-white\"",
+    "context": "MoneySummary > Card > CardContent > div > button > <span className=\"flex items-center justify-center gap-2\"> > <span className=\"size-4 animate-spin rounded-full border-b-2 border-primary-foreground\" /> > className=\"size-4 animate-spin rounded-full border-b-2 border-primary-foreground\"",
     "reason": "Indeterminate progress arc while a POS sale saves.",
     "category": "graphic"
   },

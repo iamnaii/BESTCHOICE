@@ -3,6 +3,7 @@ import {
   resolveCompanyAccess,
   type Company,
   type OwnerHomeProfit,
+  type OwnerPeriod,
   type OwnerProfitWindow,
   type OwnerSection,
 } from '@installment/shared';
@@ -78,4 +79,15 @@ export function profitText(period?: ProfitFigure) {
   return period?.status === 'review'
     ? 'รอตรวจยอดระหว่าง SHOP กับ FINANCE'
     : 'ข้อมูลกำไรยังไม่พร้อม';
+}
+
+const periodOptions: { key: OwnerPeriod; label: string }[] = [
+  { key: 'today', label: 'วันนี้' },
+  { key: 'monthToDate', label: 'เดือนนี้ถึงวันนี้' },
+  { key: 'previousToDate', label: 'ช่วงเดียวกันเดือนก่อน' },
+  { key: 'previousMonth', label: 'เดือนที่แล้วเต็มเดือน' },
+];
+
+export function visibleOwnerPeriods(fullPrior: boolean) {
+  return periodOptions.filter(({ key }) => key !== 'previousToDate' || !fullPrior);
 }

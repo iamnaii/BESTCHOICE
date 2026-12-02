@@ -1,3 +1,4 @@
+import { hasCompanyAccess } from '@installment/shared';
 import { Link } from 'react-router';
 import { HelpCircle, PackagePlus, Plus, Search } from '@/lib/icons';
 import { useAuth } from '@/contexts/AuthContext';
@@ -26,6 +27,17 @@ const CAN_SELL = new Set(['OWNER', 'BRANCH_MANAGER', 'SALES']);
  */
 export default function ShopHomePage() {
   useDocumentTitle('หน้าหลักหน้าร้าน');
+  const { user } = useAuth();
+  if (!user || user.role === 'VIEWER' || !hasCompanyAccess(user.role, user.accessibleCompanies, 'SHOP')) {
+    return <h1>ไม่มีสิทธิ์เข้าถึงหน้าหลักหน้าร้าน</h1>;
+  }
+  if (user.role !== 'OWNER' && !user.branchId) {
+    return <p role="status">บัญชีนี้ยังไม่ผูกสาขา กรุณาติดต่อผู้ดูแลระบบ</p>;
+  }
+  return <ShopHomeContent />;
+}
+
+function ShopHomeContent() {
   const { user } = useAuth();
   const { open: openSearch } = useCommandPalette();
   const q = useShopHome();
@@ -90,7 +102,7 @@ export default function ShopHomePage() {
           </div>
 
           {/* ของเดิมบนหน้าเริ่มงาน (StaffHome) ที่ SALES ใช้ทุกวัน — หน้าหลักหน้าร้านมาแทนจึงต้องไม่หาย */}
-          {isSales && <MyTodayTasksCard />}
+          {isSales && <MyTodayTasksCard branchId={q.data.branch.id ?? undefined} />}
           {isSales && (
             <details className="rounded-xl border border-border bg-card p-4">
               <summary className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md text-sm font-medium leading-snug focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
@@ -114,7 +126,7 @@ export default function ShopHomePage() {
               </div>
             </details>
           )}
-          {isSales && <DashboardMySales />}
+          {isSales && <DashboardMySales branchId={q.data.branch.id ?? undefined} />}
         </div>
       )}
     </QueryBoundary>

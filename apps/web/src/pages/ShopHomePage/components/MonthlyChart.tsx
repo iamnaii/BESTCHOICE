@@ -180,10 +180,12 @@ export default function MonthlyChart({ monthly, thisMonth }: Props) {
         </div>
       </div>
 
-      {showCost && (
+      {showCost ? (
         <p className="text-xs text-muted-foreground">
           กำไรขั้นต้น = ยอดขายหน้าร้าน − ต้นทุนเครื่องที่ขาย (จากงบ SHOP รายเดือน) ไม่รวมค่าใช้จ่ายดำเนินงาน
         </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">ยอดสุทธิจากบิลที่ปิดการขายแล้วของสาขานี้</p>
       )}
     </section>
   );

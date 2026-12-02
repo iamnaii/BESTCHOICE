@@ -366,7 +366,7 @@ function App() {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/owner-home" element={<ProtectedRoute roles={['OWNER']}><OwnerHomePage /></ProtectedRoute>} />
           <Route path="/owner-home/intake" element={<ProtectedRoute roles={['OWNER']}><OwnerIntakePage /></ProtectedRoute>} />
-          <Route path="/shop/overview" element={<ProtectedRoute roles={['OWNER']}><ShopHomePage /></ProtectedRoute>} />
+          <Route path="/shop/overview" element={<ProtectedRoute roles={['OWNER', 'BRANCH_MANAGER', 'SALES', 'FINANCE_MANAGER', 'ACCOUNTANT']}><ShopHomePage /></ProtectedRoute>} />
           <Route
             path="/branches"
             element={

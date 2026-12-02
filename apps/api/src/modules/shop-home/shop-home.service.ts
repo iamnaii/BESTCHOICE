@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SalesService } from '../sales/sales.service';
 import { BookingsService } from '../bookings/bookings.service';
@@ -9,17 +9,17 @@ import { ReorderPointsService } from '../inventory/reorder-points.service';
 import { CompanyResolverService } from '../journal/company-resolver.service';
 import { AccountingService } from '../accounting/accounting.service';
 import { bangkokCalendarParts, bangkokDateString, bangkokMidnight } from '../../utils/date.util';
+import type { AccessSnapshot } from '@installment/shared';
+import { completedSaleWhere } from '../sales/services/completed-sale-policy';
 import type { ShopHomeMonth, ShopHomeResponse, ShopHomeWatchItem } from './shop-home.types';
 
-export type ShopHomeActor = { id: string; role: string; branchId?: string | null };
+export type ShopHomeActor = { id: string; role: string; branchId?: string | null; accessibleCompanies?: string[]; access?: AccessSnapshot };
 
 type LedgerRow = { code: string; amount: unknown };
 
 /**
  * หน้าหลักหน้าร้าน — ประกอบ response เต็มจาก service เจ้าของข้อมูล (spec §5).
  * ไม่ตัดต้นทุนที่นี่: controller เรียก redactShopHome() ตาม canSeeCost(role).
- * ไม่ query Prisma ตรงยกเว้น PO ร่าง (นับ + เลขล่าสุด; PurchaseOrder ไม่มีสาขา และ getSummary() ของ
- * หน้า PO ยิง 7 count เพื่อได้เลขเดียว) และชื่อสาขา (plan Task 4 + review fix #4/#5).
  */
 @Injectable()
 export class ShopHomeService {
@@ -37,8 +37,19 @@ export class ShopHomeService {
 
   async build(actor: ShopHomeActor, branchId: string | undefined, now = new Date()): Promise<ShopHomeResponse> {
     const today = bangkokDateString(now);
-    const draftPoWhere = { deletedAt: null, status: 'DRAFT' as const };
-    const [daily, drawer, expiring, pickup, dashboard, alerts, pendingPoCount, latestDraftPo, topSellers, monthly, branch] =
+    const branch = branchId ? await this.prisma.branch.findFirst({
+      where: {
+        id: branchId, isActive: true, deletedAt: null,
+        OR: [{ companyId: null }, { company: { companyCode: 'SHOP', isActive: true, deletedAt: null } }],
+      },
+      select: { name: true },
+    }) : null;
+    if (branchId && !branch) throw new ForbiddenException('ไม่พบสาขาหน้าร้านที่เปิดใช้งาน');
+    const draftPoWhere = {
+      deletedAt: null, status: 'DRAFT' as const,
+      ...(branchId && { accessBranchId: branchId, accessCompanyCode: 'SHOP' }),
+    };
+    const [daily, drawer, expiring, pickup, dashboard, alerts, pendingPoCount, latestDraftPo, topSellers, monthly] =
       await Promise.all([
         this.sales.getDailySummary(today, actor, branchId),
         this.cashClose.getDrawerSnapshot(branchId, now),
@@ -53,10 +64,7 @@ export class ShopHomeService {
           select: { poNumber: true },
         }),
         this.sales.getTopSellers30d(actor, branchId),
-        this.loadMonthly(now),
-        branchId
-          ? this.prisma.branch.findUnique({ where: { id: branchId }, select: { name: true } })
-          : Promise.resolve(null),
+        this.loadMonthly(now, branchId),
       ]);
 
     const a = dashboard.actionRequired;
@@ -84,8 +92,7 @@ export class ShopHomeService {
 
     const cur = monthly[monthly.length - 1];
     const prev = monthly.length >= 2 ? monthly[monthly.length - 2] : null;
-    const curCost = cur.cost ?? 0;
-    const curGp = cur.grossProfit ?? 0;
+    const curGp = cur.grossProfit;
 
     return {
       generatedAt: now.toISOString(),
@@ -107,10 +114,10 @@ export class ShopHomeService {
       thisMonth: {
         sales: cur.sales,
         salesMomPct: momPct(cur.sales, prev?.sales ?? 0),
-        cost: curCost,
+        cost: cur.cost,
         grossProfit: curGp,
-        grossMarginPct: cur.sales > 0 ? Math.round((curGp / cur.sales) * 100) : null,
-        grossProfitMomPct: momPct(curGp, prev?.grossProfit ?? 0),
+        grossMarginPct: curGp !== null && cur.sales > 0 ? Math.round((curGp / cur.sales) * 100) : null,
+        grossProfitMomPct: curGp === null ? null : momPct(curGp, prev?.grossProfit ?? 0),
       },
       topSellers30d: topSellers,
       slowMovers: dashboard.slowMovers.filter((s) => s.days >= 30).slice(0, 5),
@@ -122,14 +129,15 @@ export class ShopHomeService {
   }
 
   /**
-   * งบ SHOP รายเดือน 6 เดือนย้อนหลังจาก journal (ไม่ขึ้นกับสาขา — ledger ไม่มีสาขา):
+   * รายสาขารวมยอดบิลขายสุทธิ เพราะ journal ไม่ได้บันทึกสาขา
+   * ภาพรวม SHOP ใช้งบรายเดือนจาก journal:
    * ยอดขาย = Σ S41 (S42 รายได้อื่นไม่นับ), ต้นทุน = Σ S50. ตัดเดือนนำหน้าที่ว่างออก
    * แต่คงเดือนปัจจุบันไว้เสมอ.
    */
-  private async loadMonthly(now: Date): Promise<ShopHomeMonth[]> {
+  private async loadMonthly(now: Date, branchId?: string): Promise<ShopHomeMonth[]> {
     const { year, month } = bangkokCalendarParts(now); // month เป็น 0-based
     // resolve บริษัทของร้านครั้งเดียว — getProfitLossFromJournal จะ resolve ซ้ำทุกครั้งถ้าไม่ส่ง companyId
-    const companyId = await this.companies.getShopCompanyId();
+    const companyId = branchId ? undefined : await this.companies.getShopCompanyId();
     const rows = await Promise.all(
       Array.from({ length: 6 }, (_, i) => {
         const d = new Date(Date.UTC(year, month - 5 + i, 1));
@@ -137,13 +145,21 @@ export class ShopHomeService {
       }).map(async ({ y, m }) => {
         const start = bangkokMidnight(y, m, 1);
         const end = new Date(bangkokMidnight(y, m + 1, 1).getTime() - 1);
+        const month = `${y}-${String(m + 1).padStart(2, '0')}`;
+        if (branchId) {
+          const totals = await this.prisma.sale.aggregate({
+            where: { branchId, deletedAt: null, createdAt: { gte: start, lte: end < now ? end : now }, AND: [completedSaleWhere] },
+            _sum: { netAmount: true },
+          });
+          return { month, sales: Number(totals._sum.netAmount ?? 0), cost: null, grossProfit: null };
+        }
         const pl = await this.accounting.getProfitLossFromJournal(start, end, companyId, 'SHOP');
         const sales = sumByPrefix(pl.revenue.rows, 'S41');
         const cost = sumByPrefix(pl.expenses.rows, 'S50');
-        return { month: `${y}-${String(m + 1).padStart(2, '0')}`, sales, cost, grossProfit: sales - cost };
+        return { month, sales, cost, grossProfit: sales - cost };
       }),
     );
-    const firstWithData = rows.findIndex((r) => r.sales !== 0 || r.cost !== 0);
+    const firstWithData = rows.findIndex((r) => r.sales !== 0 || (r.cost ?? 0) !== 0);
     return rows.slice(firstWithData === -1 ? rows.length - 1 : firstWithData);
   }
 }

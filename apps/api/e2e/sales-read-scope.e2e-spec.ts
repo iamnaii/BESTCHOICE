@@ -19,6 +19,7 @@ import { JwtAuthGuard } from '../src/modules/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../src/modules/auth/guards/roles.guard';
 import { BranchGuard } from '../src/modules/auth/guards/branch.guard';
 import { EntityScopeInterceptor } from '../src/interceptors/entity-scope.interceptor';
+import { bangkokDateString } from '../src/utils/date.util';
 import { maskNationalId } from '../src/utils/pii.util';
 
 if (!process.env.DATABASE_URL?.includes('/bc_chat_credit_test?host=/tmp/bc-chat-credit.')) {
@@ -29,7 +30,7 @@ describe('Sales read authorization on isolated PostgreSQL', () => {
   const db = new PrismaService();
   const prefix = `ISOLATED-SALES-SCOPE-${randomUUID()}`;
   const nationalId = '7900000000001'; // Synthetic fixture, never a real customer.
-  const date = '2026-01-15';
+  const date = bangkokDateString();
   let app: INestApplication;
   let branchA: string, branchB: string, userA: string, userB: string;
   let saleA: string, saleB: string, voidedA: string, productA: string;
@@ -147,7 +148,7 @@ describe('Sales read authorization on isolated PostgreSQL', () => {
     const list = await read('', { search: prefix }).expect(200);
     expect(detail.body.product).not.toHaveProperty('costPrice');
     for (const row of list.body.data) expect(row.product).not.toHaveProperty('costPrice');
-    expect(list.body.summary.totalProfit).toBe(0);
+    expect(list.body.summary.totalProfit).toBeNull();
     expect(detail.body.contract).not.toHaveProperty('customerSnapshot');
   });
   it('masks the national ID for SALES and keeps the necessary contract link', async () => {

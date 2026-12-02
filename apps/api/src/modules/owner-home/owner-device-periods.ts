@@ -20,18 +20,23 @@ export function periodEntries(periods: DevicePeriods) {
   return Object.entries(periods) as [OwnerPeriod, { start: Date; end: Date }][];
 }
 
+export function periodWindowsSql(periods: DevicePeriods) {
+  return Prisma.join(
+    periodEntries(periods).map(
+      ([key, { start, end }]) =>
+        Prisma.sql`(${key}::text, ${start.toISOString()}::timestamp, ${end.toISOString()}::timestamp)`,
+    ),
+  );
+}
+
 // Events supply one timestamp and a unit count. A NULL count means unresolved origin.
 export async function countDeviceEvents(
   db: Pick<Prisma.TransactionClient, '$queryRaw'>,
   periods: DevicePeriods,
   events: Prisma.Sql,
 ): Promise<OwnerDeviceCounts> {
-  const windows = periodEntries(periods).map(
-    ([key, { start, end }]) =>
-      Prisma.sql`(${key}::text, ${start.toISOString()}::timestamp, ${end.toISOString()}::timestamp)`,
-  );
   const rows = await db.$queryRaw<{ key: OwnerPeriod; total: bigint | null }[]>(Prisma.sql`
-    WITH events AS (${events}), windows(key, lo, hi) AS (VALUES ${Prisma.join(windows)})
+    WITH events AS (${events}), windows(key, lo, hi) AS (VALUES ${periodWindowsSql(periods)})
     SELECT w.key, CASE WHEN COUNT(e.at) = COUNT(e.units) THEN COALESCE(SUM(e.units), 0)::bigint END AS total
     FROM windows w LEFT JOIN events e ON e.at BETWEEN w.lo AND w.hi GROUP BY w.key
   `);

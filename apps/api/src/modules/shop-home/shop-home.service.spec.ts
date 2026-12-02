@@ -67,7 +67,8 @@ describe('ShopHomeService.build', () => {
           findFirst: jest.fn().mockResolvedValue(over.latestDraftPo === undefined ? { poNumber: 'PO-2610-014' } : over.latestDraftPo),
           count: jest.fn().mockResolvedValue(over.pendingApproval ?? 1),
         },
-        branch: { findUnique: jest.fn().mockResolvedValue({ name: 'สาขา 2' }) },
+        sale: { aggregate: jest.fn().mockResolvedValue({ _sum: { netAmount: 200 } }) },
+        branch: { findFirst: jest.fn().mockResolvedValue({ name: 'สาขา 2' }) },
       },
       companies: { getShopCompanyId: jest.fn().mockResolvedValue('shop-co') },
       sales: {
@@ -198,9 +199,14 @@ describe('ShopHomeService.build', () => {
     expect(r.watch[0]).toMatchObject({ key: 'LOW_STOCK', count: 9, detail: 'A 1 · B 2' });
   });
 
-  it('branchId → ส่งต่อให้ทุก service ย่อย ยกเว้น P&L และ PO (ไม่มีสาขา); ชื่อสาขามาจาก branch.findUnique', async () => {
+  it('branchId → ส่งต่อให้ทุก service ย่อย รวมยอดขายรายเดือนและใบสั่งซื้อเฉพาะสาขา', async () => {
     const { service, m } = deps();
     const r = await service.build(owner, 'b-2', now);
+    expect(m.accounting.getProfitLossFromJournal).not.toHaveBeenCalled();
+    expect(m.prisma.sale.aggregate).toHaveBeenCalledTimes(6);
+    for (const [args] of m.prisma.sale.aggregate.mock.calls) expect(args.where.branchId).toBe('b-2');
+    expect(r.thisMonth).toMatchObject({ sales: 200, cost: null, grossProfit: null });
+    expect(m.prisma.purchaseOrder.findFirst.mock.calls[0][0].where).toMatchObject({ accessBranchId: 'b-2', accessCompanyCode: 'SHOP' });
     expect(r.branch).toEqual({ id: 'b-2', name: 'สาขา 2' });
     expect(m.sales.getDailySummary).toHaveBeenCalledWith('2026-10-22', owner, 'b-2');
     expect(m.sales.getTopSellers30d).toHaveBeenCalledWith(owner, 'b-2');

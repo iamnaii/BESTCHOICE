@@ -17,7 +17,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { loadInstallmentConfig } from '../../../utils/config.util';
 import type { SalesReadActor, SalesReadFilters } from '../sales-read.types';
-import { projectSaleForActor, salesBranchWhere } from './sales-read-policy';
+import { projectSaleForActor, saleHistoryDayWhere, salesBranchWhere } from './sales-read-policy';
 
 const CONTRACT_SALE_SELECT = {
   id: true, contractNumber: true, status: true, monthlyPayment: true, totalMonths: true,
@@ -82,6 +82,9 @@ export class SalesQueryService {
       ];
     }
 
+    if (actor.role !== 'OWNER') {
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : []), saleHistoryDayWhere(actor)];
+    }
     if (currentSaleWhere()) where.AND = [...(Array.isArray(where.AND) ? where.AND : []), currentSaleWhere()];
 
     if (contractStatus && currentDomainAccess()) {
@@ -108,13 +111,13 @@ export class SalesQueryService {
         take: window?.take ?? limit,
         include: {
           customer: { select: { id: true, name: true, phone: true } },
-          product: { select: { id: true, name: true, brand: true, model: true, imeiSerial: true, serialNumber: true, costPrice: true } },
+          product: { select: { id: true, name: true, brand: true, model: true, imeiSerial: true, serialNumber: true, costPrice: actor.role === 'OWNER' } },
           branch: { select: { id: true, name: true } },
           salesperson: { select: { id: true, name: true } },
           contract: { select: CONTRACT_SALE_SELECT },
           booking: { select: bookingReceiptSelect },
           ...(actor.role === 'OWNER' && (!currentDomainAccess() || currentDomainAccess()?.snapshot.isOwner) ? { financeReceivable: { select: { netExpectedAmount: true, receivedAmount: true, deletedAt: true } } } : {}),
-          costSnapshot: (currentDomainAccess() || actor.role === 'OWNER') ? { select: { mainProductCost: true, giftCost: true } } : false,
+          costSnapshot: actor.role === 'OWNER' ? { select: { mainProductCost: true, giftCost: true } } : false,
           // ชื่อผู้ยกเลิก — หน้ารายการแสดงบนแถวที่ถูกยกเลิกเมื่อเปิด includeVoided
           // (deletedAt / voidReason เป็น scalar มากับ include อยู่แล้ว)
           voidedBy: { select: { id: true, name: true } },
@@ -138,10 +141,10 @@ export class SalesQueryService {
 
     // Build summary from aggregate + groupBy
     const getGroup = (type: string) => groupBySaleType.find(g => g.saleType === type);
-    let totalProfit = 0;
+    let totalProfit: number | null = null;
 
-    let missingCostCount = 0;
-    if ((currentDomainAccess() || actor.role === 'OWNER')) {
+    let missingCostCount: number | null = null;
+    if (actor.role === 'OWNER') {
       const [known, cost, missing] = await Promise.all([
         db.sale.aggregate({ where: { AND: [summaryWhere, knownCost] }, _sum: { shopSaleAdjustment: true, netAmount: true } }),
         db.saleCostSnapshot.aggregate({ where: { sale: { AND: [summaryWhere, knownCost] } }, _sum: { mainProductCost: true, giftCost: true } }),
@@ -165,7 +168,7 @@ export class SalesQueryService {
       financeAmount: new Prisma.Decimal(getGroup('EXTERNAL_FINANCE')?._sum.netAmount ?? 0).plus(getGroup('EXTERNAL_FINANCE')?._sum.shopSaleAdjustment ?? 0).toNumber(),
     };
 
-    if (currentDomainAccess()) setSaleAggregateWhere(summary, summaryWhere);
+    if (actor.role === 'OWNER' && currentDomainAccess()) setSaleAggregateWhere(summary, summaryWhere);
 
     const responseData = data.map(sale => projectSaleForActor({ ...sale, receiptBreakdown: bookingReceipt(sale) }, actor));
 
@@ -187,7 +190,7 @@ export class SalesQueryService {
     summary.billCount += history.length;
     for (const bill of history) {
       summary.totalAmount = add(summary.totalAmount, bill.earnedAmount);
-      summary.totalProfit = add(summary.totalProfit, bill.profit);
+      if (summary.totalProfit != null) summary.totalProfit = add(summary.totalProfit, bill.profit);
       const group = { CASH: 'cash', INSTALLMENT: 'installment', EXTERNAL_FINANCE: 'finance' } as const;
       summary.totalDiscount = add(summary.totalDiscount, bill.discount);
       for (const { channel, amount } of bill.channels) {
@@ -246,10 +249,10 @@ export class SalesQueryService {
    */
   async findOne(id: string, actor: SalesReadActor) {
     const sale = await this.prisma.sale.findFirst({
-      where: { AND: [{ id }, salesBranchWhere(actor), currentSaleWhere() ?? {}] },
+      where: { ...saleHistoryDayWhere(actor), AND: [{ id }, salesBranchWhere(actor), currentSaleWhere() ?? {}] },
       include: {
         customer: { select: { id: true, name: true, phone: true, nationalId: true } },
-        product: { select: { id: true, name: true, brand: true, model: true, imeiSerial: true, serialNumber: true, costPrice: true } },
+        product: { select: { id: true, name: true, brand: true, model: true, imeiSerial: true, serialNumber: true, costPrice: actor.role === 'OWNER' } },
         branch: { select: { id: true, name: true } },
         salesperson: { select: { id: true, name: true } },
         voidedBy: { select: { id: true, name: true } },
@@ -260,7 +263,7 @@ export class SalesQueryService {
         contract: { select: CONTRACT_SALE_SELECT },
           booking: { select: bookingReceiptSelect },
           ...(actor.role === 'OWNER' && (!currentDomainAccess() || currentDomainAccess()?.snapshot.isOwner) ? { financeReceivable: { select: { netExpectedAmount: true, receivedAmount: true, deletedAt: true } } } : {}),
-          costSnapshot: (currentDomainAccess() || actor.role === 'OWNER') ? { select: { mainProductCost: true, giftCost: true } } : false,
+          costSnapshot: actor.role === 'OWNER' ? { select: { mainProductCost: true, giftCost: true } } : false,
       },
     });
     if (!sale) throw new NotFoundException('ไม่พบใบขาย');
@@ -341,7 +344,7 @@ export class SalesQueryService {
   async getDailySummary(date: string, actor: SalesReadActor, branchId?: string) {
     const where: Record<string, unknown> = {
       createdAt: bangkokDateRange(date, date),
-      AND: [completedSaleWhere, currentSaleWhere() ?? {}],
+      AND: [completedSaleWhere, currentSaleWhere() ?? {}, saleHistoryDayWhere(actor)],
       deletedAt: null,
       ...salesBranchWhere(actor, branchId),
     };

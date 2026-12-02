@@ -61,7 +61,7 @@ describe('getSidebarForRole — populated ZONE_CONFIG', () => {
 
   it('ACCOUNTANT finds SHOP accounting in SHOP', () => {
     // + สรุปเงินหน้าร้านรายวัน (2026-09-20) — บัญชีเห็นทุกสาขา
-    expect(getSidebarForRole('ACCOUNTANT', 'shop').flatMap(s => s.items.map(i => i.path))).toEqual(['/shop/daily-cash', '/shop/petty-cash', '/shop/accounting', '/imported-sales']);
+    expect(getSidebarForRole('ACCOUNTANT', 'shop').flatMap(s => s.items.map(i => i.path))).toEqual(['/shop/overview', '/shop/daily-cash', '/shop/petty-cash', '/shop/accounting', '/imported-sales']);
   });
 
   it('ACCOUNTANT + fin returns accounting sections', () => {

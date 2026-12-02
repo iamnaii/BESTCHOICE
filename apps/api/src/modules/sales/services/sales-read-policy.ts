@@ -2,8 +2,15 @@ import { currentDomainAccess } from '../../employee-access/access-execution-cont
 import { Prisma } from '@prisma/client';
 import { ForbiddenException } from '@nestjs/common';
 import { getBranchScope } from '../../auth/branch-access.util';
+import { bangkokDateRange, bangkokDateString } from '../../../utils/date.util';
 import { maskNationalId } from '../../../utils/pii.util';
 import type { SalesReadActor } from '../sales-read.types';
+
+export function saleHistoryDayWhere(actor: SalesReadActor) {
+  if (actor.role === 'OWNER') return {};
+  const day = bangkokDateString();
+  return { createdAt: bangkokDateRange(day, day) };
+}
 
 /** Common fields on Sale and User, so salesperson suggestions use the same scope. */
 export function salesBranchWhere(
@@ -36,7 +43,7 @@ export function projectSaleForActor<T extends {
   const earnedAmount = new Prisma.Decimal(String(sale.netAmount ?? 0)).plus(String(sale.shopSaleAdjustment ?? 0));
   const profit = sale.costSnapshot && giftCostSnapshot != null
     ? earnedAmount.minus(String(sale.costSnapshot.mainProductCost)).minus(String(giftCostSnapshot)) : null;
-  if (currentDomainAccess()) return { ...saleFields, pendingTransfer, giftCostSnapshot, earnedAmount, profit, costPriceSnapshot: sale.costSnapshot?.mainProductCost ?? null, customer: actor.role === 'SALES' && sale.customer.nationalId ? { ...sale.customer, nationalId: maskNationalId(sale.customer.nationalId) } : sale.customer };
+  if (actor.role === 'OWNER' && currentDomainAccess()) return { ...saleFields, pendingTransfer, giftCostSnapshot, earnedAmount, profit, costPriceSnapshot: sale.costSnapshot?.mainProductCost ?? null };
   const productWithoutCost = { ...sale.product };
   delete productWithoutCost.costPrice;
   const customer = actor.role === 'SALES' && sale.customer.nationalId
@@ -48,5 +55,6 @@ export function projectSaleForActor<T extends {
     receiptToken?: unknown;
     receiptTokenExpiresAt?: unknown;
   };
-  return { ...safeSale, earnedAmount, ...(actor.role === 'OWNER' ? { pendingTransfer, giftCostSnapshot, profit, costPriceSnapshot: costSnapshot?.mainProductCost ?? null } : {}), customer, product: actor.role === 'OWNER' ? sale.product : productWithoutCost };
+  const staffFields: { costPriceSnapshot?: null } = currentDomainAccess() ? { costPriceSnapshot: null } : {};
+  return { ...safeSale, earnedAmount, ...(actor.role === 'OWNER' ? { pendingTransfer, giftCostSnapshot, profit, costPriceSnapshot: costSnapshot?.mainProductCost ?? null } : staffFields), customer, product: actor.role === 'OWNER' ? sale.product : productWithoutCost };
 }

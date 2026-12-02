@@ -39,7 +39,7 @@ describe('Sales filtered report totals', () => {
   it('does not aggregate costs for staff', async () => {
     const { db, service } = fixture();
     const result = await service.findAll({ page: 1 }, { id: 'staff', role: 'SALES', branchId: 'branch' });
-    expect(result.summary.totalProfit).toBe(0);
+    expect(result.summary.totalProfit).toBeNull();
     expect(db.product.findMany).not.toHaveBeenCalled();
     expect(db.saleCostSnapshot.aggregate).not.toHaveBeenCalled();
   });

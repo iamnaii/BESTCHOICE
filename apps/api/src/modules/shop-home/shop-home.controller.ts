@@ -1,11 +1,12 @@
-import { Controller, ForbiddenException, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, OnModuleInit, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { BranchGuard } from '../auth/guards/branch.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { getBranchScope } from '../auth/branch-access.util';
+import { canAccess, hasCompanyAccess } from '@installment/shared';
+import { ACCESS_BOUNDARIES } from '../employee-access/access-policy.registry';
 import { canSeeCost, redactShopHome } from '../products/cost-visibility.util';
 import { ShopHomeService, type ShopHomeActor } from './shop-home.service';
 
@@ -18,28 +19,37 @@ import { ShopHomeService, type ShopHomeActor } from './shop-home.service';
 @ApiBearerAuth('JWT')
 @Controller('shop-home')
 @UseGuards(JwtAuthGuard, RolesGuard, BranchGuard)
-export class ShopHomeController {
+export class ShopHomeController implements OnModuleInit {
   constructor(private readonly shopHome: ShopHomeService) {}
+
+  onModuleInit() {
+    ACCESS_BOUNDARIES.set('ShopHomeController.get', async (req) => ({
+      kind: 'resource',
+      resource: { company: 'SHOP', branchId: req.user.branchId },
+    }));
+  }
 
   @Get()
   @Roles('OWNER', 'BRANCH_MANAGER', 'FINANCE_MANAGER', 'ACCOUNTANT', 'SALES')
   @ApiOperation({ summary: 'ข้อมูลหน้าหลักหน้าร้าน: วันนี้ · งานที่ต้องดู · กราฟ 6 เดือน · ขายดี · ค้างสต๊อก' })
   async get(@CurrentUser() user: ShopHomeActor, @Query('branchId') branchId?: string) {
-    // บทบาทประจำสาขา (BM, SALES) เห็นเฉพาะสาขาตัวเองเสมอ — BranchGuard แค่ปฏิเสธสาขาคนอื่น ไม่ได้ใส่สาขาให้
-    const scope = getBranchScope(user);
-    let effectiveBranch: string | undefined;
-    if (scope.all) {
-      effectiveBranch = branchId || undefined;
-    } else if (!scope.branchId) {
-      throw new ForbiddenException('บัญชีนี้ยังไม่ผูกสาขา');
-    } else {
-      effectiveBranch = scope.branchId;
+    if (!hasCompanyAccess(user.role, user.accessibleCompanies, 'SHOP') || user.role === 'VIEWER') {
+      throw new ForbiddenException('ไม่มีสิทธิ์เข้าถึงหน้าหลักหน้าร้าน');
+    }
+    const owner = user.role === 'OWNER';
+    const effectiveBranch = (owner ? branchId : user.branchId) || undefined;
+    if (!owner && !effectiveBranch) throw new ForbiddenException('บัญชีนี้ยังไม่ผูกสาขา');
+    if (!owner && branchId && branchId !== effectiveBranch) throw new ForbiddenException('ไม่มีสิทธิ์เข้าถึงสาขานี้');
+    const resource = { company: 'SHOP' as const, branchId: effectiveBranch };
+    if (user.access?.managed && !canAccess(user.access, 'dashboard.read', resource)) {
+      throw new ForbiddenException('ไม่มีสิทธิ์ดูภาพรวมของสาขานี้');
     }
 
     const full = await this.shopHome.build(user, effectiveBranch);
-    const scoped = user.role === 'SALES'
+    const scoped = user.role === 'SALES' || (user.access?.managed && !canAccess(user.access, 'purchase-orders.read', resource))
       ? { ...full, watch: full.watch.filter((w) => w.key !== 'PO_APPROVAL') }
       : full;
-    return canSeeCost(user.role) ? scoped : redactShopHome(scoped);
+    const showCost = canSeeCost(user.role) && (!user.access?.managed || canAccess(user.access, 'sensitive.cost.read', resource));
+    return showCost ? scoped : redactShopHome(scoped);
   }
 }

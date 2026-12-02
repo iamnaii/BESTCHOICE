@@ -68,6 +68,20 @@ describe('SalesHistoryPage — พนักงานขาย (Combobox)', () =>
     for (const key of ['ownerShopSales', 'asOf', 'branchId', 'startDate', 'endDate', 'missingCost']) expect(sent.get(key)).toBe(params.get(key));
     expect(screen.getByText(/เฉพาะบิลที่ขาดต้นทุน/)).toBeInTheDocument();
   });
+  it.each(['BRANCH_MANAGER', 'FINANCE_MANAGER', 'ACCOUNTANT', 'SALES'])('locks %s to today and hides profit, including on owner date links', async role => {
+    mockRole = role;
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/sales?startDate=2020-01-01&endDate=2020-01-31']}><SalesHistoryPage /></MemoryRouter>
+    </QueryClientProvider>);
+    await waitFor(() => expect(listUrls().length).toBeGreaterThan(0));
+    const query = new URL(listUrls()[0], 'http://local').searchParams;
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' });
+    expect(query.get('startDate')).toBe(today);
+    expect(query.get('endDate')).toBe(today);
+    expect(screen.queryByLabelText('วันเริ่มต้น')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'เดือนก่อน' })).toBeNull();
+    expect(screen.queryByText('กำไรรวม')).toBeNull();
+  });
   it('OWNER picks a salesperson → the list request carries salespersonId; ทุกพนักงาน drops it', async () => {
     const user = userEvent.setup();
     render(<SalesHistoryPage />, { wrapper });

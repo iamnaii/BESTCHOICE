@@ -597,6 +597,7 @@ const ACCOUNTANT_CONFIG: RoleMenuConfig = {
 
 /* ── OWNER — เจ้าของ (ทุกเมนู) ─────────────────────── */
 
+const SHOP_HOME_ITEM: MenuItem = { label: 'หน้าหลักหน้าร้าน', path: '/shop/overview', icon: Store };
 const OWNER_HOME_ITEM: MenuItem = { label: 'ภาพรวมเจ้าของ', path: '/owner-home', icon: CircleDollarSign };
 
 const OWNER_CONFIG: RoleMenuConfig = {
@@ -606,7 +607,7 @@ const OWNER_CONFIG: RoleMenuConfig = {
       label: 'ภาพรวม',
       icon: Store,
       zone: 'shop',
-      items: [OWNER_HOME_ITEM, { label: 'หน้าหลักหน้าร้าน', path: '/shop/overview', icon: Store }],
+      items: [OWNER_HOME_ITEM, SHOP_HOME_ITEM],
     },
     {
       key: 'owner-overview',
@@ -805,6 +806,10 @@ for (const [prefix, config] of [
   ['owner', OWNER_CONFIG], ['bm', BRANCH_MANAGER_CONFIG], ['sales', SALES_CONFIG],
   ['fm', FINANCE_MANAGER_CONFIG], ['acc', ACCOUNTANT_CONFIG], ['viewer', VIEWER_CONFIG],
 ] as const) {
+  if (prefix !== 'owner' && prefix !== 'viewer') {
+    const shopSection = config.sidebar.find(section => section.zone === 'shop');
+    shopSection?.items.unshift(SHOP_HOME_ITEM);
+  }
   config.sidebar = groupShopMenu(config.sidebar, prefix);
   for (const section of config.sidebar) {
     section.icon = MENU_GROUP_ICONS[`${section.zone}:${section.label}`] ?? section.icon;

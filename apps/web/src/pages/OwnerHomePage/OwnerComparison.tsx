@@ -3,18 +3,16 @@ import type {
   OwnerDeviceActivity,
   OwnerDeviceCounts,
   OwnerHomeProfit,
-  OwnerPeriod,
 } from '@installment/shared';
 import { Button } from '@/components/ui/button';
 import { ArrowUpRight, BarChart3 } from '@/lib/icons';
-import { currentProfit, ownerPeriodLabel, profitText, ready } from './owner-home';
-
-const rows: { key: OwnerPeriod; label: string }[] = [
-  { key: 'today', label: 'วันนี้' },
-  { key: 'monthToDate', label: 'เดือนนี้ถึงวันนี้' },
-  { key: 'previousToDate', label: 'ช่วงเดียวกันเดือนก่อน' },
-  { key: 'previousMonth', label: 'เดือนที่แล้วเต็มเดือน' },
-];
+import {
+  currentProfit,
+  ownerPeriodLabel,
+  profitText,
+  ready,
+  visibleOwnerPeriods,
+} from './owner-home';
 
 function change(
   delta: number | null | undefined,
@@ -147,60 +145,58 @@ export function OwnerComparison({
           role="rowgroup"
           className="block divide-y divide-border border-t border-border sm:table-row-group sm:border-0"
         >
-          {rows
-            .filter(({ key }) => key !== 'previousToDate' || !fullPrior)
-            .map(({ key, label }) => {
-              const current = key === 'monthToDate';
-              const figure =
-                profit?.[key] ?? (current ? currentProfit(report, companies) : undefined);
-              return (
-                <tr
-                  key={key}
-                  role="row"
-                  className={
-                    'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] px-1 sm:table-row ' +
-                    (current ? 'bg-accent/60' : '')
-                  }
+          {visibleOwnerPeriods(!!fullPrior).map(({ key, label }) => {
+            const current = key === 'monthToDate';
+            const figure =
+              profit?.[key] ?? (current ? currentProfit(report, companies) : undefined);
+            return (
+              <tr
+                key={key}
+                role="row"
+                className={
+                  'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)] px-1 sm:table-row ' +
+                  (current ? 'bg-accent/60' : '')
+                }
+              >
+                <th
+                  scope="row"
+                  role="rowheader"
+                  className="col-span-3 px-2 pb-2 pt-3 text-left align-top font-semibold leading-snug sm:px-5 sm:py-3"
                 >
-                  <th
-                    scope="row"
-                    role="rowheader"
-                    className="col-span-3 px-2 pb-2 pt-3 text-left align-top font-semibold leading-snug sm:px-5 sm:py-3"
-                  >
-                    {label}
-                    {periods && (
-                      <span className="ml-2 inline-block text-xs font-normal leading-relaxed text-muted-foreground sm:ml-0 sm:mt-1 sm:block">
-                        {ownerPeriodLabel(periods[key], key !== 'previousMonth')}
-                      </span>
-                    )}
-                  </th>
-                  <Cell
-                    label="ขายได้"
-                    n={sold?.[key]}
-                    unit="เครื่อง"
-                    prominent={current}
-                    status={sold ? 'รอตรวจยอด' : 'โหลดไม่ได้'}
-                    difference={deviceChange(sold)}
-                  />
-                  <Cell
-                    label="รับเข้า"
-                    n={received?.[key]}
-                    unit="เครื่อง"
-                    prominent={current}
-                    status={received ? 'รอตรวจยอด' : 'โหลดไม่ได้'}
-                    difference={deviceChange(received)}
-                  />
-                  <Cell
-                    label="กำไรสุทธิ"
-                    n={figure?.status === 'ready' ? figure.amount : null}
-                    unit="บาท"
-                    prominent={current}
-                    status={profitText(figure)}
-                    difference={change(profit?.changeAmount, profit?.changePercent, 'บาท')}
-                  />
-                </tr>
-              );
-            })}
+                  {label}
+                  {periods && (
+                    <span className="ml-2 inline-block text-xs font-normal leading-relaxed text-muted-foreground sm:ml-0 sm:mt-1 sm:block">
+                      {ownerPeriodLabel(periods[key], key !== 'previousMonth')}
+                    </span>
+                  )}
+                </th>
+                <Cell
+                  label="ขายได้"
+                  n={sold?.[key]}
+                  unit="เครื่อง"
+                  prominent={current}
+                  status={sold ? 'รอตรวจยอด' : 'โหลดไม่ได้'}
+                  difference={deviceChange(sold)}
+                />
+                <Cell
+                  label="รับเข้า"
+                  n={received?.[key]}
+                  unit="เครื่อง"
+                  prominent={current}
+                  status={received ? 'รอตรวจยอด' : 'โหลดไม่ได้'}
+                  difference={deviceChange(received)}
+                />
+                <Cell
+                  label="กำไรสุทธิ"
+                  n={figure?.status === 'ready' ? figure.amount : null}
+                  unit="บาท"
+                  prominent={current}
+                  status={profitText(figure)}
+                  difference={change(profit?.changeAmount, profit?.changePercent, 'บาท')}
+                />
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       <div className="space-y-1 border-t border-border px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-5">
@@ -209,7 +205,7 @@ export function OwnerComparison({
         </p>
         <p>ขายได้นับทุกเครื่องในบิลขายสดและขายผ่อน รวมเครื่องแถม</p>
         <p>
-          รับเข้านับเครื่องจากผู้จัดจำหน่ายและเครื่องรับซื้อหรือเทิร์น
+          รับเข้านับเครื่องจากผู้จัดจำหน่าย เครื่องรับซื้อหรือเทิร์น และเครื่องที่ลงรับตรงในทะเบียน
           ส่วนเครื่องโอนระหว่างสาขาดูได้ในรายการรับเข้า
         </p>
         {(!sold || !received) && (

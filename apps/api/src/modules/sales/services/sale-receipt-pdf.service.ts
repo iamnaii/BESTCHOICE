@@ -8,7 +8,7 @@ import type { SalesReadActor } from '../sales-read.types';
 import { bookingReceipt, bookingReceiptSelect } from './booking-receipt';
 import { buildSaleReceiptHtml, toSaleReceiptModel, type SaleForReceipt, type SaleReceiptModel } from './sale-receipt-html';
 import { SaleReceiptTokenService } from './sale-receipt-token.service';
-import { salesBranchWhere } from './sales-read-policy';
+import { saleHistoryDayWhere, salesBranchWhere } from './sales-read-policy';
 import { SALE_TENDERS_SELECT } from './sales-query.service';
 import { loadReceiptTerms } from './receipt-terms';
 export { loadReceiptTerms };
@@ -47,7 +47,7 @@ export class SaleReceiptPdfService {
   /** โหลดใบขาย → model ของใบเสร็จ (ไม่แตะ puppeteer) — ใช้เทสบน DB จริงได้ */
   async loadReceiptModel(saleId: string, actor: SalesReadActor | null): Promise<SaleReceiptModel> {
     const where: Prisma.SaleWhereInput = actor
-      ? { AND: [{ id: saleId }, salesBranchWhere(actor)] }
+      ? { ...saleHistoryDayWhere(actor), AND: [{ id: saleId }, salesBranchWhere(actor)] }
       : { id: saleId, deletedAt: null };
     const sale = await this.prisma.sale.findFirst({ where, include: RECEIPT_SALE_INCLUDE });
     if (!sale) throw new NotFoundException('ไม่พบใบขาย');

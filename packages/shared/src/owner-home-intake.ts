@@ -1,14 +1,22 @@
 import { productCatalog } from './product-catalog';
 
 export type OwnerIntakeCategory = 'PHONE' | 'TABLET' | 'UNKNOWN';
-export type OwnerIntakeSource = 'SUPPLIER' | 'TRADE_IN' | 'TRANSFER';
+export type OwnerIntakeSource = 'SUPPLIER' | 'TRADE_IN' | 'TRANSFER' | 'DIRECT_STOCK';
 
-export interface OwnerIntakeRow {
+export interface OwnerIntakeVariant {
+  brand: string;
+  model: string;
+  storage: string | null;
+  color: string | null;
+}
+
+export interface OwnerIntakeRow extends OwnerIntakeVariant {
   id: string;
   productId: string;
   receivedAt: string;
-  brand: string;
-  model: string;
+  unitCost: number;
+  supplierId: string | null;
+  supplierName: string | null;
   identifierSuffix: string | null;
   category: OwnerIntakeCategory;
   branchId: string;
@@ -22,6 +30,11 @@ export interface OwnerIntake {
   date: string;
   asOf: string;
   counts: { total: number; phones: number; tablets: number; unknown: number } | null;
+  costSummary: {
+    totalCost: number;
+    suppliers: { key: string; name: string; quantity: number; totalCost: number }[];
+    variants: (OwnerIntakeVariant & { quantity: number; totalCost: number })[];
+  } | null;
   transfers: number | null;
   rows: OwnerIntakeRow[];
   totalRows: number;

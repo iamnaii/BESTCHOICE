@@ -1,3 +1,4 @@
+import { currentActor, previewActors, previewLogin } from './preview-login';
 import { ProductsOnlineListingService } from '../../src/modules/products/products-online-listing.service';
 import { UpdateOnlineListingDto, PromoteListingPhotoDto } from '../../src/modules/products/dto/online-listing.dto';
 import { ShopCatalogService } from '../../src/modules/shop-catalog/shop-catalog.service';
@@ -306,9 +307,7 @@ const storage = realStorage
         });
       },
     };
-let actor: { id: string; role: string; branchId?: string | null; accessibleCompanies: string[] };
 let info: Record<string, unknown>;
-const previewActors: Record<string, typeof actor> = {};
 let pdf: Buffer;
 
 async function fixture(name: string) {
@@ -316,7 +315,7 @@ async function fixture(name: string) {
     data: { name: `ลูกค้าทดสอบ ${name}`, phone: '0000000000' },
   });
   const room = await db.chatRoom.create({
-    data: { displayName: name, channel: 'FACEBOOK', assignedToId: actor.id },
+    data: { displayName: name, channel: 'FACEBOOK', assignedToId: currentActor().id },
   });
   await db.chatMessage.create({
     data: {
@@ -364,11 +363,11 @@ class PreviewController {
   }
   @Get('companies') companies() { return companies.findAll(); }
   @Get('companies/public') publicCompanyInfo() { return companyInfo.findPublic(); }
-  @Get('owner-home') ownerHomeSummary() { return ownerHome.summary(actor); }
-  @Get('owner-home/banks') ownerHomeBanks(@Query() query: OwnerCutoffQuery) { return ownerHome.banks(actor, query); }
-  @Get('owner-home/profit') ownerHomeProfit(@Query() query: OwnerCutoffQuery) { return ownerHome.profit(actor, query); }
-  @Get('owner-home/intake') ownerHomeIntake(@Query() query: OwnerIntakeQuery) { return ownerHome.intake(actor, query); }
-  @Get('shop-home') shopHome(@Query('branchId') branchId?: string) { return shopHome.get(actor, branchId); }
+  @Get('owner-home') ownerHomeSummary() { return ownerHome.summary(currentActor()); }
+  @Get('owner-home/banks') ownerHomeBanks(@Query() query: OwnerCutoffQuery) { return ownerHome.banks(currentActor(), query); }
+  @Get('owner-home/profit') ownerHomeProfit(@Query() query: OwnerCutoffQuery) { return ownerHome.profit(currentActor(), query); }
+  @Get('owner-home/intake') ownerHomeIntake(@Query() query: OwnerIntakeQuery) { return ownerHome.intake(currentActor(), query); }
+  @Get('shop-home') shopHome(@Query('branchId') branchId?: string) { return shopHome.get(currentActor(), branchId); }
   @Get('dashboard/kpis') dashboardKpis() { return dashboardOverview.computeKPIs(); }
   @Get('dashboard/monthly-trend') dashboardTrend() { return dashboardOverview.getMonthlyTrend(); }
   @Get('dashboard/status-distribution') dashboardStatuses() { return dashboardOverview.getStatusDistribution(); }
@@ -396,7 +395,7 @@ class PreviewController {
     return stockOverview.getStock({branchId,inventoryScope:scope.inventoryScope});
   }
   @Get('products/stock/dashboard') stockDashboard(@Query('branchId') branchId: string, @Query() scope: StockScopeQueryDto) {
-    return stockOverview.getStockDashboard(branchId,scope.inventoryScope,actor);
+    return stockOverview.getStockDashboard(branchId,scope.inventoryScope,currentActor());
   }
   @Get('products/warranty/expiring') stockWarranty(@Query('branchId') branchId: string, @Query() scope: StockScopeQueryDto) {
     return stockOverview.getWarrantyExpiring(30,branchId,scope.inventoryScope);
@@ -407,7 +406,7 @@ class PreviewController {
   @Post('products') createProduct(@Body() dto: CreateProductDto) { return products.create(dto); }
   @Get('products/:id') product(@Param('id') id: string) { return products.findOneDetail(id); }
   @Patch('products/:id') updateProduct(@Param('id') id: string, @Body() dto: UpdateProductDto) {
-    return products.update(id, dto, actor.id);
+    return products.update(id, dto, currentActor().id);
   }
   @Patch('products/:id/online-listing') onlineListing(@Param('id') id: string, @Body() dto: UpdateOnlineListingDto) {
     return new ProductsOnlineListingService(db, storage as StorageService).updateOnlineListing(id, dto);
@@ -430,10 +429,10 @@ class PreviewController {
   }
   @Get('purchase-orders/:poId/goods-receivings/:id')
   async receivingDocument(@Param('poId') poId: string, @Param('id') id: string) {
-    if (!actor.accessibleCompanies.includes('SHOP') || !['OWNER','ACCOUNTANT','BRANCH_MANAGER','FINANCE_MANAGER'].includes(actor.role)) {
+    if (!currentActor().accessibleCompanies.includes('SHOP') || !['OWNER','ACCOUNTANT','BRANCH_MANAGER','FINANCE_MANAGER'].includes(currentActor().role)) {
       throw new ForbiddenException();
     }
-    return decorateReceivingForRole(await poQuery.getGoodsReceivingById(poId, id), actor.role);
+    return decorateReceivingForRole(await poQuery.getGoodsReceivingById(poId, id), currentActor().role);
   }
   @Get('purchase-orders/summary') purchaseSummary() { return poQuery.getSummary(); }
   @Get('purchase-orders/qc-pending') qcPending(@Query() query: Record<string, string>) {
@@ -455,21 +454,21 @@ class PreviewController {
   }
   @Get('imported-sales/summary') importedSalesSummary(@Query() query: QueryImportedSalesDto) { return importedSales.summary(query); }
   @Get('imported-sales') importedSalesList(@Query() query: QueryImportedSalesDto) { return importedSales.list(query); }
-  @Get('sales/export') salesExport(@Query() query: SalesListQueryDto) { return salesQuery.exportRows(query, actor); }
-  @Get('sales/salespersons') salespersons() { return salesQuery.getSalespersons(actor); }
-  @Get('sales/top-products') topProducts() { return salesQuery.getTopSellingProducts(actor); }
-  @Get('sales') sales(@Query() query: SalesListQueryDto) { return salesQuery.findAll(query, actor); }
-  @Post('sales') createPosSale(@Body() dto: CreateSaleDto) { return posSales.create(dto, actor.id, actor.role); }
-  @Post('sales/gfin-quote') gfinQuote(@Body() dto: GfinSaleQuoteDto) { return previewGfinSale(db, dto, actor); }
+  @Get('sales/export') salesExport(@Query() query: SalesListQueryDto) { return salesQuery.exportRows(query, currentActor()); }
+  @Get('sales/salespersons') salespersons() { return salesQuery.getSalespersons(currentActor()); }
+  @Get('sales/top-products') topProducts() { return salesQuery.getTopSellingProducts(currentActor()); }
+  @Get('sales') sales(@Query() query: SalesListQueryDto) { return salesQuery.findAll(query, currentActor()); }
+  @Post('sales') createPosSale(@Body() dto: CreateSaleDto) { return posSales.create(dto, currentActor().id, currentActor().role); }
+  @Post('sales/gfin-quote') gfinQuote(@Body() dto: GfinSaleQuoteDto) { return previewGfinSale(db, dto, currentActor()); }
   @Get('external-finance/companies') financeCompanies() { return db.externalFinanceCompany.findMany({ where: { isActive: true } }); }
   @Get('sales/config') config() { return loadInstallmentConfig(db); }
-  @Get('sales/:id') sale(@Param('id') id: string) { return salesQuery.findOne(id, actor); }
+  @Get('sales/:id') sale(@Param('id') id: string) { return salesQuery.findOne(id, currentActor()); }
   @Get('bookings') bookings(@Query() query: Record<string, string>) {
-    return bookingQuery.findAll({ ...query, page: Math.max(1, Number(query.page) || 1), limit: Math.min(200, Math.max(1, Number(query.limit) || 50)) }, actor);
+    return bookingQuery.findAll({ ...query, page: Math.max(1, Number(query.page) || 1), limit: Math.min(200, Math.max(1, Number(query.limit) || 50)) }, currentActor());
   }
-  @Get('bookings/:id') booking(@Param('id') id: string) { return bookingQuery.findOne(id, actor); }
-  @Get('contracts/export') contractsExport(@Query() query: ContractsListQueryDto) { return contractQuery.exportRows(query, { ...actor, branchId: null }); }
-  @Get('contracts') contracts(@Query() query: ContractsListQueryDto) { return contractQuery.findAll(query, { ...actor, branchId: null }); }
+  @Get('bookings/:id') booking(@Param('id') id: string) { return bookingQuery.findOne(id, currentActor()); }
+  @Get('contracts/export') contractsExport(@Query() query: ContractsListQueryDto) { return contractQuery.exportRows(query, currentActor()); }
+  @Get('contracts') contracts(@Query() query: ContractsListQueryDto) { return contractQuery.findAll(query, currentActor()); }
   @Get('customers') customers(@Query() query: CustomersListQueryDto) {
     return customerQuery.findAll({
       ...query,
@@ -480,8 +479,8 @@ class PreviewController {
   @Get('interest-configs/by-category/:category') interest(@Param('category') category: string) {
     return db.interestConfig.findFirst({ where: { productCategories: { has: category as never }, isActive: true } });
   }
-  @Post('contracts/quote') quoteContract(@Body() dto: ContractQuoteDto) { return new ContractQuoteService(db).resolve(dto, actor); }
-  @Post('contracts') @UseGuards(JwtAuthGuard) @UseInterceptors(ContractEvidenceCaptureInterceptor) createContract(@Body() dto: CreateContractDto) { return lifecycle.create(dto, actor.id, actor.role); }
+  @Post('contracts/quote') quoteContract(@Body() dto: ContractQuoteDto) { return new ContractQuoteService(db).resolve(dto, currentActor()); }
+  @Post('contracts') @UseGuards(JwtAuthGuard) @UseInterceptors(ContractEvidenceCaptureInterceptor) createContract(@Body() dto: CreateContractDto) { return lifecycle.create(dto, currentActor().id, currentActor().role); }
   @Get('contracts/:id') contract(@Param('id') id: string) { return contractQuery.findOne(id); }
   @Get('preview/info') info() {
     return info;
@@ -492,7 +491,7 @@ class PreviewController {
   @Post('preview/message-search-fixture') async messageSearchFixture() {
     const key = `ค้นย้อนหลัง-${randomUUID().slice(0, 8)}`;
     const room = await db.chatRoom.create({ data: {
-      channel: 'LINE_SHOP', displayName: 'ห้องตรวจค้นข้อความย้อนหลัง', assignedToId: actor.id,
+      channel: 'LINE_SHOP', displayName: 'ห้องตรวจค้นข้อความย้อนหลัง', assignedToId: currentActor().id,
       lastMessageAt: new Date(), waitingSince: new Date(), lastCustomerAt: new Date(),
     } });
     const start = Date.now() - 180 * 60_000;
@@ -506,20 +505,6 @@ class PreviewController {
     })) });
     return { roomId: room.id, messageId: target.id, key, text: target.text };
   }
-  @Post('preview/actor/:key') switchActor(@Param('key') key: string) {
-    if (!previewActors[key]) throw new BadRequestException('Unknown synthetic actor');
-    actor = previewActors[key];
-    return { id: actor.id, synthetic: true };
-  }
-  @Get('auth/me') me() {
-    return {
-      ...actor,
-      name: realOcr ? 'LOCAL · AI จริง' : 'LOCAL PREVIEW · AI จำลอง',
-      email: 'preview@test.invalid',
-      accessibleCompanies: actor.accessibleCompanies,
-      primaryCompany: 'SHOP',
-    };
-  }
   @Get('staff-chat/rooms') async rooms(@Query('company') company = 'SHOP', @Query() query: SessionQueryDto) {
     // Search exercises the real production predicate and permission checks on synthetic data.
     if (query.search) return manager.listRooms({
@@ -528,7 +513,7 @@ class PreviewController {
       assignedToId: query.assignedToId, unassignedOnly: query.unassignedOnly,
       channels: query.channels?.split(',') as ChatChannel[] | undefined,
       page: query.page, limit: query.limit,
-    }, actor);
+    }, currentActor());
     const data = await db.chatRoom.findMany({
       where: { deletedAt: null, channel: company.toUpperCase() === 'FINANCE' ? 'LINE_FINANCE' : { not: 'LINE_FINANCE' } },
       include: { customer: true, assignedTo: { select: { id: true, name: true } } },
@@ -537,7 +522,7 @@ class PreviewController {
     return { data, total: data.length, page: 1, totalPages: 1 };
   }
   @Get('staff-chat/rooms/counts') counts(@Query('company') company = 'SHOP', @Query('tab') tab?: string) {
-    return manager.getRoomBadgeCounts(actor.id, {
+    return manager.getRoomBadgeCounts(currentActor().id, {
       company: company.toUpperCase() === 'FINANCE' ? 'FINANCE' : 'SHOP',
       tab: tab === 'mine' || tab === 'waiting' ? tab : 'all',
     });
@@ -556,11 +541,11 @@ class PreviewController {
     };
   }
   @Get('staff-chat/rooms/:id/messages/search') async searchRoomMessages(@Param('id') roomId: string, @Query('q') q: string, @Query('page') page = '1', @Query('company') company?: string) {
-    return manager.searchRoomMessages(roomId, { q: q.trim(), page: Math.max(1, Number(page) || 1), limit: 20 }, actor, company?.toUpperCase() === 'FINANCE' ? 'FINANCE' : 'SHOP');
+    return manager.searchRoomMessages(roomId, { q: q.trim(), page: Math.max(1, Number(page) || 1), limit: 20 }, currentActor(), company?.toUpperCase() === 'FINANCE' ? 'FINANCE' : 'SHOP');
   }
   @Get('staff-chat/rooms/:id/messages') async messages(@Param('id') roomId: string, @Query('around') around?: string, @Query('company') company?: string) {
     const messages = around
-      ? await manager.getMessageContext(roomId, around, actor, company?.toUpperCase() === 'FINANCE' ? 'FINANCE' : 'SHOP')
+      ? await manager.getMessageContext(roomId, around, currentActor(), company?.toUpperCase() === 'FINANCE' ? 'FINANCE' : 'SHOP')
       : await manager.getRecentMessages(roomId, 100);
     return messages.map(message => ({...message, mediaUrl: message.mediaUrl?.startsWith('staff-chat/library/') ? `/api/admin/preview/library/media/${message.id}` : message.mediaUrl}));
   }
@@ -568,7 +553,7 @@ class PreviewController {
     @Param('id') id: string,
     @Body('customerId') customerId: string,
   ) {
-    return manager.linkCustomer(id, customerId, actor);
+    return manager.linkCustomer(id, customerId, currentActor());
   }
   @Get('customers/search') searchCustomers(@Query('q') q = '') {
     return customerQuery.search(q);
@@ -586,10 +571,10 @@ class PreviewController {
   // ต้องตรงกับ CustomerJourneyController จริง: ส่ง DTO ทั้งก้อน + ผู้ใช้/บทบาทของ preview
   // service กรองกลุ่มตามบทบาทเอง (resolveJourneyGroups/roleSeesGroup อ่าน JOURNEY_HIDDEN_GROUPS) เหมือน controller จริง
   @Get('customers/:id/journey') customerJourneyList(@Param('id') id: string, @Query() query: JourneyListQueryDto) {
-    return customerJourney.list(id, query, { id: actor.id, role: actor.role });
+    return customerJourney.list(id, query, { id: currentActor().id, role: currentActor().role });
   }
   @Get('customers/:id/journey/summary') customerJourneySummary(@Param('id') id: string) {
-    return customerJourney.summary(id, { id: actor.id, role: actor.role });
+    return customerJourney.summary(id, { id: currentActor().id, role: currentActor().role });
   }
   @Get('customers/:id') async customer(@Param('id') id: string) {
     return maskForActor(await customerQuery.findOne(id));
@@ -597,7 +582,7 @@ class PreviewController {
 }
 
 function maskForActor<T extends { nationalId?: string | null }>(customer: T): T {
-  if (actor.role !== 'SALES') return customer;
+  if (currentActor().role !== 'SALES') return customer;
   return { ...customer, nationalId: customer.nationalId ? maskNationalId(customer.nationalId) : customer.nationalId };
 }
 
@@ -618,7 +603,7 @@ async function main() {
       role: 'OWNER',
     },
   });
-  actor = { id: user.id, role: 'OWNER', accessibleCompanies: ['SHOP', 'FINANCE'] };
+  const actor = { id: user.id, role: 'OWNER', accessibleCompanies: ['SHOP', 'FINANCE'] };
   previewActors.owner = actor;
   const receiver = await db.user.upsert({ where: { email: 'preview-handoff@test.invalid' }, update: { isActive: true, deletedAt: null, role: 'FINANCE_MANAGER', accessibleCompanies: ['SHOP'] }, create: { email: 'preview-handoff@test.invalid', password: 'unused', name: 'ผู้รับงานจำลอง', role: 'FINANCE_MANAGER', accessibleCompanies: ['SHOP'] } });
   previewActors.receiver = { id: receiver.id, role: 'FINANCE_MANAGER', accessibleCompanies: ['SHOP'] };
@@ -682,6 +667,12 @@ async function main() {
     create: { email: 'preview-branch-manager@test.invalid', name: 'ผู้จัดการสาขาจำลอง', password: 'unused', role: 'BRANCH_MANAGER', branchId: shopBranch.id, accessibleCompanies: ['SHOP'] },
   });
   previewActors.branchManager = { id: staff.id, role: staff.role, branchId: staff.branchId, accessibleCompanies: staff.accessibleCompanies };
+  for (const [key, role] of [['sales', 'SALES'], ['accountant', 'ACCOUNTANT'], ['financeManager', 'FINANCE_MANAGER']] as const) {
+    const email = 'preview-' + key.toLowerCase() + '@test.invalid';
+    const fields = { role, branchId: shopBranch.id, accessibleCompanies: role === 'SALES' ? ['SHOP'] : ['SHOP', 'FINANCE'] };
+    const employee = await db.user.upsert({ where: { email }, update: fields, create: { ...fields, email, password: 'unused', name: 'LOCAL ' + role } });
+    previewActors[key] = { ...fields, id: employee.id };
+  }
   const salesFixture = await seedPreviewSales(db, actor);
   await seedPreviewExternalFinanceSale(db, actor.id);
   await seedPreviewGfinPos(db);
@@ -691,14 +682,14 @@ async function main() {
   await db.systemConfig.upsert({where:{key:'chat_cloud_library_enabled'},create:{key:'chat_cloud_library_enabled',value:'true'},update:{value:'true',deletedAt:null}});
   await db.cannedResponse.upsert({where:{shortcut:'/preview-thanks'},create:{shortcut:'/preview-thanks',title:'ขอบคุณ (ตัวอย่าง)',content:'ขอบคุณที่สนใจ BESTCHOICE ครับ'},update:{}});
   const appointmentFixture = await seedAppointmentPreview(db, actor.id);
-  const library = previewChatLibrary(db, manager, storageForPreview as StorageService, () => actor.id);
+  const library = previewChatLibrary(db, manager, storageForPreview as StorageService, () => currentActor().id);
   Object.assign(library.router, { dispatch });
-  const afterSales = previewAfterSales(db, storageForPreview as StorageService, () => actor);
+  const afterSales = previewAfterSales(db, storageForPreview as StorageService, () => currentActor());
   const module = await Test.createTestingModule({
-    controllers: [ChatDispatchController, StoreAppointmentsController, AppointmentLinksController, AppointmentPublicController, ChatLibraryController, library.controller, previewChatAnalytics(db,manager,()=>actor.id,previewActors.receiver.id), ChatAnalyticsController,
+    controllers: [ChatDispatchController, StoreAppointmentsController, AppointmentLinksController, AppointmentPublicController, ChatLibraryController, library.controller, previewChatAnalytics(db,manager,()=>currentActor().id,previewActors.receiver.id), ChatAnalyticsController,
       ChatServiceRequestController, AfterSalesController, afterSales.controller,
       FacebookCommentsController, facebookComments.controller,
-      ChatHandoffController, RoomNotesController, TodosController, ChatFollowUpController, ChatSalesContextController, ChatWorkController, ChatWorkSettingsController, StaffInboxController, previewWorkController(db, manager, () => actor.id),
+      ChatHandoffController, RoomNotesController, TodosController, ChatFollowUpController, ChatSalesContextController, ChatWorkController, ChatWorkSettingsController, StaffInboxController, previewWorkController(db, manager, () => currentActor().id),
       TradeInController, ContactsController, ProductPhotosController, ReorderPointsController, BranchReceivingController, SuppliersController,
       ContractDocumentsController, DocumentsController,
       RoomCreditController,
@@ -734,7 +725,7 @@ async function main() {
     .overrideGuard(JwtAuthGuard)
     .useValue({
       canActivate: (context: { switchToHttp(): { getRequest(): { user: unknown } } }) => {
-        context.switchToHttp().getRequest().user = actor;
+        context.switchToHttp().getRequest().user = currentActor();
         return true;
       },
     })
@@ -749,6 +740,10 @@ async function main() {
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.use((req, res, next) => {
     req.url = req.url.replace(/^\/api\/admin(?=\/|$)/, '/api');
+    next();
+  });
+  app.use(previewLogin(realOcr));
+  app.use((req, res, next) => {
     const path = req.path;
     // Explicit app-shell fixtures. Unsupported endpoints must not masquerade as empty data.
     if (req.method === 'GET') {

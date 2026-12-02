@@ -43,6 +43,7 @@ describe('AnalyticsLeaderboardService', () => {
     expect(result[0]).toEqual({
       collectorId: 'u1',
       name: 'แนน',
+      nickname: null,
       assignedCount: 10,
       promiseKeptPercent: 70,
       avgDaysToFirstContact: 1.5,

@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import ThaiDateInput from '@/components/ui/ThaiDateInput';
 import { formatNumberDecimal } from '@/utils/formatters';
 import { computeDefaultTimeRange, formatThaiDateLong, toBangkokDateString } from '@/lib/date';
+import { staffDisplayName } from '@installment/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUiFlags } from '@/hooks/useUiFlags';
 
@@ -207,7 +208,7 @@ export default function ExpenseDailySummaryPage() {
         <div className="bc-document bc-daily-sheet bg-white p-6 print:p-0">
           <DocumentHeader company={companyName} title="ใบสรุปรายจ่ายประจำวัน" subtitle="สรุปรายจ่ายรายวัน"
             date={formatThaiDateLong(date)} />
-          <div className="bc-doc-parties"><div>สาขา {summary.branchName ?? '-'}</div><div>ผู้จัดทำ {user?.name ?? '-'}</div></div>
+          <div className="bc-doc-parties"><div>สาขา {summary.branchName ?? '-'}</div><div>ผู้จัดทำ {staffDisplayName(user) || '-'}</div></div>
           {/* Documents table */}
           <div className="border border-border rounded-xl overflow-hidden bg-card">
             <div className="px-4 py-3 border-b border-border text-sm font-medium">

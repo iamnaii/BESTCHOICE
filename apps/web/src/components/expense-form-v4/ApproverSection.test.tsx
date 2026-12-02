@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApproverSection } from '@/components/expense-form-v4/ApproverSection';
 
-let currentUser: { name: string } | null;
+let currentUser: { name: string; nickname?: string | null } | null;
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: currentUser }) }));
 beforeEach(() => { currentUser = { name: 'ผู้บันทึกจริง' }; });
 
@@ -13,6 +13,12 @@ describe('ApproverSection', () => {
     expect(screen.getByText('ระบบบันทึกชื่อจากผู้มีสิทธิ์ที่กดอนุมัติจริง')).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+  // ชื่อพนักงาน = "ชื่อ นามสกุล (ชื่อเล่น)" (คำตัดสินเจ้าของ 2 ธ.ค. 2569)
+  it('shows the recorder as "ชื่อ นามสกุล (ชื่อเล่น)" when the user has a nickname', () => {
+    currentUser = { name: 'ทดลอง ใจดี', nickname: 'ต้น' };
+    render(<ApproverSection />);
+    expect(screen.getByText('ทดลอง ใจดี (ต้น)')).toBeInTheDocument();
   });
   it('does not invent a recorder when there is no authenticated user', () => {
     currentUser = null; render(<ApproverSection />);

@@ -1,6 +1,7 @@
 import { NativeSelect } from '@/components/ui/native-select';
 import { useId as useUiFieldId, useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { staffDisplayName } from '@installment/shared';
 import { toast } from 'sonner';
 import {
   ChevronLeft,
@@ -42,7 +43,7 @@ interface Period {
   status: PeriodStatus;
   companyId: string;
   closedAt?: string | null;
-  closedBy?: { name: string } | null;
+  closedBy?: { name: string; nickname?: string | null } | null;
   peakSyncedAt?: string | null;
   peakSyncResult?: string | null;
   auditIssues?: string[] | null;
@@ -212,7 +213,7 @@ function DetailPanel({ period, month, year, companyId, onActionSuccess }: Detail
           {period?.closedBy && (
             <div>
               <p className="text-2xs uppercase tracking-wider text-muted-foreground mb-0.5">ปิดโดย</p>
-              <p className="text-sm font-medium">{period.closedBy.name}</p>
+              <p className="text-sm font-medium leading-snug">{staffDisplayName(period.closedBy)}</p>
             </div>
           )}
           {period?.peakSyncedAt && (

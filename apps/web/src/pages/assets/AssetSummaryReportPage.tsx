@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import { toBangkokDateString } from '@/lib/date';
 import { useId as useUiFieldId, useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -292,7 +293,7 @@ export default function AssetSummaryReportPage() {
                           )}
                         </div>
                         <div className="text-xs italic mt-1">
-                          {t.reason} — {t.transferredBy.name}
+                          {t.reason} — {staffDisplayName(t.transferredBy)}
                         </div>
                       </div>
                     </li>

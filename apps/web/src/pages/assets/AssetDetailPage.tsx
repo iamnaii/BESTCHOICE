@@ -32,6 +32,7 @@ import {
 import QueryBoundary from '@/components/QueryBoundary';
 import { formatDateShortThai, formatDateTime, formatNumberDecimal } from '@/utils/formatters';
 import { getErrorMessage } from '@/lib/api';
+import { staffDisplayName } from '@installment/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUiFlags } from '@/hooks/useUiFlags';
 import { assetsApi } from './api';
@@ -346,7 +347,7 @@ export default function AssetDetailPage() {
                         <dt className="text-muted-foreground">ใบกำกับมาถึงเมื่อ</dt>
                         <dd className="text-emerald-700 dark:text-emerald-400">
                           {formatDateTime(asset.invoiceReceivedAt)}
-                          {asset.invoiceReceivedBy && ` · ${asset.invoiceReceivedBy.name}`}
+                          {asset.invoiceReceivedBy && ` · ${staffDisplayName(asset.invoiceReceivedBy)}`}
                         </dd>
                       </div>
                     )}
@@ -396,7 +397,7 @@ export default function AssetDetailPage() {
                       {asset.transferHistory!.map((h) => (
                         <li key={h.id} className="border-l-2 border-primary pl-3 py-1">
                           <div className="font-medium">
-                            {formatDateShortThai(h.transferDate)} — {h.transferredBy.name}
+                            {formatDateShortThai(h.transferDate)} — {staffDisplayName(h.transferredBy)}
                           </div>
                           <div className="text-muted-foreground text-xs space-y-0.5 mt-1">
                             {h.fromCustodian !== h.toCustodian && (
@@ -441,7 +442,7 @@ export default function AssetDetailPage() {
                         <li key={log.id} className="border-l-2 border-muted pl-2 py-0.5">
                           <div className="font-medium">{log.action}</div>
                           <div className="text-muted-foreground">
-                            {log.user.name} · {formatDateTime(log.createdAt)}
+                            {staffDisplayName(log.user)} · {formatDateTime(log.createdAt)}
                           </div>
                         </li>
                       ))}
@@ -522,7 +523,7 @@ export default function AssetDetailPage() {
           currentUser={{
             id: user.id,
             role: user.role,
-            name: user.name,
+            name: staffDisplayName(user),
             canReverseOverride: user.canReverseOverride,
           }}
           isLoading={

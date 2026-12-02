@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { staffDisplayName } from '@installment/shared';
 import api from '@/lib/api';
 import PageHeader from '@/components/ui/PageHeader';
 import DataTable from '@/components/ui/DataTable';
@@ -17,7 +18,7 @@ interface AuditEntry {
   oldValue: Record<string, unknown> | null;
   newValue: Record<string, unknown> | null;
   createdAt: string;
-  user: { id: string; name: string; email: string; role: string };
+  user: { id: string; name: string; nickname?: string | null; email: string; role: string };
 }
 
 
@@ -63,7 +64,7 @@ export default function FinancialAuditPage() {
       label: 'ผู้ดำเนินการ',
       render: (e: AuditEntry) => (
         <div className="text-xs">
-          <div className="font-medium">{e.user.name}</div>
+          <div className="font-medium leading-snug">{staffDisplayName(e.user)}</div>
           <div className="text-muted-foreground">{e.user.role}</div>
         </div>
       ),

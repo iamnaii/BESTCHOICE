@@ -25,3 +25,18 @@ it('separates voided bills from sales and keeps both zeroes and large amounts re
   expect(summary.flex.altText).toContain('ยอดขายรวม 0.00 บาท');
   expect(summary.lines.join('\n')).toContain('ยกเลิกวันนี้ 1 บิล · ยอดตามบิลเดิม 1,000,000.00 บาท');
 });
+
+it('shows split installment down payments and keeps their reference and buyer inside the Giga bubble', () => {
+  const result = shopSaleCard('สยาม', 'ผ่อนร้าน', 'S-009', devices, 15000, 'สมใจ', {
+    buyer: 'ผู้ซื้อทดสอบ', discount: 0, contractNumber: 'CT-009', down: 3000, financed: 12000,
+    pendingTransfer: null, provider: null, monthly: 1200, months: 10, gifts: [],
+    payments: [{ method: 'เงินสด', amount: 1000, reference: null },
+      { method: 'เงินโอน', amount: 2000, reference: 'TRANSFER-009' }],
+  });
+  expect(result.flex.contents).toMatchObject({ type: 'bubble', size: 'giga' });
+  const rendered = JSON.stringify(result.flex.contents);
+  for (const value of ['เงินสด', 'เงินโอน', '1,000.00 บาท', '2,000.00 บาท', 'เงินดาวน์ตามสัญญา', '3,000.00 บาท',
+    'CT-009', 'ผู้ซื้อทดสอบ', 'TRANSFER-009', '1,200.00 บาท × 10 งวด']) expect(rendered).toContain(value);
+  for (const value of ['รอไฟแนนซ์โอน', 'ส่วนลด']) expect(rendered).not.toContain(value);
+  expect([result.flex.altText, ...result.lines].join(' ')).not.toMatch(/TRANSFER-009|ผู้ซื้อทดสอบ/);
+});

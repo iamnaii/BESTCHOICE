@@ -38,7 +38,9 @@ export interface ChatAnalyticsOverview extends ChatAnalyticsMeta {
 }
 export interface ChatStaffMetrics extends ChatResponseMetrics {
   staffId: string | null;
+  /** ชื่อดิบ (หรือ "ไม่ทราบผู้ตอบ" / "พนักงานเดิม") — จัดชื่อบนจอด้วย staffDisplayName({ name, nickname }) */
   name: string;
+  nickname: string | null;
 }
 export const CHAT_CYCLE_METRICS = [
   'ALL',

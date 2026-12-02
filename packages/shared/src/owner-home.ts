@@ -22,7 +22,9 @@ export interface OwnerBranchSales {
 }
 export interface OwnerEmployeeSales {
   id: string;
+  /** ชื่อดิบ (บัญชีระบบขึ้นต้น "บัญชีระบบ · ") — จัดชื่อบนจอด้วย staffDisplayName({ name, nickname }) */
   name: string;
+  nickname: string | null;
   amount: number;
   units: number;
 }

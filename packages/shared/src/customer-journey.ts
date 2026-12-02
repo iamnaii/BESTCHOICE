@@ -231,7 +231,10 @@ export type JourneyEventOrigin = 'SOURCE' | 'SYSTEM_ENTRY' | 'MANUAL';
 export interface JourneyEventActor {
   type: JourneyActorType;
   id?: string;
+  /** ชื่อดิบ (พนักงาน = ชื่อ นามสกุล) — หน้าเว็บจัดรูปด้วย `staffDisplayName({ name, nickname })` */
   name?: string;
+  /** ชื่อเล่นพนักงาน (actor STAFF) — 2 ธ.ค. 2569 */
+  nickname?: string | null;
 }
 
 /** หนึ่งแถวในไทม์ไลน์ — ต่อยอดรูปเดียวกับ TimelineEvent ของ overdue/timeline.service.ts (type เป็น string กว้างกว่า) */

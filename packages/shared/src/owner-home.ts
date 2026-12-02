@@ -24,7 +24,8 @@ export interface OwnerEmployeeSales {
   id: string;
   /** ชื่อดิบ (บัญชีระบบขึ้นต้น "บัญชีระบบ · ") — จัดชื่อบนจอด้วย staffDisplayName({ name, nickname }) */
   name: string;
-  nickname: string | null;
+  /** ชื่อเล่นของพนักงานในระบบ · แถวประวัติ Tooltify (ชื่อคัดลอกจากไฟล์นำเข้า) ไม่มีช่องนี้ */
+  nickname?: string | null;
   amount: number;
   units: number;
 }

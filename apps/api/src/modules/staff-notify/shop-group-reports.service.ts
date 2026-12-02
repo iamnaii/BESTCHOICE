@@ -89,24 +89,44 @@ export class ShopGroupReports {
       batch.push(row);
       batches.set(key, batch);
     }
+    if (!rows.length) return;
+    const products = await tx.product.findMany({
+      where: { id: { in: rows.map(row => row.productId) } }, select: { id: true, imeiSerial: true },
+    });
+    const productImeis = new Map(products.map(product => [product.id, product.imeiSerial]));
     for (const [key, batch] of batches) {
       const [first] = batch;
-      const models = new Map<string, number>();
-      for (const row of batch) {
-        const model = [row.brand, row.model, row.storage].filter(Boolean).join(' ');
-        models.set(model, (models.get(model) ?? 0) + 1);
-      }
+      const receiptImeis = new Map<string, string>();
       let receiver: string | undefined;
       const documentId = first.id.split(':')[1];
       if (first.source === 'SUPPLIER') {
-        const receipt = await this.db.goodsReceiving.findUnique({ where: { id: documentId }, select: { receivedBy: { select: { name: true } } } });
+        const receipt = await tx.goodsReceiving.findUnique({ where: { id: documentId }, select: {
+          receivedBy: { select: { name: true } },
+          items: { where: { deletedAt: null, status: 'PASS' }, select: { productId: true, imeiSerial: true } },
+        } });
+        for (const item of receipt?.items ?? []) {
+          if (item.productId && item.imeiSerial?.trim()) receiptImeis.set(item.productId, item.imeiSerial.trim());
+        }
         if (receipt) receiver = `ผู้รับเข้า ${receipt.receivedBy.name}`;
       } else if (first.source === 'TRADE_IN') {
-        const trade = await this.db.tradeIn.findUnique({ where: { id: documentId }, select: { idCardVerifiedBy: { select: { name: true } } } });
+        const trade = await tx.tradeIn.findUnique({ where: { id: documentId }, select: { imei: true, idCardVerifiedBy: { select: { name: true } } } });
+        if (trade?.imei?.trim()) receiptImeis.set(first.productId, trade.imei.trim());
         if (trade?.idCardVerifiedBy) receiver = `ผู้รับซื้อ ${trade.idCardVerifiedBy.name}`;
       }
-      const payload = { ...shopIntakeCard(first.branchName, intakeSource[first.source], batch.length, models, receiver), branchId: first.branchId, dedupeKey: key };
-      await this.stage(tx, 'shop.intake', payload, first.documentNumber, now);
+      // Fixed ordering makes page keys repeatable across overlapping polling windows.
+      const devices = batch.sort((a, b) => a.productId.localeCompare(b.productId)).map(row => ({
+        model: [row.brand, row.model].filter(Boolean).join(' '),
+        color: row.color, storage: row.storage,
+        unitCost: row.unitCost, imei: receiptImeis.get(row.productId) ?? productImeis.get(row.productId),
+      }));
+      const pageSize = 8;
+      for (let start = 0; start < devices.length; start += pageSize) {
+        const page = Math.floor(start / pageSize) + 1;
+        const source = intakeSource[first.source] + (devices.length > pageSize ? ` · ชุด ${page}/${Math.ceil(devices.length / pageSize)}` : '');
+        const payload = { ...shopIntakeCard(first.branchName, source, devices.slice(start, start + pageSize), receiver),
+          branchId: first.branchId, dedupeKey: start ? key + ':page:' + page : key };
+        await this.stage(tx, 'shop.intake', payload, first.documentNumber, now);
+      }
     }
   }
 
@@ -199,6 +219,20 @@ export class ShopGroupReports {
     }
   }
 
+  private async previousEditPageState(branchId: string, eventKey: string) {
+    const event = 'shop.product_edited';
+    const previous = await this.db.shopReportJob.findUnique({
+      where: { event_eventKey_branchId: { event, eventKey, branchId } }, select: { status: true },
+    });
+    if (previous?.status === 'PENDING') return 'wait';
+    if (previous?.status !== 'DONE') return 'stop';
+    const logs = await this.db.notificationLog.findMany({ where: {
+      channelKey: 'line-staff', relatedId: 'staff:' + event + ':' + eventKey, deletedAt: null,
+    }, select: { status: true } });
+    if (logs.some(log => ['RETRY_PENDING', 'DELAYED', 'SHOP_QUOTA_PENDING'].includes(log.status))) return 'wait';
+    return logs.some(log => log.status === 'SENT') ? 'ready' : 'stop';
+  }
+
   async deliveryIssues() {
     return this.db.$queryRaw<Array<{ event: string; reference: string; branchId: string; branchName: string; reason: string }>>`
       WITH jobs AS (
@@ -219,20 +253,6 @@ export class ShopGroupReports {
       )
       SELECT i.event, i.reference, i.branch_id AS "branchId", COALESCE(b.name, i.branch_id) AS "branchName", i.reason
       FROM issues i LEFT JOIN branches b ON b.id = i.branch_id
-  private async previousEditPageState(branchId: string, eventKey: string) {
-    const event = 'shop.product_edited';
-    const previous = await this.db.shopReportJob.findUnique({
-      where: { event_eventKey_branchId: { event, eventKey, branchId } }, select: { status: true },
-    });
-    if (previous?.status === 'PENDING') return 'wait';
-    if (previous?.status !== 'DONE') return 'stop';
-    const logs = await this.db.notificationLog.findMany({ where: {
-      channelKey: 'line-staff', relatedId: 'staff:' + event + ':' + eventKey, deletedAt: null,
-    }, select: { status: true } });
-    if (logs.some(log => ['RETRY_PENDING', 'DELAYED', 'SHOP_QUOTA_PENDING'].includes(log.status))) return 'wait';
-    return logs.some(log => log.status === 'SENT') ? 'ready' : 'stop';
-  }
-
       GROUP BY i.event, i.reference, i.branch_id, b.name, i.reason ORDER BY MAX(i.updated_at) DESC LIMIT 20`;
   }
 }

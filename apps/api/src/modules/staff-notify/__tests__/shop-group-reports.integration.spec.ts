@@ -60,9 +60,9 @@ it('delivers confirmed devices and completed sales to the group, with one Bangko
   const makeProduct = (model: string, category: 'PHONE_NEW' | 'TABLET' | 'ACCESSORY') =>
     db.product.create({ data: { category, name: model, brand: 'Apple', model, branchId: branch.id, costPrice: 1, stockInDate: when } });
   const phone = await makeProduct('iPhone', 'PHONE_NEW');
-  await db.product.update({ where: { id: phone.id }, data: { imeiSerial: '001234567890123' } });
+  await db.product.update({ where: { id: phone.id }, data: { imeiSerial: '001234567890123', costPrice: 14500.50 } });
   const tablet = await makeProduct('iPad', 'TABLET');
-  await db.product.update({ where: { id: tablet.id }, data: { imeiSerial: '001234567890124' } });
+  await db.product.update({ where: { id: tablet.id }, data: { imeiSerial: '001234567890124', costPrice: 0 } });
   await makeProduct('สายชาร์จ', 'ACCESSORY');
   const sale = await db.sale.create({ data: { saleType: 'EXTERNAL_FINANCE', saleNumber: randomUUID(),
     productId: phone.id, bundleProductIds: [tablet.id], branchId: branch.id, customerId: customer.id,
@@ -78,13 +78,20 @@ it('delivers confirmed devices and completed sales to the group, with one Bangko
   expect(sendCard.mock.calls.every(([to, flex, channel]) => to === group && channel === 'line-staff' &&
     flex.type === 'flex' && flex.contents.type === 'bubble' && !JSON.stringify(flex).includes(customer.name))).toBe(true);
   const contents = sendCard.mock.calls.map(([, flex]) => JSON.stringify(flex.contents));
+  const intakeCards = sendCard.mock.calls.map(([, flex]) => flex).filter(flex => flex.altText.startsWith('รับเครื่องเข้า'));
+  for (const [imei, cost] of [['001234567890123', '14,500.50'], ['001234567890124', '0.00']]) {
+    expect(intakeCards.some(card => JSON.stringify(card.contents).includes('IMEI ' + imei) &&
+      JSON.stringify(card.contents).includes('ต้นทุน ' + cost + ' บาท'))).toBe(true);
+    expect(intakeCards.every(card => !card.altText.includes(imei))).toBe(true);
+  }
   expect(contents.some(card => card.includes('9,500.00 บาท') && card.includes('พนักงานขาย') && card.includes('เอก'))).toBe(true);
   const soldCard = sendCard.mock.calls.find(([, flex]) => flex.altText.includes('ขายสำเร็จ'))![1];
   expect(soldCard.contents).toMatchObject({ body: { contents: expect.arrayContaining([
     expect.objectContaining({ contents: [expect.objectContaining({ text: 'Apple iPhone' }), expect.objectContaining({ text: 'IMEI 001234567890123' })] }),
     expect.objectContaining({ contents: [expect.objectContaining({ text: 'Apple iPad' }), expect.objectContaining({ text: 'IMEI 001234567890124' })] }),
   ]) } });
-  expect(contents.filter(card => card.includes('IMEI'))).toHaveLength(1);
+  expect(sendCard.mock.calls.filter(([, flex]) => flex.altText.startsWith('สรุปงานประจำวัน'))
+    .every(([, flex]) => !JSON.stringify(flex).includes('IMEI'))).toBe(true);
   expect(contents.some(card => card.includes('ยอดขายรวม') && card.includes('ไฟแนนซ์นอก 1 บิล'))).toBe(true);
   const messages = await db.notificationLog.findMany({ where: { recipient: group, status: 'SENT' } });
 
@@ -257,4 +264,44 @@ it('restricts shop logs to owners and keeps queued Flex payloads out of the log 
   const owner = await api.findLogs({ user: { id: 'owner', role: 'OWNER' } }, undefined, undefined, key);
   expect(owner).toHaveLength(1);
   expect(owner[0]).not.toHaveProperty('retryFlexJson');
+});
+
+it('splits a supplier receipt into repeatable pages and keeps every receipt IMEI with its own received cost', async () => {
+  const at = new Date('2048-04-10T13:00:00+07:00');
+  const shop = await db.companyInfo.upsert({ where: { companyCode: 'SHOP' }, update: {},
+    create: { companyCode: 'SHOP', nameTh: 'Test', directorName: 'Test', address: 'Test', taxId: 'Test' } });
+  const branch = await db.branch.create({ data: { name: 'Test', companyId: shop.id } });
+  const actor = await db.user.create({ data: { email: randomUUID() + '@test.invalid', name: 'Test', password: 'x', role: 'OWNER' } });
+  const supplier = await db.supplier.create({ data: { name: 'Fixture', phone: '020000000' } });
+  const po = await db.purchaseOrder.create({ data: { poNumber: randomUUID(), supplierId: supplier.id, createdById: actor.id,
+    orderDate: at, totalAmount: 900, status: 'FULLY_RECEIVED', accessCompanyCode: 'SHOP', accessBranchId: branch.id } });
+  const item = await db.pOItem.create({ data: { poId: po.id, quantity: 9, unitPrice: 100, category: 'PHONE_NEW' } });
+  const gr = await db.goodsReceiving.create({ data: { poId: po.id, grNumber: randomUUID(), receivedById: actor.id, receivedBranchId: branch.id, createdAt: at } });
+  for (let n = 1; n <= 9; n++) {
+    const product = await db.product.create({ data: { category: 'PHONE_NEW', name: 'Fixture', brand: 'Apple', model: 'iPhone',
+      color: n % 2 ? 'สีดำ' : null, storage: n % 3 ? '128 GB' : null,
+      poId: po.id, branchId: branch.id, costPrice: 99 } });
+    await db.goodsReceivingItem.create({ data: { receivingId: gr.id, poItemId: item.id, productId: product.id, status: 'PASS',
+      imeiSerial: String(n).padStart(15, '0'), receivedCost: 100 + n } });
+  }
+  const since = new Date(at.getTime() - 60_000).toISOString();
+  for (const key of ['shop_intake_line_cursor', 'shop_intake_line_cursor_enabled_since']) {
+    await db.systemConfig.upsert({ where: { key }, create: { key, value: since }, update: { value: since } });
+  }
+  const settings = StaffNotifyRulesService.defaults();
+  settings['shop.intake'].enabled = true;
+  const reports = new ShopGroupReports(db, new OwnerIntakeService(db), { notify: async () => ({ recipients: 1, sent: 1, deduped: 0 }) } as never,
+    { getEffectiveRules: async () => settings } as never);
+  await reports.tick(at);
+  await reports.tick(new Date(at.getTime() + 60_000));
+  const jobs = await db.shopReportJob.findMany({ where: { event: 'shop.intake', reference: gr.grNumber } });
+  expect(jobs).toHaveLength(2);
+  const entries = jobs.flatMap(job => {
+    const { flex } = job.payload as unknown as { flex: { contents: { body: { contents: { contents?: { text: string }[] }[] } } } };
+    return flex.contents.body.contents.flatMap(block => block.contents ? [block.contents.map(t => t.text)] : []);
+  });
+  for (let n = 1; n <= 9; n++) {
+    const variant = `Apple iPhone · ${n % 2 ? 'สีดำ' : 'ไม่ระบุสี'} · ${n % 3 ? '128 GB' : 'ไม่ระบุความจุ'}`;
+    expect(entries).toContainEqual([variant, 'IMEI ' + String(n).padStart(15, '0'), 'ต้นทุน ' + (100 + n) + '.00 บาท']);
+  }
 });

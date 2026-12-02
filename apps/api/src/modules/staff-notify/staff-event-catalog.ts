@@ -280,7 +280,11 @@ export const STAFF_EVENT_CATALOG: readonly StaffEventCatalogItem[] = [
     key: 'shop.intake', group: 'งานหน้าร้าน', label: 'รับเครื่องเข้า',
     description: 'เมื่อรับเครื่องจากผู้จัดจำหน่าย รับซื้อหรือเทิร์น หรือเพิ่มเข้าสต๊อกโดยตรง',
     defaults: rule([], { enabled: false, includeGroup: true }), dedupeWindowHours: 48,
-    sample: shopIntakeCard('ลาดพร้าว', 'รับจากผู้จัดจำหน่าย', 3, new Map([['Apple iPhone 15 128GB', 2], ['Apple iPad Air 256GB', 1]]), 'ผู้รับเข้า เอก'),
+    sample: shopIntakeCard('ลาดพร้าว', 'รับจากผู้จัดจำหน่าย', [
+      { model: 'Apple iPhone 15', color: 'ดำ', storage: '128 GB', imei: '000000000000001', unitCost: 14500 },
+      { model: 'Apple iPhone 15', color: 'ชมพู', storage: '256 GB', imei: '000000000000002', unitCost: 14800 },
+      { model: 'Apple iPad Air', color: 'ฟ้า', storage: '256 GB', imei: null, unitCost: 19200 },
+    ], 'ผู้รับเข้า เอก'),
   },
   {
     key: 'shop.sale', group: 'งานหน้าร้าน', label: 'ขายสำเร็จ',

@@ -55,19 +55,28 @@ function card(heading: string, branch: string, theme: CardTheme, value: string, 
   }) };
 }
 
-export function shopIntakeCard(branch: string, source: string, count: number, models: ReadonlyMap<string, number>, receiver?: string) {
-  const quantity = count + ' เครื่อง';
+export type IntakeDevice = {
+  model: string;
+  color: string | null;
+  storage: string | null;
+  imei?: string | null;
+  unitCost: number | null;
+};
+
+export function shopIntakeCard(branch: string, source: string, devices: IntakeDevice[], receiver?: string) {
+  const quantity = devices.length + ' เครื่อง';
   const lines = [source + ' · ' + quantity];
-  const rows: FlexComponent[] = [];
-  for (const [model, units] of [...models].slice(0, 12)) {
-    rows.push(detail(model, '×' + units, 0));
-    lines.push(model + ' × ' + units);
-  }
-  if (models.size > 12) {
-    const remainder = `และอีก ${models.size - 12} รุ่น`;
-    rows.push(text(remainder, { color: secondary }));
-    lines.push(remainder);
-  }
+  const rows: FlexComponent[] = devices.map(device => {
+    const identity = device.imei?.trim() ? 'IMEI ' + device.imei.trim() : 'IMEI ไม่ระบุ';
+    const color = device.color?.trim().replace(/^สี\s*/, '');
+    const variant = [device.model, color ? 'สี' + color : 'ไม่ระบุสี', device.storage?.trim() || 'ไม่ระบุความจุ'].join(' · ');
+    const cost = 'ต้นทุน ' + (device.unitCost == null ? 'ไม่ระบุ' : money(device.unitCost));
+    lines.push(variant, identity, cost);
+    return { type: 'box', layout: 'vertical', spacing: 'xs', contents: [
+      text(variant, { size: 'md', weight: 'bold' }),
+      text(identity, { color: secondary }), text(cost),
+    ] };
+  });
   if (receiver) {
     rows.push(divider, text(receiver, { color: secondary }));
     lines.push(receiver);

@@ -665,6 +665,10 @@ describe('ยกเลิกใบขาย — flow จริงบน DB จ�
       expect(voided.deletedAt).not.toBeNull();
       expect(voided.voidReason).toBe('คีย์ผิดรุ่น');
       expect(voided.voidedById).toBe(adminId);
+      const events = await prisma.shopSaleEvent.findMany({ where: { saleId: sale.id }, orderBy: { kind: 'asc' } });
+      expect(events.map(e => e.kind)).toEqual(['SALE', 'VOID']);
+      for (const event of events) expect(event.snapshot).toMatchObject({ receipt: voided.saleNumber,
+        devices: [{ imei: main.imeiSerial }] });
       const audit = await prisma.auditLog.findFirst({
         where: { action: 'SALE_VOIDED', entity: 'sale', entityId: sale.id },
       });

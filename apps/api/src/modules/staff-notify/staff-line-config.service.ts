@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { Injectable } from '@nestjs/common';
 import { IntegrationConfigService } from '../integrations/integration-config.service';
 
@@ -9,13 +10,15 @@ import { IntegrationConfigService } from '../integrations/integration-config.ser
 export class StaffLineConfigService {
   constructor(private readonly integrationConfig: IntegrationConfigService) {}
 
-  async isConfigured(): Promise<boolean> {
-    return !!(await this.integrationConfig.getValue('line-staff', 'channelToken'));
+  async isConfigured(tx?: Prisma.TransactionClient): Promise<boolean> {
+    return !!(tx ? await this.integrationConfig.getValue('line-staff', 'channelToken', tx)
+      : await this.integrationConfig.getValue('line-staff', 'channelToken'));
   }
 
   /** "กลุ่ม LINE" — รายชื่อ userId คั่น comma ที่ตั้งไว้ใน Integration Hub (ของเดิมก่อนมีการผูกรายคน) */
-  async groupTargets(): Promise<string[]> {
-    const raw = (await this.integrationConfig.getValue('line-staff', 'notifyTargets')) || '';
+  async groupTargets(tx?: Prisma.TransactionClient): Promise<string[]> {
+    const raw = (tx ? await this.integrationConfig.getValue('line-staff', 'notifyTargets', tx)
+      : await this.integrationConfig.getValue('line-staff', 'notifyTargets')) || '';
     return raw.split(',').map((s) => s.trim()).filter(Boolean);
   }
 }

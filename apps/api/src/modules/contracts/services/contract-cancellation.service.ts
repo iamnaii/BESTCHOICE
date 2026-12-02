@@ -1,3 +1,4 @@
+import { recordShopSaleEvent } from '../../staff-notify/shop-sale-event';
 import { randomUUID } from 'node:crypto';
 import { domainAccessClient } from '../../employee-access/access-execution-context';
 import { cancellationActor, cancellationReason, cancellationSource } from '../managed-cancellation-source';
@@ -331,6 +332,9 @@ export class ContractCancellationService {
       await markInputVatReversedIfSwept(tx, cancellation.contractId);
 
       // ค่าคอมเป็นหน้าที่ของ clawbackContractCommission ด้านล่าง (ไม่บล็อก — คำตัดสินเจ้าของ 2026-09-20)
+      const now = ctx ? checkedDate : new Date();
+      // Snapshot the live bill before either credit cleanup or the ordinary soft delete.
+      await recordShopSaleEvent(tx, { contractId: contract.id }, 'VOID', now, approverId);
       await cleanupCreditContractSale(tx, contract, approverId, 'ยกเลิกสัญญาใช้เครดิตเทิร์น', { commissionHandledByCaller: true });
       await new TradeInCreditService(this.prisma).release(tx, contract.tradeInCreditSnapshot,
         { contractId: contract.id }, approverId, 'ยกเลิกสัญญา');
@@ -343,7 +347,6 @@ export class ContractCancellationService {
 
       // ── Restore (pattern exchange-cancel): product back to SHOP stock +
       // soft-delete schedule rows so crons/queues stop seeing the contract ──
-      const now = ctx ? checkedDate : new Date();
       const companyResolver = this.getCompanyResolver();
       if (!companyResolver) {
         throw new InternalServerErrorException(

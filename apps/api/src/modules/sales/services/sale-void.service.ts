@@ -1,3 +1,4 @@
+import { recordShopSaleEvent } from '../../staff-notify/shop-sale-event';
 import { currentDomainAccess, domainAccessClient } from '../../employee-access/access-execution-context';
 import { TradeInCreditService } from '../../trade-in/services/trade-in-credit.service';
 import { ShopTenderRecorder } from '../../shop-tenders/shop-tender.recorder';
@@ -596,6 +597,7 @@ export class SaleVoidService {
     //    ทุกตัวกรอง `deletedAt: null` อยู่แล้ว (repair-warranty.service ทั้งเส้น IMEI และ
     //    เส้นค้นด้วยลูกค้า) ⇒ ประกันของใบที่ยกเลิกไม่มีทางโผล่ ส่วนตัวเลขที่ค้างไว้คือ
     //    หลักฐานว่าเคยให้ประกันอะไรลูกค้าไว้ ล้างทิ้ง = ทำลายหลักฐานโดยไม่ได้อะไรเพิ่ม
+    await recordShopSaleEvent(tx, { id: sale.id }, 'VOID', now, user.id);
     await tx.sale.update({
       where: { id: sale.id },
       data: { deletedAt: now, voidReason: reason, voidedById: user.id },

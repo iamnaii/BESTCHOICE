@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as Sentry from '@sentry/node';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { encryptPII, decryptPII, isEncrypted } from '../../utils/crypto.util';
 import { getIntegrationDef, INTEGRATIONS, type IntegrationField } from './integration-registry';
@@ -249,7 +250,7 @@ export class IntegrationConfigService implements OnModuleInit {
    * key, malformed key) returns `undefined` = "not configured" — never the
    * ciphertext and never a throw into business code.
    */
-  async getValue(integrationKey: string, fieldKey: string): Promise<string | undefined> {
+  async getValue(integrationKey: string, fieldKey: string, db: Pick<Prisma.TransactionClient, 'systemConfig'> = this.prisma): Promise<string | undefined> {
     const def = getIntegrationDef(integrationKey);
     if (!def) throw new NotFoundException(`Integration '${integrationKey}' not found`);
 
@@ -257,10 +258,12 @@ export class IntegrationConfigService implements OnModuleInit {
     if (!field) throw new NotFoundException(`Field '${fieldKey}' not found in '${integrationKey}'`);
 
     // 1. DB
-    const record = await this.prisma.systemConfig.findFirst({
+    const record = await db.systemConfig.findFirst({
       where: { key: this.dbKey(integrationKey, fieldKey), deletedAt: null },
     });
 
+    // An explicitly empty recipient list revokes the destinations inherited from the environment.
+    if (integrationKey === 'line-staff' && fieldKey === 'notifyTargets' && record?.value === '') return '';
     if (record?.value) {
       if (isClearedCredential(field, record.value)) return undefined;
       const read = this.readStored(record.value);

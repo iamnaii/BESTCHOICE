@@ -471,7 +471,7 @@ describe('SalesService', () => {
                 return Promise.resolve({ ...mockProduct, status: 'SOLD_CASH' });
               }),
             },
-            sale: { create: jest.fn().mockResolvedValue(mockSale) },
+            sale: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(mockSale) },
             salesCommission: { create: jest.fn().mockResolvedValue({}) },
             commissionRule: { findFirst: jest.fn().mockResolvedValue(mockCommissionRule) },
           };
@@ -494,7 +494,7 @@ describe('SalesService', () => {
               findMany: jest.fn().mockResolvedValue([{ id: 'product-1', category: 'PHONE_NEW', costPrice: mockProduct.costPrice }]),
               update: jest.fn().mockResolvedValue({ ...mockProduct, status: 'SOLD_CASH' }),
             },
-            sale: { create: jest.fn().mockResolvedValue(mockSale) },
+            sale: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(mockSale) },
             salesCommission: {
               create: jest.fn().mockImplementation((args: { data: { commissionRate: number } }) => {
                 capturedCommissionRate = args.data.commissionRate;
@@ -525,7 +525,7 @@ describe('SalesService', () => {
               findMany: jest.fn().mockResolvedValue([{ id: 'product-1', category: 'PHONE_NEW', costPrice: mockProduct.costPrice }]),
               update: jest.fn().mockResolvedValue({ ...mockProduct, status: 'SOLD_CASH' }),
             },
-            sale: { create: jest.fn().mockResolvedValue(mockSale) },
+            sale: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(mockSale) },
             salesCommission: {
               create: jest.fn().mockImplementation((args: { data: { commissionRate: number } }) => {
                 capturedCommissionRate = args.data.commissionRate;
@@ -624,7 +624,7 @@ describe('SalesService', () => {
                 return Promise.resolve({ ...mockProduct, status: args.data.status });
               }),
             },
-            sale: { create: jest.fn().mockResolvedValue({ ...mockSale, saleType: 'EXTERNAL_FINANCE' }) },
+            sale: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ ...mockSale, saleType: 'EXTERNAL_FINANCE' }) },
             financeReceivable: { create: jest.fn().mockResolvedValue({}) },
             // closeRepossessionOnSale (2026-09-05) — POS closes a REPOSSESSED/READY_FOR_SALE row itself
             repossession: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
@@ -650,7 +650,7 @@ describe('SalesService', () => {
               findMany: jest.fn().mockResolvedValue([]),
               update: jest.fn().mockResolvedValue({ ...mockProduct, status: 'SOLD_INSTALLMENT' }),
             },
-            sale: { create: jest.fn().mockResolvedValue({ ...mockSale, saleType: 'EXTERNAL_FINANCE' }) },
+            sale: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ ...mockSale, saleType: 'EXTERNAL_FINANCE' }) },
             financeReceivable: {
               create: jest.fn().mockImplementation((args: { data: Record<string, unknown> }) => {
                 financeReceivableArgs = args.data;

@@ -124,11 +124,10 @@ function renderNode(node: FlexNode | undefined, key?: number, depth = 0): React.
         key={k}
         style={{
           background: node.backgroundColor,
-          padding,
-          paddingTop,
-          paddingBottom,
-          paddingLeft: paddingStart,
-          paddingRight: paddingEnd,
+          paddingTop: paddingTop ?? padding,
+          paddingBottom: paddingBottom ?? padding,
+          paddingLeft: paddingStart ?? padding,
+          paddingRight: paddingEnd ?? padding,
           display: 'flex',
           flexDirection: isHorizontal ? 'row' : 'column',
           gap: resolveSpacing(node.spacing),

@@ -1096,6 +1096,12 @@ it('activation consumes same-origin reserved bundle stock and posts its real add
   );
   const sale = await db.sale.findFirstOrThrow({ where: { contractId: row.id } });
   expect(sale.bundleProductIds).toEqual([bundle.id]);
+  const completed = await db.shopSaleEvent.findUniqueOrThrow({ where: { saleId_kind: { saleId: sale.id, kind: 'SALE' } } });
+  expect(completed.snapshot).toMatchObject({ receipt: sale.saleNumber, method: 'INSTALLMENT' });
+  const activation = await db.journalEntry.findFirstOrThrow({ where: { AND: [
+    { metadata: { path: ['contractId'], equals: row.id } }, { metadata: { path: ['tag'], equals: '1A' } },
+  ] } });
+  expect(completed.occurredAt).toEqual(activation.postedAt);
   const entry = await db.journalEntry.findFirstOrThrow({
     where: {
       AND: [

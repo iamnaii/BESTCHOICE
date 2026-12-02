@@ -50,6 +50,7 @@ describe('SaleWriterService — createCashSale JE wiring', () => {
     tx = {
       $queryRaw: jest.fn().mockResolvedValue([]),
       sale: {
+        findUnique: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue(mockSale),
       },
       // resolveSaleShopWarranty อ่านคีย์ warranty.shopWarrantyDays ใน tx เดียวกัน

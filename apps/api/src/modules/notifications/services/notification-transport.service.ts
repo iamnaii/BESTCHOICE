@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { BadRequestException, InternalServerErrorException, Logger } from '@nestjs/common';
 import { maskPhone } from '../../../utils/mask.util';
 import { ConfigService } from '@nestjs/config';
@@ -23,8 +24,10 @@ export class NotificationTransportService {
     private integrationConfig: IntegrationConfigService,
   ) {}
 
-  async getLineToken(channelKey: LineChannelKey): Promise<string> {
-    return (await this.integrationConfig.getValue(channelKey, 'channelToken')) || '';
+  async getLineToken(channelKey: LineChannelKey, tx?: Prisma.TransactionClient): Promise<string> {
+    const value = tx ? await this.integrationConfig.getValue(channelKey, 'channelToken', tx)
+      : await this.integrationConfig.getValue(channelKey, 'channelToken');
+    return value || '';
   }
 
   async getSmsApiKey(): Promise<string> {
@@ -79,8 +82,8 @@ export class NotificationTransportService {
   /**
    * Send a LINE Flex Message via LINE Messaging API (Push Message)
    */
-  async sendLineFlexMessage(recipient: string, flexMessage: FlexMessagePayload, channelKey: LineChannelKey): Promise<void> {
-    const lineChannelAccessToken = await this.getLineToken(channelKey);
+  async sendLineFlexMessage(recipient: string, flexMessage: FlexMessagePayload, channelKey: LineChannelKey, retryKey?: string, tx?: Prisma.TransactionClient): Promise<void> {
+    const lineChannelAccessToken = await this.getLineToken(channelKey, tx);
     if (!lineChannelAccessToken) {
       throw new BadRequestException('LINE channel access token not configured');
     }
@@ -95,12 +98,14 @@ export class NotificationTransportService {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...(retryKey ? { 'X-Line-Retry-Key': retryKey } : {}),
         'Authorization': `Bearer ${lineChannelAccessToken}`,
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
 
+    if (retryKey && response.status === 409 && response.headers.get('x-line-accepted-request-id')) return;
     if (!response.ok) {
       const errorBody = await response.text();
       throw new InternalServerErrorException(`LINE API error ${response.status}: ${errorBody}`);

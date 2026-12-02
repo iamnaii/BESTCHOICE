@@ -153,7 +153,7 @@ describe('StaffNotifyService.notify', () => {
     prisma.user.findMany.mockResolvedValue([user({ id: 'a', lineStaffUserId: 'U1' }), user({ id: 'b', lineStaffUserId: 'U2' }), user({ id: 'c', lineStaffUserId: 'U3' })]);
     const res = await service.notify('stock.low', { title: 't', lines: [] }, NOW);
     expect(res).toMatchObject({ sent: 1, quotaSkipped: 2 });
-    expect(prisma.notificationLog.count).toHaveBeenCalledWith({ where: { channelKey: 'line-staff', status: 'SENT', createdAt: { gte: new Date('2026-09-30T17:00:00.000Z') } } });
+    expect(prisma.notificationLog.count).toHaveBeenCalledWith({ where: { channelKey: 'line-staff', status: 'SENT', OR: [{ sentAt: { gte: new Date('2026-09-30T17:00:00.000Z') } }, { sentAt: null, createdAt: { gte: new Date('2026-09-30T17:00:00.000Z') } }] } });
     expect(warn).toHaveBeenCalledTimes(1);
     const usage = await service.usage(NOW);
     expect(usage).toEqual({ used: 2, cap: 3, monthKey: '2026-10' });

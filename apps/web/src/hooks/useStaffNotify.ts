@@ -27,6 +27,7 @@ export interface StaffNotifyRule {
 export type StaffNotifyRules = Record<string, StaffNotifyRule>;
 
 export interface StaffNotifyCatalogItem {
+  sampleBubble?: unknown;
   key: string;
   group: string;
   label: string;
@@ -46,6 +47,8 @@ export interface StaffNotifySettings {
   configured: boolean;
   /** จำนวนรหัสในกลุ่ม LINE จาก Integration Hub */
   groupTargets: number;
+  shopGroupLabels: string[];
+  deliveryIssues: Array<{ event: string; reference: string; branchId: string; branchName?: string; reason: string }>;
   webhookUrl: string | null;
   usage: { used: number; cap: number; monthKey: string };
   monthlyCap: number;
@@ -56,6 +59,7 @@ export interface StaffNotifySettings {
 }
 
 export interface StaffNotifyResult {
+  simulated?: boolean;
   skipped?: string;
   recipients: number;
   sent: number;

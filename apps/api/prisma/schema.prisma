@@ -2954,6 +2954,10 @@ model NotificationLog {
   recipient      String // phone or LINE user ID
   subject        String?
   message        String
+  shopBranchId        String?   @map("shop_branch_id")
+  shopRecipientUserId String?   @map("shop_recipient_user_id")
+  shopFirstAttemptAt  DateTime? @map("shop_first_attempt_at")
+  retryFlexJson  Json?               @map("retry_flex_json") // Original LINE card for deferred delivery
   status         String // SENT, FAILED, PENDING, RETRY_PENDING
   relatedId      String?             @map("related_id") // contract_id or payment_id
   errorMsg       String?             @map("error_msg")
@@ -3268,6 +3272,26 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+/// Frozen intake/daily card, committed with its scan cursor; one row per branch/document or business date.
+model ShopReportJob {
+  id            String    @id @default(uuid())
+  event         String
+  eventKey      String    @map("event_key")
+  reference     String
+  branchId      String    @map("branch_id")
+  payload       Json
+  status        String    @default("PENDING")
+  detail        String?
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  @@unique([event, eventKey, branchId])
+  @@index([status, nextAttemptAt])
+  @@map("shop_report_jobs")
+}
+
 model SystemConfig {
   id        String    @id @default(uuid())
   key       String    @unique
@@ -3312,7 +3336,31 @@ model SsoConfig {
 // POINT OF SALE
 // ============================================================
 
+/// Snapshot of a completed or voided SHOP bill. Delivery metadata changes independently of the sale transaction.
+model ShopSaleEvent {
+  id            String    @id @default(uuid())
+  saleId        String    @map("sale_id")
+  kind          String
+  occurredAt    DateTime  @map("occurred_at")
+  branchId      String    @map("branch_id")
+  amount        Decimal   @db.Decimal(12, 2)
+  snapshot      Json
+  status        String    @default("PENDING")
+  detail        String?
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+  sale          Sale      @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@unique([saleId, kind])
+  @@index([status, nextAttemptAt])
+  @@index([kind, occurredAt, branchId])
+  @@map("shop_sale_events")
+}
+
 model Sale {
+  shopEvents               ShopSaleEvent[]
   /// Difference between the merchandise net and the proceeds earned by SHOP at sale.
   shopSaleAdjustment       Decimal                   @default(0) @map("shop_sale_adjustment") @db.Decimal(12, 2)
   /// GFIN settlement at sale time; never recalculate historical sales from current rates.

@@ -1,3 +1,5 @@
+import { OwnerHomeModule } from '../owner-home/owner-home.module';
+import { ShopGroupReports } from './shop-group-reports.service';
 import { Global, Module } from '@nestjs/common';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { LineOaModule } from '../line-oa/line-oa.module';
@@ -17,9 +19,9 @@ import { LineStaffWebhookGuard } from '../chatbot-finance/guards/line-staff-webh
  */
 @Global()
 @Module({
-  imports: [NotificationsModule, LineOaModule, IntegrationsModule, AuditModule],
+  imports: [OwnerHomeModule, NotificationsModule, LineOaModule, IntegrationsModule, AuditModule],
   controllers: [StaffLineWebhookController, StaffNotifyController],
-  providers: [StaffLineConfigService, StaffNotifyRulesService, StaffNotifyService, StaffLineLinkService, LineStaffWebhookGuard, SaleCompletedNotifier],
+  providers: [ShopGroupReports, StaffLineConfigService, StaffNotifyRulesService, StaffNotifyService, StaffLineLinkService, LineStaffWebhookGuard, SaleCompletedNotifier],
   exports: [StaffNotifyService, StaffLineConfigService, StaffNotifyRulesService, StaffLineLinkService, SaleCompletedNotifier],
 })
 export class StaffNotifyModule {}

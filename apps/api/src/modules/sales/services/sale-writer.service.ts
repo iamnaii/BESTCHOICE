@@ -1,3 +1,4 @@
+import { recordShopSaleEvent } from '../../staff-notify/shop-sale-event';
 import { currentDomainAccess, domainAccessClient } from '../../employee-access/access-execution-context';
 import { isRetryablePrismaWriteError } from '../../../utils/transaction-retry.util';
 import { ShopTenderRecorder } from '../../shop-tenders/shop-tender.recorder';
@@ -305,6 +306,7 @@ export class SaleWriterService {
         },
       });
 
+      await recordShopSaleEvent(tx, { id: sale.id }, 'SALE');
       return sale;
     }, { isolationLevel: 'Serializable' });
   }
@@ -462,6 +464,7 @@ export class SaleWriterService {
         },
       });
 
+      await recordShopSaleEvent(tx, { id: sale.id }, 'SALE');
       return sale;
     }, { isolationLevel: 'Serializable' });
   }

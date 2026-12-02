@@ -20,7 +20,7 @@ import {
 } from './owner-device-periods';
 import { readSection } from './owner-section';
 
-const deviceInSale = Prisma.sql`(p.id = s.product_id OR p.id = ANY(s.bundle_product_ids))
+export const deviceInSale = Prisma.sql`(p.id = s.product_id OR p.id = ANY(s.bundle_product_ids))
   AND p.category IN ('PHONE_NEW','PHONE_USED','TABLET')`;
 const shopBranch = { deletedAt: null, company: { companyCode: 'SHOP', deletedAt: null } };
 const DAY_MS = 86_400_000;

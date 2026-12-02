@@ -112,6 +112,8 @@ describe('GFIN sale → receivable → ledger / reversal', () => {
     const dto = await input();
     const sale = await writer.createExternalFinanceSale(dto, userId, 19400, 0, { role: 'OWNER' });
     await voids.voidSale(sale.id, { id: userId, role: 'OWNER' }, 'ทดสอบยกเลิก GFIN');
+    const events = await db.shopSaleEvent.findMany({ where: { saleId: sale.id }, orderBy: { kind: 'asc' } });
+    expect(events.map(e => [e.kind, e.amount.toFixed(2)])).toEqual([['SALE', '22239.00'], ['VOID', '22239.00']]);
     expect(await balance(sale.id)).toBe('0.00');
     expect((await db.product.findUniqueOrThrow({ where: { id: dto.productId } })).status).toBe('IN_STOCK');
   });

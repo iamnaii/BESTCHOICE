@@ -1,3 +1,4 @@
+import { recordShopSaleEvent } from '../staff-notify/shop-sale-event';
 import { currentCustomerReadWhere } from '../employee-access/access-sales-scope';
 import { currentProductReadWhere } from '../employee-access/access-execution-context';
 import { currentBookingWhere } from '../employee-access/access-sales-scope';
@@ -1321,9 +1322,11 @@ export class BookingsService {
         },
       });
 
+      await recordShopSaleEvent(tx, { id: sale.id }, 'SALE');
       return { sale, bookingId: id };
     });
-    void this.saleCompleted?.notify(result.sale.id).catch(() => undefined);
+    const notifySale = async () => { void this.saleCompleted?.notify(result.sale.id).catch(err => this.logger.warn(`แจ้งขายจากใบจองไม่ได้: ${String(err)}`)); };
+    if (currentDomainAccess()) onDomainCommit(notifySale); else void notifySale();
     return result;
   }
 

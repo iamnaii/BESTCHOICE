@@ -1833,6 +1833,7 @@ it.each(['PENDING', 'RECEIVED'] as const)(
         receivedAmount: status === 'RECEIVED' ? 12000 : 0,
       },
     });
+    expect(await db.shopSaleEvent.count({ where: { saleId: sale.id } })).toBe(0);
     const response = await http('post', `/contracts/${c.id}/request-cancellation`, actor, {
       reason: 'Own affected source',
       refundAmount: 0,
@@ -1848,6 +1849,8 @@ it.each(['PENDING', 'RECEIVED'] as const)(
       expect((await http('post', `/contracts/cancellations/${row.id}/approve`, owner)).status).toBe(
         201,
       );
+      const voided = await db.shopSaleEvent.findUniqueOrThrow({ where: { saleId_kind: { saleId: sale.id, kind: 'VOID' } } });
+      expect(voided.snapshot).toMatchObject({ receipt: sale.saleNumber, method: 'INSTALLMENT' });
       expect(await db.financeReceivable.findUnique({ where: { id: receivable.id } })).toMatchObject(
         { deletedAt: expect.any(Date) },
       );

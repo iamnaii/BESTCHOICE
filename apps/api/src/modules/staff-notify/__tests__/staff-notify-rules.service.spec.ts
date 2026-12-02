@@ -14,6 +14,8 @@ let audit: any;
 beforeEach(() => {
   jest.clearAllMocks();
   prisma = {
+    $transaction: (fn: (client: typeof prisma) => unknown) => fn(prisma),
+    $executeRaw: jest.fn(),
     systemConfig: { findFirst: jest.fn().mockResolvedValue(null), upsert: jest.fn().mockResolvedValue({}) },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
@@ -22,15 +24,18 @@ beforeEach(() => {
 });
 
 describe('StaffEventCatalog', () => {
-  it('has the 19 events of spec §5 + §13.4 + CRM ก้อน 3 with their default routing', () => {
+  it('includes the supported staff events and their default routing', () => {
     expect(STAFF_EVENT_CATALOG.map((c) => c.key)).toEqual([
       'recurring_bill', 'expense.pending_approval', 'ap.due', 'petty_cash.replenish',
       'chat.handoff', 'chat.slip_review', 'chat.slip_sla', 'chat.web_inquiry',
       'stock.low', 'cash_close.missed', 'cash_close.awaiting',
       'sale.completed', 'contract.activated',
       'overdue.owner_alert', 'auth.new_device_login',
-      'report.owner_daily', 'collections.daily_summary', 'sms.credit_low', 'shop.otp_budget',
+      'report.owner_daily', 'collections.daily_summary', 'sms.credit_low', 'shop.otp_budget', 'shop.intake', 'shop.sale', 'shop.sale_voided', 'shop.daily',
     ]);
+    for (const key of ['shop.intake', 'shop.sale', 'shop.sale_voided', 'shop.daily'] as const) {
+      expect(catalogItem(key).defaults).toMatchObject({ enabled: false, includeGroup: true, roles: [] });
+    }
     expect(catalogItem('stock.low').defaults).toEqual({ enabled: true, roles: ['OWNER', 'BRANCH_MANAGER'], branchScoped: true, includeGroup: false });
     expect(catalogItem('chat.handoff')).toMatchObject({ defaults: { roles: ['OWNER', 'FINANCE_MANAGER'], includeGroup: true }, dedupeWindowHours: 1 });
     expect(catalogItem('sale.completed').defaults.enabled).toBe(false); // โควต้า §13.2
@@ -48,7 +53,7 @@ describe('StaffEventCatalog', () => {
 describe('StaffNotifyRulesService', () => {
   it('R1 no row → every key = catalog defaults', async () => {
     const rules = await service.getEffectiveRules();
-    expect(Object.keys(rules)).toHaveLength(19);
+    expect(Object.keys(rules)).toHaveLength(STAFF_EVENT_CATALOG.length);
     expect(await service.getRule('stock.low')).toEqual({ enabled: true, roles: ['OWNER', 'BRANCH_MANAGER'], branchScoped: true, includeGroup: false });
     expect(prisma.systemConfig.findFirst).toHaveBeenCalledWith({ where: { key: STAFF_NOTIFY_RULES_KEY, deletedAt: null }, select: { value: true } });
   });
@@ -77,7 +82,7 @@ describe('StaffNotifyRulesService', () => {
     const upsert = prisma.systemConfig.upsert.mock.calls[0][0];
     expect(upsert.where).toEqual({ key: STAFF_NOTIFY_RULES_KEY });
     const stored = JSON.parse(upsert.create.value);
-    expect(Object.keys(stored)).toHaveLength(19);
+    expect(Object.keys(stored)).toHaveLength(STAFF_EVENT_CATALOG.length);
     expect(stored['chat.handoff']).toEqual(catalogItem('chat.handoff').defaults);
     expect(upsert.update).toMatchObject({ value: upsert.create.value, deletedAt: null });
     expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'STAFF_NOTIFY_RULES_UPDATED', entity: 'system_config', entityId: STAFF_NOTIFY_RULES_KEY, userId: 'u1' }));

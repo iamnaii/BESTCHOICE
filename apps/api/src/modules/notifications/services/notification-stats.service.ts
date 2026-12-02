@@ -1,3 +1,4 @@
+import { SHOP_CARD_EVENTS } from '../../staff-notify/shop-group-routing';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { NotificationTransportService } from './notification-transport.service';
 import { LEGACY_LINK_GRACE_BLOCK_REASON } from '../legacy-link-grace';
@@ -16,18 +17,24 @@ export class NotificationStatsService {
   ) {}
 
   async findLogs(filters: {
+    includeShopCards?: boolean;
     channel?: string;
     status?: string;
     relatedId?: string;
     limit?: number;
   }) {
-    const where: Record<string, unknown> = {};
+    const where: Record<string, unknown> = { deletedAt: null };
+    if (!filters.includeShopCards) {
+      // Shop cards include device identifiers and the owner's private routing list.
+      where.OR = [{ relatedId: null }, { NOT: SHOP_CARD_EVENTS.map(event => ({ relatedId: { startsWith: `staff:${event}:` } })) }];
+    }
     if (filters.channel) where.channel = filters.channel;
     if (filters.status) where.status = filters.status;
     if (filters.relatedId) where.relatedId = filters.relatedId;
 
     return this.prisma.notificationLog.findMany({
       where,
+      omit: { retryFlexJson: true, shopFirstAttemptAt: true, shopRecipientUserId: true, shopBranchId: true },
       orderBy: { createdAt: 'desc' },
       take: Math.min(filters.limit || 50, 100),
     });

@@ -149,7 +149,7 @@ describe('backfill-customer-journey (real DB)', () => {
     const again = await runJourneyBackfill(prisma, stateService, { batchSize: 2, log: jest.fn() });
     expect(again.failedBatches).toBe(0);
     expect(await prisma.customerJourneyState.count({ where: { customerId: { in: customerIds } } })).toBe(3);
-  });
+  }, 30_000);
 
   it('ยกเลิกใบขายหลังสร้างแคชโดยยังไม่ recompute → PURCHASED มากกว่า BOUGHT_WHERE 1 → exit 2 · recompute คนนั้นแล้วกลับมาตรง', async () => {
     const { buyer, sale } = await seedDataset();

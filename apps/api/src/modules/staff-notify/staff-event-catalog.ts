@@ -1,3 +1,5 @@
+import { shopIntakeCard, shopSaleCard, shopSaleVoidedCard, shopDailyCard } from '../line-oa/flex-messages/shop-group.flex';
+
 /**
  * ก้อน 7 (A16) — แคตตาล็อกเหตุการณ์ที่แจ้งพนักงานทาง LINE (Staff OA) พร้อมกติกาผู้รับเริ่มต้น
  * สเปก docs/superpowers/specs/2026-10-26-staff-line-notify-design.md §5 + §13
@@ -5,6 +7,10 @@
  */
 
 export type StaffEventKey =
+  | 'shop.intake'
+  | 'shop.sale'
+  | 'shop.sale_voided'
+  | 'shop.daily'
   | 'recurring_bill'
   | 'expense.pending_approval'
   | 'ap.due'
@@ -257,6 +263,34 @@ export const STAFF_EVENT_CATALOG: readonly StaffEventCatalogItem[] = [
       title: 'งบรหัส SMS หน้าร้านใช้ไปแล้ว 80%',
       lines: ['วันนี้ส่งรหัสยืนยันตัวตนทางหน้าร้านไปแล้ว 80 จาก 100 ข้อความ'],
     },
+  },
+  {
+    key: 'shop.intake', group: 'งานหน้าร้าน', label: 'รับเครื่องเข้า',
+    description: 'เมื่อรับเครื่องจากผู้จัดจำหน่าย รับซื้อหรือเทิร์น หรือเพิ่มเข้าสต๊อกโดยตรง',
+    defaults: rule([], { enabled: false, includeGroup: true }), dedupeWindowHours: 48,
+    sample: shopIntakeCard('ลาดพร้าว', 'รับจากผู้จัดจำหน่าย', 3, new Map([['Apple iPhone 15 128GB', 2], ['Apple iPad Air 256GB', 1]]), 'ผู้รับเข้า เอก'),
+  },
+  {
+    key: 'shop.sale', group: 'งานหน้าร้าน', label: 'ขายสำเร็จ',
+    description: 'เมื่อบันทึกการขายสดหรือไฟแนนซ์นอก หรือเมื่อเปิดสัญญาผ่อนร้านสำเร็จ',
+    defaults: rule([], { enabled: false, includeGroup: true }), dedupeWindowHours: 48,
+    sample: shopSaleCard('ลาดพร้าว', 'ขายสด', 'S-0001', [{ model: 'Apple iPhone 15 128GB', imei: '000000000000000' }], 18900, 'เมย์'),
+  },
+  {
+    key: 'shop.sale_voided', group: 'งานหน้าร้าน', label: 'ยกเลิกบิลขาย',
+    description: 'เมื่อยกเลิกบิลขายสำเร็จ หรืออนุมัติยกเลิกสัญญาผ่อนร้านที่มีบิลขายแล้ว',
+    defaults: rule([], { enabled: false, includeGroup: true }), dedupeWindowHours: 48,
+    sample: shopSaleVoidedCard('ลาดพร้าว', 'ขายสด', 'S-0001', [{ model: 'Apple iPhone 15 128GB', imei: '000000000000000' }],
+      18900, 'เมย์', new Date('2026-12-02T14:32:00+07:00'), new Date('2026-12-01T10:10:00+07:00')),
+  },
+  {
+    key: 'shop.daily', group: 'งานหน้าร้าน', label: 'สรุปงานหน้าร้านรายวัน',
+    description: 'สรุปยอดรับเครื่องเข้าและยอดขายของวันก่อนหน้า แยกสาขา เวลา 00:05 น.',
+    defaults: rule([], { enabled: false, includeGroup: true }), dedupeWindowHours: 48,
+    sample: shopDailyCard('ลาดพร้าว', '2026-12-02', 3, 4, [
+      { label: 'ขายสด', bills: 2, amount: 37800 }, { label: 'ผ่อนร้าน', bills: 1, amount: 15900 },
+      { label: 'ไฟแนนซ์นอก', bills: 1, amount: 21900 },
+    ], false, { bills: 1, amount: 18900 }),
   },
 ];
 

@@ -72,14 +72,14 @@ beforeEach(() => {
 });
 
 describe('StaffNotifyTab', () => {
-  it('T1: แสดงทุกเหตุการณ์ในแคตตาล็อก สถานะเชื่อมต่อแล้ว โควต้า และรายชื่อพนักงานที่ยังไม่ผูก', async () => {
+  it('T1: แสดงทุกเหตุการณ์ในแคตตาล็อก สถานะตั้งค่า Staff OA แล้ว โควต้า และรายชื่อพนักงานที่ยังไม่ผูก', async () => {
     wrap(<StaffNotifyTab />);
-    expect(await screen.findByText('เชื่อมต่อแล้ว')).toBeInTheDocument();
+    expect(await screen.findByText('ตั้งค่า Staff OA แล้ว')).toBeInTheDocument();
     expect(screen.getAllByRole('switch')).toHaveLength(CATALOG.length);
     expect(screen.getByRole('switch', { name: 'เปิด ของต่ำกว่าจุดสั่งซื้อซ้ำ' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('switch', { name: 'เปิด เจ้าหนี้ครบกำหนดจ่าย' })).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText(/12 \/ 280/)).toBeInTheDocument();
-    expect(screen.getByText(/กลุ่ม LINE จาก Integration/)).toHaveTextContent('3 รหัส');
+    expect(screen.getByText(/กลุ่ม LINE ที่ใช้ส่งได้/)).toHaveTextContent('3 กลุ่ม');
     const unlinked = screen.getByText('2 คน').closest('section')!;
     expect(within(unlinked).getByRole('link', { name: /สมหญิง/ })).toHaveAttribute('href', '/users/u-somying');
     expect(within(unlinked).getByRole('link', { name: /เอก/ })).toHaveTextContent('ผจก.สาขา บางนา');
@@ -87,8 +87,18 @@ describe('StaffNotifyTab', () => {
     expect(screen.getByLabelText('ของต่ำกว่าจุดสั่งซื้อซ้ำ — บัญชี')).not.toBeChecked();
     expect(screen.getByLabelText('ของต่ำกว่าจุดสั่งซื้อซ้ำ — เฉพาะสาขาที่เกี่ยว')).toBeChecked();
     // รีวิว M8 / สเปก §7 — ช่องติ๊กต้องมีพื้นที่กด ≥44px บนมือถือ (label ห่อ input)
-    expect(screen.getByLabelText('ของต่ำกว่าจุดสั่งซื้อซ้ำ — บัญชี').closest('label')).toHaveClass('max-lg:min-h-11');
+    expect(screen.getByLabelText('ของต่ำกว่าจุดสั่งซื้อซ้ำ — บัญชี').closest('label')).toHaveClass('min-h-11');
     expect(screen.getByRole('button', { name: 'บันทึกกติกา' })).toBeDisabled();
+  });
+
+  it('แสดงกลุ่มที่ต้องแก้และสาขาของงานที่ค้างโควตา', async () => {
+    apiMock.get.mockResolvedValue({ data: settings({
+      groupTargets: 0, shopGroupLabels: [],
+      deliveryIssues: [{ event: 'stock.low', reference: 'S-003', branchId: 'b1', branchName: 'สยาม', reason: 'quota' }],
+    }) });
+    wrap(<StaffNotifyTab />);
+    expect(await screen.findByText(/ยังไม่มีกลุ่มที่ใช้ได้/)).toBeInTheDocument();
+    expect(screen.getByText(/สยาม · S-003 · รอโควตาข้อความ/)).toBeInTheDocument();
   });
 
   it('T2: ติ๊กบทบาทเพิ่ม → แถบยังไม่ได้บันทึก (1 รายการ) → บันทึก → PUT กติกาครบทุกคีย์ + toast', async () => {
@@ -141,7 +151,7 @@ describe('NotificationsPage — แท็บแจ้งพนักงาน', 
     const user = userEvent.setup();
     const { unmount } = wrap(<NotificationsPage />);
     await user.click(await screen.findByRole('button', { name: 'แจ้งพนักงาน (LINE)' }));
-    expect(await screen.findByText('เชื่อมต่อแล้ว')).toBeInTheDocument();
+    expect(await screen.findByText('ตั้งค่า Staff OA แล้ว')).toBeInTheDocument();
     unmount();
 
     role = 'ACCOUNTANT';

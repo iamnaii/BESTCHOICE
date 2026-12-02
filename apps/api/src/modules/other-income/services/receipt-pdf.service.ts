@@ -1,6 +1,6 @@
 import { thaiBahtText as numberToThaiText } from '../../../utils/thai-baht-text.util';
 import { fmtDateShort, fmtMoney, escapeHtml, formatAddress } from '../../../utils/document-format.util';
-import { paperSpacingScript, PAPER_SPACING_CSS } from '@installment/shared';
+import { paperSpacingScript, PAPER_SPACING_CSS, staffDisplayName } from '@installment/shared';
 import { TRANSACTION_PAGE_CSS, transactionDocumentCss } from '@installment/shared';
 import { embeddedDocumentFonts } from '../../../assets/fonts/document-fonts';
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
@@ -14,7 +14,7 @@ type DocWithItems = Prisma.OtherIncomeGetPayload<{
   include: {
     items: true;
     customer: { select: { id: true; name: true; phone: true } };
-    createdBy: { select: { id: true; name: true; email: true } };
+    createdBy: { select: { id: true; name: true; nickname: true; email: true } };
   };
 }>;
 
@@ -33,7 +33,7 @@ export class OtherIncomeReceiptPdfService {
       include: {
         items: { orderBy: { lineNo: 'asc' } },
         customer: { select: { id: true, name: true, phone: true } },
-        createdBy: { select: { id: true, name: true, email: true } },
+        createdBy: { select: { id: true, name: true, nickname: true, email: true } },
       },
     });
     if (!doc) throw new NotFoundException('ไม่พบเอกสาร');
@@ -105,7 +105,7 @@ export class OtherIncomeReceiptPdfService {
       paymentAccountCode: escapeHtml(doc.paymentAccountCode),
       paymentAccountName: escapeHtml(payAccount?.name),
       customerNote: escapeHtml(doc.customerNote),
-      issuerName: escapeHtml(doc.createdBy?.name) || 'ระบบ',
+      issuerName: escapeHtml(staffDisplayName(doc.createdBy)) || 'ระบบ',
       issuerSignName: escapeHtml((doc.createdBy?.name || '').split(/\s+/)[0]) || 'ระบบ',
       issuerEmail: escapeHtml(doc.createdBy?.email),
     };

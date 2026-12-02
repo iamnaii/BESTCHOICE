@@ -29,7 +29,7 @@ const mockAging = {
 // Rows use the services' real field names (DOC-10, #1569): the report used to read
 // `contractsHandled` / `sent` / `daysStuck`, which no service returns, and printed 0 / "-".
 const sampleLeaderboard: LeaderboardRow[] = [
-  { collectorId: 'u1', name: 'Alice', assignedCount: 12, promiseKeptPercent: 50, avgDaysToFirstContact: 1.5, recoveryThisMonth: 34000 },
+  { collectorId: 'u1', name: 'Alice', nickname: null, assignedCount: 12, promiseKeptPercent: 50, avgDaysToFirstContact: 1.5, recoveryThisMonth: 34000 },
 ];
 const sampleRecovery: RecoveryByChannelRow[] = [
   { channel: 'LINE', actionsSent: 10, recovered: 7, recoveryRate: 70, avgRecoveryAmount: 1500 },

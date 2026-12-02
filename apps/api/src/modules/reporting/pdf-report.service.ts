@@ -1,4 +1,4 @@
-import { DOCUMENT_STYLE } from '@installment/shared';
+import { DOCUMENT_STYLE, staffDisplayName } from '@installment/shared';
 import { registerDocumentFont } from '../../assets/fonts/document-fonts';
 import { Injectable, Logger } from '@nestjs/common';
 import { jsPDF } from 'jspdf';
@@ -132,7 +132,7 @@ export class PdfReportService {
     if (Array.isArray(leaderboardRows) && leaderboardRows.length > 0) {
       table('Collectors / ผลงานเจ้าหน้าที่', [['Collector', 'Contracts', 'Collected']],
         leaderboardRows.slice(0, 10).map((row) => [
-          row.name ?? '-',
+          staffDisplayName(row) || '-',
           String(row.assignedCount),
           String(row.recoveryThisMonth),
         ])

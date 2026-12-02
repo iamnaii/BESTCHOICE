@@ -107,6 +107,16 @@ describe('ReceiptPdfService — Credit Note rendering (Phase 3 Task 4)', () => {
     expect(capturedHtml).not.toContain('เอกสารนี้ออกเพื่อยกเลิกใบเสร็จรับเงินเลขที่');
   });
 
+  it('ผู้ออกเอกสารพิมพ์ "ชื่อ นามสกุล (ชื่อเล่น)" แต่ลายมือชื่อยังเป็นชื่อต้นดิบ (คำตัดสินเจ้าของ 2 ธ.ค. 2569)', async () => {
+    query.getReceipt.mockResolvedValue(baseReceipt({ issuer: { name: 'สมชาย ใจดี', nickname: 'ต้น', role: 'SALES' } }));
+
+    await service.generatePDF('rcpt-cn-1');
+
+    expect(capturedHtml).toContain('<div class="sig-handwriting">สมชาย</div>');
+    expect(capturedHtml).toContain('สมชาย ใจดี (ต้น)');
+    expect(capturedHtml).not.toContain('<div class="sig-handwriting">สมชาย ใจดี (ต้น)</div>');
+  });
+
   it('standalone CN: renders the exact stamped amountBeforeVat/vatAmount, not a pro-rata recompute', async () => {
     query.getReceipt.mockResolvedValue(baseReceipt());
 

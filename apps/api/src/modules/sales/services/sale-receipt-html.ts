@@ -6,6 +6,7 @@ import {
   PAPER_SPACING_CSS,
   paperSpacingScript,
   transactionDocumentCss,
+  staffDisplayName,
 } from '@installment/shared';
 import { BESTCHOICE_LOGO_SVG } from '../../../assets/bestchoice-logo-svg';
 import {
@@ -60,7 +61,7 @@ export interface SaleForReceipt {
     category: string;
   };
   branch: { name: string };
-  salesperson: { name: string };
+  salesperson: { name: string; nickname?: string | null };
   shopTenders: { method: string; amount: Money; reference: string | null; seq: number }[];
   bundleProducts: { name: string; imeiSerial: string | null; legacyProductCode: string | null }[];
   receiptBreakdown: {
@@ -77,7 +78,10 @@ export interface SaleReceiptModel {
   branchName: string;
   company: { nameTh: string; address: string; taxId: string; phone: string };
   customer: { name: string; phone: string; memberCode: string | null };
+  /** ชื่อพนักงานบนใบ "ชื่อ นามสกุล (ชื่อเล่น)" — คำตัดสินเจ้าของ 2 ธ.ค. 2569 (ใบเสร็จถึงลูกค้า = มีชื่อเล่น) */
   salespersonName: string;
+  /** ชื่อในช่องลายเซ็น = ชื่อดิบ (ไม่มีวงเล็บชื่อเล่น) */
+  salespersonSignName: string;
   tenders: { label: string; amount: string; reference: string | null }[];
   depositLine: { label: string; amount: string } | null;
   finance: { company: string; refNumber: string; amount: string } | null;
@@ -264,7 +268,8 @@ export function toSaleReceiptModel(
       phone: sale.customer.phone || '',
       memberCode: sale.customer.legacyMemberCode || null,
     },
-    salespersonName: sale.salesperson.name,
+    salespersonName: staffDisplayName(sale.salesperson),
+    salespersonSignName: sale.salesperson.name,
     tenders,
     depositLine,
     finance,
@@ -411,7 +416,7 @@ ${voidHtml}<div class="bc-doc-header">
 <div class="bc-doc-total-grid"><div><p class="bc-doc-label">จำนวนเงิน (ตัวอักษร)</p><strong>${e(thaiBahtText(Number(grandAmount)))}</strong></div>
 <div><div class="bc-doc-totals">${totalsRows}</div><div class="bc-doc-grand"><span>${grandLabel}</span><span>${money(grandAmount)} บาท</span></div></div></div>
 ${warrantyHtml}
-<div class="bc-doc-approval"><div class="bc-doc-qr">${m.qrDataUrl ? `<img src="${m.qrDataUrl}" alt="เปิดใบเสร็จ"/><p class="bc-doc-kicker">สแกนเพื่อเปิดใบเสร็จ</p>` : ''}</div><div class="receipt-contact"><p class="bc-doc-label">ติดต่อสาขา${e(m.branchName)}</p><p>LINE <a href="${RECEIPT_CONTACT.lineUrl}">${RECEIPT_CONTACT.line}</a></p><p>โทร <a href="${RECEIPT_CONTACT.phoneUrl}">${RECEIPT_CONTACT.phone}</a></p></div><div class="bc-doc-signature"><div class="sign-space">${e(m.salespersonName)}</div><strong>${e(m.salespersonName)}</strong><p>ผู้ขาย · ${fmtDateShort(m.createdAt)}</p></div></div>
+<div class="bc-doc-approval"><div class="bc-doc-qr">${m.qrDataUrl ? `<img src="${m.qrDataUrl}" alt="เปิดใบเสร็จ"/><p class="bc-doc-kicker">สแกนเพื่อเปิดใบเสร็จ</p>` : ''}</div><div class="receipt-contact"><p class="bc-doc-label">ติดต่อสาขา${e(m.branchName)}</p><p>LINE <a href="${RECEIPT_CONTACT.lineUrl}">${RECEIPT_CONTACT.line}</a></p><p>โทร <a href="${RECEIPT_CONTACT.phoneUrl}">${RECEIPT_CONTACT.phone}</a></p></div><div class="bc-doc-signature"><div class="sign-space">${e(m.salespersonSignName)}</div><strong>${e(m.salespersonName)}</strong><p>ผู้ขาย · ${fmtDateShort(m.createdAt)}</p></div></div>
 <footer class="bc-doc-footer"><span>${e(m.saleNumber)}</span><span>ออกโดยระบบ BESTCHOICE</span></footer></div>
 ${paperSpacingScript()}
 </body>

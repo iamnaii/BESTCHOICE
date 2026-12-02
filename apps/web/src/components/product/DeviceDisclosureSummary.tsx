@@ -1,4 +1,5 @@
 import { partsHistoryText, type PartsHistoryValue } from '@installment/shared';
+import { ChevronDown } from '@/lib/icons';
 
 export interface DeviceDisclosureInfo {
   deviceOrigin?: 'THAI' | 'IMPORTED' | null;
@@ -31,7 +32,14 @@ export function deviceDisclosureHeadline(product: DeviceDisclosureInfo): string 
   return `${deviceOriginLabel(product.deviceOrigin)} · ${shopWarrantyLabel(product)}`;
 }
 
-export function DeviceDisclosureSummary({ product }: { product: DeviceDisclosureInfo }) {
+export function DeviceDisclosureSummary({
+  product,
+  termsCollapsible = false,
+}: {
+  product: DeviceDisclosureInfo;
+  /** พับเงื่อนไขประกันร้านไว้ใน `<details>` ที่ปิดก่อน (แผงใบขาย) · ไม่ส่ง = ย่อหน้าเปิดตามเดิม */
+  termsCollapsible?: boolean;
+}) {
   return (
     <div className="mt-1 space-y-1 text-xs text-muted-foreground">
       <div>
@@ -45,9 +53,20 @@ export function DeviceDisclosureSummary({ product }: { product: DeviceDisclosure
           {partsHistoryText(product.partsHistory, product.partsHistoryNote)}
         </div>
       )}
-      {product.warrantyTerms && (
-        <p className="whitespace-pre-wrap break-words">{product.warrantyTerms}</p>
-      )}
+      {product.warrantyTerms &&
+        (termsCollapsible ? (
+          <details className="group rounded-lg border border-border bg-muted/50 px-3">
+            <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 text-sm font-medium leading-snug text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+              <span>เงื่อนไขประกันร้าน</span>
+              <ChevronDown className="size-3.5 shrink-0 group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <p className="whitespace-pre-wrap break-words pb-2 leading-snug">
+              {product.warrantyTerms}
+            </p>
+          </details>
+        ) : (
+          <p className="whitespace-pre-wrap break-words">{product.warrantyTerms}</p>
+        ))}
     </div>
   );
 }

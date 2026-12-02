@@ -111,16 +111,17 @@ export class SalesQueryService {
         take: window?.take ?? limit,
         include: {
           customer: { select: { id: true, name: true, phone: true } },
-          product: { select: { id: true, name: true, brand: true, model: true, imeiSerial: true, serialNumber: true, costPrice: actor.role === 'OWNER' } },
+          product: { select: { id: true, name: true, brand: true, model: true, storage: true, color: true, imeiSerial: true, serialNumber: true, costPrice: actor.role === 'OWNER' } },
           branch: { select: { id: true, name: true } },
-          salesperson: { select: { id: true, name: true } },
+          // หน้ารายการขาย แบบ ข: ผู้ขาย/ผู้ยกเลิกแสดง "ชื่อ (ชื่อเล่น)" (staffDisplayName) · สินค้า = รุ่น · ความจุ · สี
+          salesperson: { select: { id: true, name: true, nickname: true } },
           contract: { select: CONTRACT_SALE_SELECT },
           booking: { select: bookingReceiptSelect },
           ...(actor.role === 'OWNER' && (!currentDomainAccess() || currentDomainAccess()?.snapshot.isOwner) ? { financeReceivable: { select: { netExpectedAmount: true, receivedAmount: true, deletedAt: true } } } : {}),
           costSnapshot: actor.role === 'OWNER' ? { select: { mainProductCost: true, giftCost: true } } : false,
           // ชื่อผู้ยกเลิก — หน้ารายการแสดงบนแถวที่ถูกยกเลิกเมื่อเปิด includeVoided
           // (deletedAt / voidReason เป็น scalar มากับ include อยู่แล้ว)
-          voidedBy: { select: { id: true, name: true } },
+          voidedBy: { select: { id: true, name: true, nickname: true } },
           shopTenders: SALE_TENDERS_SELECT,
           // PR 5 — ใบขายที่ถูกสลับเครื่องจากเคสเปลี่ยนรุ่นเดิมขายสด (ป้าย + ซ่อนปุ่มยกเลิก)
           exchangeCase: { select: { id: true, caseNumber: true, approvedAt: true, deviceImei: true } },
@@ -252,10 +253,10 @@ export class SalesQueryService {
       where: { ...saleHistoryDayWhere(actor), AND: [{ id }, salesBranchWhere(actor), currentSaleWhere() ?? {}] },
       include: {
         customer: { select: { id: true, name: true, phone: true, nationalId: true } },
-        product: { select: { id: true, name: true, brand: true, model: true, imeiSerial: true, serialNumber: true, costPrice: actor.role === 'OWNER' } },
+        product: { select: { id: true, name: true, brand: true, model: true, storage: true, color: true, imeiSerial: true, serialNumber: true, costPrice: actor.role === 'OWNER' } },
         branch: { select: { id: true, name: true } },
-        salesperson: { select: { id: true, name: true } },
-        voidedBy: { select: { id: true, name: true } },
+        salesperson: { select: { id: true, name: true, nickname: true } },
+        voidedBy: { select: { id: true, name: true, nickname: true } },
         shopTenders: SALE_TENDERS_SELECT,
         exchangeCase: { select: { id: true, caseNumber: true, approvedAt: true, deviceImei: true } }, // PR 5
         // Contract snapshots include private customer data; follow the contract

@@ -34,9 +34,20 @@ export async function checkWorkCompany(page, origin, output, width) {
   const comparison = data.profit.data.comparison;
   for (const [period, label] of [['today', 'วันนี้'], ['monthToDate', 'เดือนนี้ถึงวันนี้'], ['previousMonth', 'เดือนที่แล้วเต็มเดือน']]) {
     const cells = devices.getByRole('row', { name: new RegExp('^' + label) }).getByRole('cell');
+    const missingHistory = data.legacyHistory?.unavailable.includes(period);
     for (const [index, source] of ['sold', 'received'].entries()) {
       const count = data.devices[source].data[period];
-      await expect(cells.nth(index)).toContainText(count.toLocaleString('th-TH') + ' เครื่อง');
+      if (missingHistory && source === 'sold') {
+        assert.equal(count, null);
+        await expect(cells.nth(index)).toContainText('โหลดไม่ได้');
+      } else {
+        await expect(cells.nth(index)).toContainText(count.toLocaleString('th-TH') + ' เครื่อง');
+      }
+    }
+    if (missingHistory) {
+      assert.equal(comparison[period].status, 'unavailable');
+      await expect(cells.nth(2)).toContainText('ข้อมูลกำไรยังไม่พร้อม');
+      continue;
     }
     assert.equal(comparison[period].status, 'ready');
     await expect(cells.nth(2)).toContainText(comparison[period].amount.toLocaleString('th-TH') + ' บาท');

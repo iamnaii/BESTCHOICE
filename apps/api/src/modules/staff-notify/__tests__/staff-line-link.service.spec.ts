@@ -33,12 +33,13 @@ describe('StaffLineLinkService', () => {
   });
 
   it('L2 a valid code links the LINE userId, clears the code, replies and audits', async () => {
-    prisma.user.findFirst.mockResolvedValue({ id: 'u1', name: 'สมหญิง', role: 'ACCOUNTANT', lineLinkCodeExpiresAt: new Date(NOW.getTime() + 60_000) });
+    prisma.user.findFirst.mockResolvedValue({ id: 'u1', name: 'สมหญิง ใจดี', nickname: 'หญิง', role: 'ACCOUNTANT', lineLinkCodeExpiresAt: new Date(NOW.getTime() + 60_000) });
     await service.handleWebhookEvents([{ type: 'message', replyToken: 'rt', source: { type: 'user', userId: USER_ID }, message: { type: 'text', text: ' 123456 ' } }] as never, NOW);
     expect(prisma.user.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { lineLinkCode: '123456', lineLinkCodeExpiresAt: { gt: NOW }, deletedAt: null, isActive: true } }));
     expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { lineStaffUserId: USER_ID, id: { not: 'u1' } }, data: { lineStaffUserId: null } });
     expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { lineStaffUserId: USER_ID, lineLinkCode: null, lineLinkCodeExpiresAt: null } });
-    expect(lineOa.replyMessage).toHaveBeenCalledWith('rt', [{ type: 'text', text: expect.stringMatching(/ผูกสำเร็จ: สมหญิง \(บัญชี\)/) }], 'line-staff');
+    // บทบาทต่อท้ายด้วยจุดกลาง ไม่ซ้อนวงเล็บหลัง "(ชื่อเล่น)"
+    expect(lineOa.replyMessage).toHaveBeenCalledWith('rt', [{ type: 'text', text: expect.stringMatching(/^ผูกสำเร็จ: สมหญิง ใจดี \(หญิง\) · บัญชี\n/) }], 'line-staff');
     expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'STAFF_LINE_LINKED', entity: 'user', entityId: 'u1', userId: 'u1' }));
   });
 

@@ -23,7 +23,15 @@ import { CashCloseActor, COUNTER_ROLES, canConfirmBranch, canCountBranch, canVie
 import { CASH_CLOSE_DESTINATION_ACCOUNT, CASH_OVER_SHORT_ACCOUNT, SHOP_CASH_CLOSE_FLOW } from './shop-cash-accounts';
 import { ShopCashHoldingService } from './shop-cash-holding.service';
 import { MAX_REFERENCE_LENGTH, MIN_REFERENCE_LENGTH } from './shop-tender.util';
-import { staffDisplayName } from '@installment/shared';
+import { staffDisplayName, type StaffNameParts } from '@installment/shared';
+
+/** ผู้รับ/ผู้นับในงานเตือนส่วนต่าง "รับเงินปิดยอด" — คั่นด้วยจุดกลาง ไม่ซ้อนวงเล็บหลัง "(ชื่อเล่น)" */
+export function receiveVarianceBy(
+  confirmedBy: StaffNameParts | null | undefined,
+  countedBy: StaffNameParts | null | undefined,
+): string {
+  return `รับโดย ${staffDisplayName(confirmedBy) || '-'} · นับโดย ${staffDisplayName(countedBy)}`;
+}
 
 export type { CashCloseActor } from './shop-cash-access';
 export { CASH_CLOSE_DESTINATION_ACCOUNT, CASH_OVER_SHORT_ACCOUNT, SHOP_CASH_CLOSE_FLOW } from './shop-cash-accounts';
@@ -507,7 +515,7 @@ export class ShopCashCloseService {
         countedById: updated.countedById, journalEntryNumber: journal.entryNumber, journalSkipped: journal.skipped } });
     if (updated.receiveVariance && updated.receiveVariance.abs().gte(CENT)) {
       await this.alarmVariance(actor.id, updated, {
-        label: 'รับเงินปิดยอด', variance: updated.receiveVariance, by: `รับโดย ${staffDisplayName(updated.confirmedBy) || '-'} (นับโดย ${staffDisplayName(updated.countedBy)})`,
+        label: 'รับเงินปิดยอด', variance: updated.receiveVariance, by: receiveVarianceBy(updated.confirmedBy, updated.countedBy),
         detail: `พนักงานแจ้งส่ง ${updated.sendAmount.toFixed(2)} · รับจริง ${updated.receivedAmount?.toFixed(2) ?? '-'} · หมายเหตุ: ${updated.receiveNote ?? '-'}`,
       });
     }

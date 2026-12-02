@@ -84,7 +84,7 @@ export class StaffLineLinkService {
       newValue: { lineStaffUserId: lineUserId, movedFromOtherUser: moved.count > 0 },
     });
     const roleLabel = STAFF_ROLE_LABELS[user.role as StaffRole] ?? user.role;
-    await this.reply(event.replyToken, `ผูกสำเร็จ: ${staffDisplayName(user)} (${roleLabel})\nจากนี้จะได้รับแจ้งเตือนภายในตามบทบาทของคุณทางแชทนี้`);
+    await this.reply(event.replyToken, `ผูกสำเร็จ: ${staffDisplayName(user)} · ${roleLabel}\nจากนี้จะได้รับแจ้งเตือนภายในตามบทบาทของคุณทางแชทนี้`);
   }
 
   private async reply(replyToken: string | undefined, text: string): Promise<void> {

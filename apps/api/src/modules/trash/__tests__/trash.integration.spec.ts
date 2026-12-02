@@ -80,6 +80,6 @@ describe('trash bin บน Postgres จริง', () => {
     const e = await customer('ลูกค้า E', true, `06${String(stamp).slice(-8)}`);
     await audit.log({ action: 'DELETE', entity: 'customers', entityId: e.id, userId: ownerId });
     const listed = await service.list({ type: 'customer', q: `ลูกค้า E ${stamp}`, days: 90, page: 1, pageSize: 50 }, NOW);
-    expect(listed.data.find((r) => r.id === e.id)?.deletedBy).toEqual({ id: ownerId, name: 'เจ้าของถังขยะ', system: false });
+    expect(listed.data.find((r) => r.id === e.id)?.deletedBy).toEqual({ id: ownerId, name: 'เจ้าของถังขยะ', nickname: null, system: false });
   });
 });

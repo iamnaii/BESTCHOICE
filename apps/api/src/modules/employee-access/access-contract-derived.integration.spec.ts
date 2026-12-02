@@ -399,7 +399,7 @@ it('uses real staff branch/company authority and finite Customer/Product labels 
   expect(res.data[0].product.costPrice).toBeUndefined();
   await grant(id, ['employees.read'], 'SHOP', [branchB]);
   res = (await http('/contracts/export', id).expect(200)).body;
-  expect(res.data[0].salesperson).toEqual({ id: seller, name: 'Test' });
+  expect(res.data[0].salesperson).toEqual({ id: seller, name: 'Test', nickname: null });
   await db.user.update({ where: { id: seller }, data: { isSystemUser: true } });
   expect((await http('/contracts/export', id).expect(200)).body.data[0].salesperson).toBeNull();
 });
@@ -936,7 +936,7 @@ it('uses protected owner global attribution without inventing employee branch pr
   await db.user.update({ where: { id: owner }, data: { role: 'OWNER' } });
   const res = (await http('/contracts/export?search=' + row.contractNumber, owner).expect(200))
     .body;
-  expect(res.data[0].salesperson).toEqual({ id: seller, name: 'Test' });
+  expect(res.data[0].salesperson).toEqual({ id: seller, name: 'Test', nickname: null });
   expect(res.data[0].availability.salesperson).toBe('VISIBLE_CURRENT');
   for (const route of ['/contracts/export', '/contracts']) {
     const filtered = await http(`${route}?salespersonId=${seller}`, owner).expect(200);

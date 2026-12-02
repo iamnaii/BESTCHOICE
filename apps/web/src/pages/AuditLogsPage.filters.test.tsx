@@ -35,3 +35,34 @@ describe('AuditLogsPage — S1-04 ช่องกรองหน้าตาเ�
     }
   });
 });
+
+describe('AuditLogsPage — ชื่อผู้ใช้ "ชื่อ นามสกุล (ชื่อเล่น)" (2 ธ.ค. 2569)', () => {
+  it('ช่องผู้ใช้ในตารางแสดงชื่อเต็ม + ชื่อเล่น', async () => {
+    apiGet.mockReset();
+    apiGet.mockImplementation(async (url: string) => ({
+      data: url === '/audit/logs'
+        ? {
+            data: [
+              {
+                id: 'log-1',
+                action: 'UPDATE',
+                entity: 'contract',
+                entityId: 'abcdef1234567890',
+                createdAt: '2026-12-01T03:00:00.000Z',
+                user: { id: 'u1', name: 'สมพร ทดสอบ', nickname: 'พร', email: 'u1@example.invalid' },
+              },
+            ],
+            total: 1,
+          }
+        : { todayCount: 0, weekCount: 0, totalCount: 0, recentErrors: 0 },
+    }));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <AuditLogsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect((await screen.findAllByText('สมพร ทดสอบ (พร)')).length).toBeGreaterThan(0);
+  });
+});

@@ -1,4 +1,5 @@
 import { useId as useUiFieldId, useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Webhook, Plus, Trash2, Send, CheckCircle, XCircle, ChevronDown, ChevronRight } from '@/lib/icons';
 import { toast } from 'sonner';
@@ -19,7 +20,7 @@ interface WebhookSubscription {
   events: string[];
   isActive: boolean;
   createdAt: string;
-  createdBy: { id: string; name: string };
+  createdBy: { id: string; name: string; nickname?: string | null };
   lastDelivery: { success: boolean; createdAt: string; statusCode: number | null } | null;
 }
 
@@ -275,7 +276,7 @@ function WebhookRow({
             </div>
           </div>
           <div className="text-xs text-muted-foreground space-y-1">
-            <p>สร้างโดย: {sub.createdBy.name}</p>
+            <p>สร้างโดย: {staffDisplayName(sub.createdBy)}</p>
             <p>สร้างเมื่อ: {new Date(sub.createdAt).toLocaleString('th-TH')}</p>
             {sub.lastDelivery && (
               <p>

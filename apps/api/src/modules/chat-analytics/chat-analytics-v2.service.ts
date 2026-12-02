@@ -1,5 +1,5 @@
 import { getBranchScope } from '../auth/branch-access.util';
-import { hasCompanyAccess } from '@installment/shared';
+import { hasCompanyAccess, staffDisplayName } from '@installment/shared';
 import { openWorkEvidence } from './chat-open-work.sql';
 import { workEvidence } from './chat-work-metrics.sql';
 import { syncClosedServiceWork } from '../staff-chat/services/chat-service-case-state';
@@ -183,16 +183,23 @@ export class ChatAnalyticsV2Service {
               startedAt: Date;
               firstHumanSentAt: Date | null;
               firstBotSentAt: Date | null;
+              staffNickname: string | null;
+              assignedAtOpenNickname: string | null;
             }
           >
-        >`${selection} SELECT id,room_id AS "roomId",COALESCE(display_name,'ห้องแชท') AS title,started_at AS "startedAt",human_at AS "firstHumanSentAt",bot_at AS "firstBotSentAt",first_human_staff_id AS "staffId",(SELECT name FROM users u WHERE u.id=selected.first_human_staff_id) AS "staffName",(SELECT name FROM users u WHERE u.id=selected.assigned_at_open_id) AS "assignedAtOpenName",assigned_at_open_id AS "assignedAtOpenId",human_minutes AS "humanMinutes",bot_minutes AS "botMinutes" FROM selected ORDER BY started_at,id LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}`;
+        >`${selection} SELECT id,room_id AS "roomId",COALESCE(display_name,'ห้องแชท') AS title,started_at AS "startedAt",human_at AS "firstHumanSentAt",bot_at AS "firstBotSentAt",first_human_staff_id AS "staffId",(SELECT name FROM users u WHERE u.id=selected.first_human_staff_id) AS "staffName",(SELECT nickname FROM users u WHERE u.id=selected.first_human_staff_id) AS "staffNickname",(SELECT name FROM users u WHERE u.id=selected.assigned_at_open_id) AS "assignedAtOpenName",(SELECT nickname FROM users u WHERE u.id=selected.assigned_at_open_id) AS "assignedAtOpenNickname",assigned_at_open_id AS "assignedAtOpenId",human_minutes AS "humanMinutes",bot_minutes AS "botMinutes" FROM selected ORDER BY started_at,id LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}`;
         const [count] = await tx.$queryRaw<
           { total: number }[]
         >`${selection} SELECT COUNT(*)::integer AS total FROM selected`;
         return {
           ...(await this.metadata(tx, actor, q, observed, evidence)),
-          data: rows.map((r) => ({
+          // ชื่อบนจอ "ชื่อ นามสกุล (ชื่อเล่น)" จัดที่ server — ช่องชื่อเล่นดิบไม่ส่งออก
+          data: rows.map(({ staffNickname, assignedAtOpenNickname, ...r }) => ({
             ...r,
+            staffName: staffDisplayName({ name: r.staffName, nickname: staffNickname }) || null,
+            assignedAtOpenName:
+              staffDisplayName({ name: r.assignedAtOpenName, nickname: assignedAtOpenNickname }) ||
+              null,
             startedAt: r.startedAt.toISOString(),
             firstHumanSentAt: r.firstHumanSentAt?.toISOString() ?? null,
             firstBotSentAt: r.firstBotSentAt?.toISOString() ?? null,

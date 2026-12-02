@@ -231,7 +231,7 @@ export default function CashStatusHero({ status, date, isToday, onSend, onConfir
           ))}
           {!pick.resend && sentBack.map((item) => (
             <p key={item.id} className="text-xs leading-snug text-muted-foreground">
-              ส่งยอดครั้งที่ {item.attemptNo} เวลา {timeOf(item.countedAt)} โดย {staffDisplayName(item.countedBy)} ({baht(item.countedAmount)}) ถูกตีกลับโดย {staffDisplayName(item.sentBackBy) || '-'}: “{item.sentBackReason}”
+              ส่งยอดครั้งที่ {item.attemptNo} เวลา {timeOf(item.countedAt)} โดย {staffDisplayName(item.countedBy)} · {baht(item.countedAmount)} ฿ ถูกตีกลับโดย {staffDisplayName(item.sentBackBy) || '-'}: “{item.sentBackReason}”
             </p>
           ))}
         </div>

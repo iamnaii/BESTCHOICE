@@ -137,3 +137,30 @@ describe('CashStatusHero — ชื่อผู้ส่งยอด/ผู้�
     expect(received).toContain('สมมุติ ตั้งใจ (ฝน)');
   });
 });
+
+describe('CashStatusHero — ประวัติยอดที่ถูกตีกลับ', () => {
+  it('"โดย ชื่อ (ชื่อเล่น) · 1,200.00 ฿" — จำนวนเงินต่อท้ายด้วยจุดกลาง ไม่ซ้อนวงเล็บ', () => {
+    renderHero(
+      status({
+        closes: [
+          close({ ...confirmed, id: 'cl-2', attemptNo: 2, countedAt: '2026-09-21T13:50:00.000Z' }),
+          close({
+            id: 'cl-1',
+            status: 'SENT_BACK',
+            moneyState: 'AWAITING_CONFIRM',
+            countedAmount: 1200,
+            countedBy: { id: 'u-bm', name: 'ทดลอง ใจดี', nickname: 'ต้น' },
+            sentBackBy: { id: 'u-owner', name: 'สมมุติ ตั้งใจ', nickname: 'ฝน' },
+            sentBackAt: '2026-09-21T13:45:00.000Z',
+            sentBackReason: 'นับใหม่',
+          }),
+        ],
+      }),
+    );
+    const line = Array.from(document.querySelectorAll('p')).find((p) =>
+      p.textContent?.includes('ถูกตีกลับโดย'),
+    );
+    expect(line?.textContent).toContain('โดย ทดลอง ใจดี (ต้น) · 1,200.00 ฿ ถูกตีกลับโดย สมมุติ ตั้งใจ (ฝน)');
+    expect(line?.textContent).not.toContain('(ต้น) (');
+  });
+});

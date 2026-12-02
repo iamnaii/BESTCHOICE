@@ -171,7 +171,8 @@ export default function ChannelFilter({
     { value: 'free', label: 'ยังไม่มีผู้ดูแล' },
     ...staff.map((person) => ({
       value: person.id,
-      label: `${person.name}${person.id === currentUserId ? ' (คุณ)' : ''}`,
+      // ตัวเองต่อท้ายด้วยจุดกลาง — ชื่อมี "(ชื่อเล่น)" อยู่แล้ว ไม่ซ้อนวงเล็บ
+      label: `${person.name}${person.id === currentUserId ? ' · คุณ' : ''}`,
     })),
   ];
 

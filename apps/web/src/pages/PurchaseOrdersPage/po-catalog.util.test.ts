@@ -80,8 +80,9 @@ describe('resolveCategory', () => {
 
 describe('itemLabel', () => {
   const base = { brand: '', category: '', model: '', color: '', storage: '', quantity: '1', unitPrice: '', accessoryType: '', accessoryBrand: '' };
-  it('device: brand model color storage', () => {
-    expect(itemLabel({ ...base, brand: 'Apple', model: 'iPhone 16', color: 'Black', storage: '256GB', category: 'PHONE_NEW' })).toBe('Apple iPhone 16 Black 256GB');
+  it('device: brand model color storage (สีอังกฤษต่อชื่อไทยในวงเล็บ)', () => {
+    expect(itemLabel({ ...base, brand: 'Apple', model: 'iPhone 16', color: 'Black', storage: '256GB', category: 'PHONE_NEW' })).toBe('Apple iPhone 16 Black (สีดำ) 256GB');
+    expect(itemLabel({ ...base, brand: 'Apple', model: 'iPhone 13 Pro', color: 'Sierra Blue', storage: '128GB', category: 'PHONE_USED' })).toBe('Apple iPhone 13 Pro Sierra Blue (สีฟ้า) 128GB');
   });
   it('accessory for models', () => {
     expect(itemLabel({ ...base, category: 'ACCESSORY', accessoryType: 'เคส', accessoryBrand: 'Spigen', model: 'iPhone 16, iPhone 16 Pro' })).toBe('เคส Spigen สำหรับ iPhone 16, iPhone 16 Pro');

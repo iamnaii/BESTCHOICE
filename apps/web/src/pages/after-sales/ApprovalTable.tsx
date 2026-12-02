@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import ScreenTable from '@/components/ui/ScreenTable';
 import { Link } from 'react-router';
 import { ShieldAlert, UserCheck } from '@/lib/icons';
@@ -176,8 +177,8 @@ export default function ApprovalTable({ rows, role, onAction }: ApprovalTablePro
                 >
                   <td className="px-3 py-2.5">
                     <div>{dayOf(row.receivedAt)}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {ex?.requestedBy?.name ?? row.receivedBy.name}
+                    <div className="text-xs leading-snug text-muted-foreground">
+                      {staffDisplayName(ex?.requestedBy ?? row.receivedBy)}
                     </div>
                   </td>
                   <td className="px-3 py-2.5">
@@ -242,7 +243,7 @@ export default function ApprovalTable({ rows, role, onAction }: ApprovalTablePro
               <div className="leading-snug">{ex ? deviceLine(ex) : '—'}</div>
               <TypePriceCell ex={ex} />
               <div className="text-xs leading-snug text-muted-foreground">
-                ขอเมื่อ {dayOf(row.receivedAt)} · {ex?.requestedBy?.name ?? row.receivedBy.name}
+                ขอเมื่อ {dayOf(row.receivedAt)} · {staffDisplayName(ex?.requestedBy ?? row.receivedBy)}
               </div>
               <ActionsCell row={row} role={role} onAction={onAction} />
             </div>

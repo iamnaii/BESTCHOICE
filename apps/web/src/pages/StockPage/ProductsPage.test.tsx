@@ -266,7 +266,8 @@ describe('Device comparison layout', () => {
       for (const text of [
         '123456789012345',
         '128GB',
-        'Black',
+        // สีอังกฤษต่อชื่อไทยในวงเล็บ (colorDisplayName — คำตัดสินเจ้าของ 2 ธ.ค. 2569)
+        'Black (สีดำ)',
         '87%',
         'มี',
         'ถึง 12/03/2570',
@@ -474,7 +475,7 @@ describe('All categories and accessory stock views', () => {
         ? within(screen.getByRole('list', { name: 'รายการสินค้า' })).getAllByRole('listitem')
         : screen.getAllByRole('row').slice(1);
       expect(rows).toHaveLength(2);
-      for (const value of ['เคส', 'Black', '100–120 ฿', '250–300 ฿', '2 ชิ้น', 'จอง', 'พร้อมขาย'])
+      for (const value of ['เคส', 'Black (สีดำ)', '100–120 ฿', '250–300 ฿', '2 ชิ้น', 'จอง', 'พร้อมขาย'])
         expect(within(rows[0]).getAllByText(value).length).toBeGreaterThan(0);
       expect(within(rows[0]).queryByRole('checkbox')).not.toBeInTheDocument();
       expect(within(rows[0]).queryByRole('button', { name: 'จัดการราคา' })).not.toBeInTheDocument();

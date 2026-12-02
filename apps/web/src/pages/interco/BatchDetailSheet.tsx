@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import ScreenTable from '@/components/ui/ScreenTable';
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -164,8 +165,8 @@ export function BatchDetailSheet({ batchId, onClose, onChanged }: BatchDetailShe
                     )
                   }
                 />
-                <InfoField label="ผู้สร้างรอบ" value={batch.maker.name} />
-                <InfoField label="ผู้อนุมัติ" value={batch.approver?.name ?? '-'} />
+                <InfoField label="ผู้สร้างรอบ" value={staffDisplayName(batch.maker)} />
+                <InfoField label="ผู้อนุมัติ" value={staffDisplayName(batch.approver) || '-'} />
                 <InfoField label="รายการบัญชี ฝั่ง FINANCE" value={batch.financeEntryNumber ?? '-'} mono />
                 <InfoField label="รายการบัญชี ฝั่ง SHOP" value={batch.shopEntryNumber ?? '-'} mono />
                 {batch.note && <InfoField label="หมายเหตุ" value={batch.note} full />}

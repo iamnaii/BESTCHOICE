@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import ScreenTable from '@/components/ui/ScreenTable';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Fragment, useEffect, useMemo, useState } from 'react';
@@ -39,7 +40,7 @@ interface DailySummary {
   date: string; scope: Scope; branchId: string | null; branches: { id: string; name: string }[];
   totals: { cashIn: string; transferIn: string; qrIn: string; totalIn: string; cashOut: string; nonCashOut: string;
     totalOut: string; expectedCashInDrawer: string; inCount: number; outCount: number };
-  byStaff: { actorId: string; name: string; cashIn: string; transferIn: string; qrIn: string; cashOut: string; nonCashOut: string; netCash: string; count: number }[];
+  byStaff: { actorId: string; name: string; nickname?: string | null; cashIn: string; transferIn: string; qrIn: string; cashOut: string; nonCashOut: string; netCash: string; count: number }[];
   byKind: { kind: Kind; direction: 'IN' | 'OUT'; cash: string; transfer: string; qr: string; total: string; count: number }[];
   rows: SummaryRow[];
   duplicateReferences: { reference: string; documents: string[] }[];
@@ -260,7 +261,7 @@ export default function ShopDailyCashPage() {
                     </tr></thead>
                     <tbody>{data.byStaff.map((s) => (
                       <tr key={s.actorId} className="border-b border-border/60 last:border-0">
-                        <td className="py-2.5 font-medium">{s.name}</td>
+                        <td className="py-2.5 font-medium leading-snug">{staffDisplayName(s)}</td>
                         <td className="py-2.5 text-right tabular-nums">{dash(s.cashIn)}</td>
                         <td className="py-2.5 text-right tabular-nums">{dash(s.transferIn)}</td>
                         <td className="py-2.5 text-right tabular-nums">{dash(s.qrIn)}</td>
@@ -273,7 +274,7 @@ export default function ShopDailyCashPage() {
                 </div>
                 <div className="space-y-3 md:hidden">{data.byStaff.map((s) => (
                   <div key={s.actorId} className="rounded-lg border border-border p-3 text-sm">
-                    <div className="flex items-baseline justify-between"><span className="font-semibold">{s.name}</span><span className="text-xs text-muted-foreground">{s.count} รายการ</span></div>
+                    <div className="flex items-baseline justify-between gap-2"><span className="font-semibold leading-snug">{staffDisplayName(s)}</span><span className="text-xs text-muted-foreground">{s.count} รายการ</span></div>
                     <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1">
                       <dt className="text-muted-foreground">รับเงินสด</dt><dd className="text-right tabular-nums">{dash(s.cashIn)}</dd>
                       <dt className="text-muted-foreground">รับโอน + QR</dt><dd className="text-right tabular-nums">{dash(String(Number(s.transferIn) + Number(s.qrIn)))}</dd>

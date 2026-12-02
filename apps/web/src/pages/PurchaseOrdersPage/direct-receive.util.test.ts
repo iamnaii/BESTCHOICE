@@ -18,8 +18,8 @@ describe('lineToUnits — one table row → quantity units for ตรวจร�
   it('one unit per piece, labelled from the row, cost = the row price', () => {
     const units = [phone, film].flatMap(lineToUnits);
     expect(units.map((u) => `${u.label} · ${u.category} · ฿${u.costPrice}`)).toEqual([
-      'Apple iPhone 17 Pro Deep Blue 256GB #1 · PHONE_NEW · ฿42900',
-      'Apple iPhone 17 Pro Deep Blue 256GB #2 · PHONE_NEW · ฿42900',
+      'Apple iPhone 17 Pro Deep Blue (สีน้ำเงินเข้ม) 256GB #1 · PHONE_NEW · ฿42900',
+      'Apple iPhone 17 Pro Deep Blue (สีน้ำเงินเข้ม) 256GB #2 · PHONE_NEW · ฿42900',
       'ฟิล์มกระจก iPhone 16 - iStar #1 · ACCESSORY · ฿35',
     ]);
     // a phone waits for an explicit ผ่าน/ไม่ผ่าน on its own screen; an accessory line starts counted as received

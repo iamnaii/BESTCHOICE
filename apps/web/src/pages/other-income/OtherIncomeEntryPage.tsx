@@ -21,6 +21,7 @@ import {
 } from '@/lib/icons';
 import Decimal from 'decimal.js';
 import QueryBoundary from '@/components/QueryBoundary';
+import { staffDisplayName } from '@installment/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { useDebounce } from '@/hooks/useDebounce';
 import { formatNumber, formatNumberDecimal } from '@/utils/formatters';
@@ -662,7 +663,7 @@ export default function OtherIncomeEntryPage() {
   const docStatus = loadQuery.data?.status ?? 'DRAFT';
   const errorCount = validationMessages.length;
   const canPost = errorCount === 0 && !needsAttachment && journalIssues.length === 0;
-  const userDisplayName = user?.name || user?.email || 'ผู้ใช้ปัจจุบัน';
+  const userDisplayName = staffDisplayName(user) || user?.email || 'ผู้ใช้ปัจจุบัน';
 
   return (
     <div className="max-w-5xl mx-auto px-0 py-4 md:p-6 pb-6">

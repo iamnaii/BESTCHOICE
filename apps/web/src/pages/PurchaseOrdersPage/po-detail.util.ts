@@ -7,6 +7,7 @@
  * The detail view now shows two independent progress tiles (goods / money) and a single
  * chronological history built only from events that actually carry a timestamp.
  */
+import { staffDisplayName } from '@installment/shared';
 import type { GoodsReceivingRecord, POItem, PurchaseOrder } from './types';
 
 export type HistoryTone = 'info' | 'success' | 'muted' | 'destructive';
@@ -57,7 +58,7 @@ export function poHistory(
       key: 'created-ordered',
       at: po.orderedAt,
       title: 'สร้างและสั่งซื้อ',
-      by: po.createdBy.name,
+      by: staffDisplayName(po.createdBy),
       detail: 'สั่งซื้อทันทีโดยไม่ต้องอนุมัติ',
       tone: 'info',
     });
@@ -66,7 +67,7 @@ export function poHistory(
       key: 'created',
       at: createdAt,
       title: po.status === 'DRAFT' ? 'สร้างใบสั่งซื้อ (รออนุมัติ)' : 'สร้างใบสั่งซื้อ',
-      by: po.createdBy.name,
+      by: staffDisplayName(po.createdBy),
       detail: null,
       tone: 'muted',
     });
@@ -75,13 +76,13 @@ export function poHistory(
         key: 'ordered',
         at: po.orderedAt,
         title: po.approvedBy ? 'อนุมัติและสั่งซื้อ' : 'สั่งซื้อ',
-        by: po.approvedBy?.name ?? po.createdBy.name,
+        by: staffDisplayName(po.approvedBy ?? po.createdBy),
         detail: null,
         tone: 'info',
       });
     } else if (po.status === 'APPROVED' && po.approvedBy) {
       // Legacy two-step rows: approved but never ordered — no approvedAt exists, so no time.
-      events.push({ key: 'approved', at: null, title: 'อนุมัติ', by: po.approvedBy.name, detail: null, tone: 'info' });
+      events.push({ key: 'approved', at: null, title: 'อนุมัติ', by: staffDisplayName(po.approvedBy), detail: null, tone: 'info' });
     }
   }
 
@@ -94,7 +95,7 @@ export function poHistory(
         key: `gr:${gr.id}`,
         at: gr.createdAt,
         title: `รับสินค้า ${gr.grNumber}`,
-        by: gr.receivedBy.name,
+        by: staffDisplayName(gr.receivedBy),
         detail: rejected > 0 ? `ผ่าน ${passed} ชิ้น · ไม่ผ่าน ${rejected} ชิ้น` : `ผ่าน ${passed} ชิ้น`,
         tone: rejected > 0 && passed === 0 ? 'destructive' : 'success',
         receiving: gr,
@@ -110,7 +111,7 @@ export function poHistory(
       key: 'closed-short',
       at: po.closedAt ?? null,
       title: 'ปิดใบ รับไม่ครบ',
-      by: po.closedBy?.name ?? null,
+      by: staffDisplayName(po.closedBy) || null,
       detail: po.closeReason ? `เหตุผล: ${po.closeReason} · ของที่มาทีหลังต้องเปิดใบใหม่` : 'ของที่มาทีหลังต้องเปิดใบใหม่',
       tone: 'muted',
     });

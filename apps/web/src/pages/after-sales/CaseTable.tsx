@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import ScreenTable from '@/components/ui/ScreenTable';
 import { Link } from 'react-router';
 import { Clock } from '@/lib/icons';
@@ -130,7 +131,7 @@ export default function CaseTable({ rows }: CaseTableProps) {
                 </td>
                 <td className="px-3 py-2.5">
                   <div>{dayOf(row.receivedAt)}</div>
-                  <div className="text-xs text-muted-foreground">{row.receivedBy.name}</div>
+                  <div className="text-xs leading-snug text-muted-foreground">{staffDisplayName(row.receivedBy)}</div>
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{costLine(row)}</td>
               </tr>

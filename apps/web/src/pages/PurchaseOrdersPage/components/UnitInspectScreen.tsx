@@ -2,6 +2,7 @@ import { NumberInput } from '@/components/ui/NumberInput';
 import { NativeSelect } from '@/components/ui/native-select';
 import { DeviceDisclosureFields } from '@/components/product/DeviceDisclosureFields';
 import { useId, useRef, useState } from 'react';
+import { colorDisplayName } from '@installment/shared';
 import { AlertTriangle, Camera, Check, ListChecks, ScanLine, Smartphone, X } from '@/lib/icons';
 import { cn } from '@/lib/utils';
 import UsedDeviceDetailsFields from '@/components/product/UsedDeviceDetailsFields';
@@ -46,7 +47,7 @@ export function SpecStrip({ unit, costLabel }: { unit: ReceivingUnitForm; costLa
   const cells: [string, string][] = [
     ['สภาพ', conditionLabel(unit)],
     ['ความจุ', unit.storage || '-'],
-    ['สี', unit.color || '-'],
+    ['สี', colorDisplayName(unit.color) || '-'],
     [costLabel, unit.costPrice && Number(unit.costPrice) > 0 ? `${formatNumber(unit.costPrice)} บาท` : '-'],
   ];
   return (
@@ -54,7 +55,7 @@ export function SpecStrip({ unit, costLabel }: { unit: ReceivingUnitForm; costLa
       {cells.map(([k, v]) => (
         <div key={k}>
           <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{k}</div>
-          <div className="mt-0.5 text-sm font-medium">{v}</div>
+          <div className="mt-0.5 text-sm font-medium leading-snug">{v}</div>
         </div>
       ))}
     </div>

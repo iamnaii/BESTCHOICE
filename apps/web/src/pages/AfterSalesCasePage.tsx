@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -405,7 +406,7 @@ export default function AfterSalesCasePage() {
                   </p>
                   <p className="text-xs leading-snug text-muted-foreground">
                     {data.deviceImei ?? '—'} · {data.branch.name} · รับเรื่องเมื่อ{' '}
-                    {dayTimeOf(data.receivedAt)} โดย {data.receivedBy.name}
+                    {dayTimeOf(data.receivedAt)} โดย {staffDisplayName(data.receivedBy)}
                   </p>
                 </Card>
 

@@ -41,7 +41,7 @@ export interface GoodsReceivingRecord {
   supplierDocType?: SupplierDocType | null;
   supplierDocNumber?: string | null;
   supplierDocDate?: string | null;
-  receivedBy: { id: string; name: string };
+  receivedBy: { id: string; name: string; nickname?: string | null };
   items: GoodsReceivingItem[];
   /** ก้อน 5 — ใบกำกับภาษีของใบรับของ: RECEIVING = เอกสารเดิมเป็นใบกำกับ · LATER = บันทึกภายหลัง · null = ยังไม่มี */
   taxInvoice?: { number: string; date: string; source: 'RECEIVING' | 'LATER' } | null;
@@ -73,11 +73,11 @@ export interface PurchaseOrder {
   bankNameSnapshot?: string | null;
   bankAccountSnapshot?: string | null;
   supplier: { id: string; name: string; contactName: string | null; phone: string; hasVat: boolean };
-  createdBy: { id: string; name: string };
-  approvedBy: { id: string; name: string } | null;
+  createdBy: { id: string; name: string; nickname?: string | null };
+  approvedBy: { id: string; name: string; nickname?: string | null } | null;
   /** ปิดใบ รับไม่ครบ (CLOSED_SHORT — 2026-10-11): ใคร/เมื่อไร/ทำไม — null/ไม่มี = ไม่เคยปิดแบบนี้ */
   closedAt?: string | null;
-  closedBy?: { id: string; name: string } | null;
+  closedBy?: { id: string; name: string; nickname?: string | null } | null;
   closeReason?: string | null;
   items: POItem[];
   _count: { products: number };
@@ -224,10 +224,10 @@ export interface SupplierPayment {
   receivingId: string | null;
   journalEntryId: string | null;
   journalEntryNo: string | null;
-  createdBy: { id: string; name: string } | null;
+  createdBy: { id: string; name: string; nickname?: string | null } | null;
   createdAt: string;
   voidedAt: string | null;
-  voidedBy: { id: string; name: string } | null;
+  voidedBy: { id: string; name: string; nickname?: string | null } | null;
   voidReason: string | null;
   reversalJournalEntryId: string | null;
   reversalJournalEntryNo: string | null;

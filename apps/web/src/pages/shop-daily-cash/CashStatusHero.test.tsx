@@ -118,3 +118,22 @@ describe('CashStatusHero — แถบขั้นตอน 3 ขั้น: เ�
     expect(reached).toMatch(/^ถึงบริษัทแล้ว/);
   });
 });
+
+// ชื่อพนักงาน = "ชื่อ นามสกุล (ชื่อเล่น)" (คำตัดสินเจ้าของ 2 ธ.ค. 2569 · staffDisplayName)
+describe('CashStatusHero — ชื่อผู้ส่งยอด/ผู้รับเงินบนแถบขั้นตอน', () => {
+  it('ผู้ส่งยอดและผู้รับเงินแสดง "ชื่อ นามสกุล (ชื่อเล่น)"', () => {
+    const [sent, received] = renderHero(
+      status({
+        closes: [
+          close({
+            ...confirmed,
+            countedBy: { id: 'u-bm', name: 'ทดลอง ใจดี', nickname: 'ต้น' },
+            confirmedBy: { id: 'u-owner', name: 'สมมุติ ตั้งใจ', nickname: 'ฝน' },
+          }),
+        ],
+      }),
+    );
+    expect(sent).toContain('ทดลอง ใจดี (ต้น)');
+    expect(received).toContain('สมมุติ ตั้งใจ (ฝน)');
+  });
+});

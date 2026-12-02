@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import ScreenTable from '@/components/ui/ScreenTable';
 import { Fragment, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -90,8 +91,8 @@ export default function CashCloseHistory({ branchId, branches }: { branchId: str
                         <td className="px-3 py-3 text-right tabular-nums">{baht(row.countedAmount)}</td>
                         <td className={`px-3 py-3 text-right font-semibold tabular-nums ${varianceTone(row.varianceAmount)}`}>{varianceLabel(row.varianceAmount)}</td>
                         <td className="px-3 py-3 text-right tabular-nums">{row.receivedAmount == null ? <span className="text-muted-foreground">—</span> : baht(row.receivedAmount)}</td>
-                        <td className="px-3 py-3">{row.countedBy.name}</td>
-                        <td className="px-3 py-3">{row.confirmedBy?.name ?? <span className="text-muted-foreground">—</span>}</td>
+                        <td className="px-3 py-3">{staffDisplayName(row.countedBy)}</td>
+                        <td className="px-3 py-3">{staffDisplayName(row.confirmedBy) || <span className="text-muted-foreground">—</span>}</td>
                         <td className="px-4 py-3">
                           <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold leading-snug ${STATUS_TONE[row.status]}`}>{STATUS_LABEL[row.status]}</span>
                           {row.status === 'CONFIRMED' && (
@@ -138,7 +139,7 @@ export default function CashCloseHistory({ branchId, branches }: { branchId: str
                           <td className="px-3 py-3">{row.sourceLabel}</td>
                           <td className="px-3 py-3 text-right font-semibold tabular-nums">{baht(row.amount)}</td>
                           <td className="px-3 py-3">{row.reference}</td>
-                          <td className="px-3 py-3">{row.depositedBy.name}</td>
+                          <td className="px-3 py-3">{staffDisplayName(row.depositedBy)}</td>
                           <td className="px-4 py-3">
                             <EvidenceImageLink path={`/shop-tenders/cash-deposits/${row.id}/slip`} title={`สลิปนำฝาก ${row.branchName}`} />
                             {!row.journalPosted && <div className="mt-0.5 text-xs text-muted-foreground">ไม่ได้ลงบัญชี</div>}
@@ -178,7 +179,7 @@ function CloseDetail({ close }: { close: CashClose }) {
         <div><dt className="inline text-muted-foreground">ลงบัญชี: </dt><dd className="inline">{close.journalPosted ? 'ลงแล้ว' : 'ไม่ได้ลง — ไม่มียอดให้ลง หรือสาขายังไม่ตั้งลิ้นชักเงินสด'}</dd></div>
       )}
       {close.status === 'SENT_BACK' && (
-        <div><dt className="inline text-muted-foreground">ตีกลับโดย: </dt><dd className="inline">{close.sentBackBy?.name ?? '-'} {close.sentBackAt ? dayTimeOf(close.sentBackAt) : ''} — {close.sentBackReason}</dd></div>
+        <div><dt className="inline text-muted-foreground">ตีกลับโดย: </dt><dd className="inline">{staffDisplayName(close.sentBackBy) || '-'} {close.sentBackAt ? dayTimeOf(close.sentBackAt) : ''} — {close.sentBackReason}</dd></div>
       )}
     </dl>
   );

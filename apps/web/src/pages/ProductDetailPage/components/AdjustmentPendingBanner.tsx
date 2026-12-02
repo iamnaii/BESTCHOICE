@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { Link } from 'react-router';
 import { AlertTriangle } from '@/lib/icons';
 import { useAuth } from '@/contexts/AuthContext';
@@ -28,7 +29,7 @@ export default function AdjustmentPendingBanner({ productId, status }: { product
         <div className="font-medium text-warning-strong">เครื่องนี้มีคำขอตัดสินค้ารออนุมัติ — ขาย / จอง / โอนไม่ได้จนกว่าเจ้าของจะพิจารณา</div>
         {row ? (
           <div className="text-xs text-muted-foreground mt-0.5">
-            {row.requestNumber} · {REASON_LABEL[row.reason]} · ขอโดย {row.adjustedBy.name} · {formatDateTime(row.createdAt)} · สถานะก่อนขอ{' '}
+            {row.requestNumber} · {REASON_LABEL[row.reason]} · ขอโดย {staffDisplayName(row.adjustedBy)} · {formatDateTime(row.createdAt)} · สถานะก่อนขอ{' '}
             {productStatusLabel(row.previousStatus)}
             {row.notes ? ` · ${row.notes}` : ''}
           </div>

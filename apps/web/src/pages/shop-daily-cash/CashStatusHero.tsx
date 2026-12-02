@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import { useState } from 'react';
 import { AlertTriangle, Banknote, CheckCircle2, Clock, Lock, Minus, type AppIcon } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
@@ -35,7 +36,7 @@ const PROOF_HINT = 'ฝากธนาคาร = แนบสลิป + เล
 const NOT_SENDER_HINT = 'ผู้รับต้องไม่ใช่คนที่ส่งยอด';
 
 const sentLine = (close: CashClose) =>
-  `ยอดที่ ${close.countedBy.name} ส่ง ${dayTimeOf(close.countedAt)}${close.attemptNo > 1 ? ` (ครั้งที่ ${close.attemptNo})` : ''} · นับได้ ${baht(close.countedAmount)}`;
+  `ยอดที่ ${staffDisplayName(close.countedBy)} ส่ง ${dayTimeOf(close.countedAt)}${close.attemptNo > 1 ? ` (ครั้งที่ ${close.attemptNo})` : ''} · นับได้ ${baht(close.countedAmount)}`;
 
 function VarianceLine({ close, prefix }: { close: CashClose; prefix: string }) {
   if (toSatang(close.varianceAmount) === 0) return <div className="text-[13px] text-muted-foreground">{prefix}ตรงกับยอดที่ต้องมี</div>;
@@ -70,9 +71,9 @@ export default function CashStatusHero({ status, date, isToday, onSend, onConfir
   const Icon = KIND_ICON[kind];
   const zone = `เงินสดหน้าร้าน${isToday ? 'วันนี้' : `วันที่ ${thaiShortDate(date)}`} · ${status.branchName}`;
   const isSender = !!close && close.countedBy.id === permissions.viewerId;
-  const sentStep: StepView | null = close ? { tone: 'done', title: 'ส่งยอดแล้ว', hint: `${close.countedBy.name} · ${timeOf(close.countedAt)}` } : null;
+  const sentStep: StepView | null = close ? { tone: 'done', title: 'ส่งยอดแล้ว', hint: `${staffDisplayName(close.countedBy)} · ${timeOf(close.countedAt)}` } : null;
   const receivedStep: StepView | null = close?.confirmedAt
-    ? { tone: 'done', title: 'รับเงินแล้ว', hint: `${close.confirmedBy?.name ?? '-'} · ${timeOf(close.confirmedAt)}` } : null;
+    ? { tone: 'done', title: 'รับเงินแล้ว', hint: `${staffDisplayName(close.confirmedBy) || '-'} · ${timeOf(close.confirmedAt)}` } : null;
 
   let head = '';
   let amount: number | null = null;
@@ -122,7 +123,7 @@ export default function CashStatusHero({ status, date, isToday, onSend, onConfir
     amount = close.receivedAmount ?? 0;
     body = (
       <>
-        <div className="text-[13px] text-foreground">{close.confirmedBy?.name ?? '-'} รับ {close.confirmedAt ? dayTimeOf(close.confirmedAt) : ''} · ฝากธนาคารแล้วกดบันทึกนำฝาก (แนบสลิป + เลขอ้างอิง)</div>
+        <div className="text-[13px] text-foreground">{staffDisplayName(close.confirmedBy) || '-'} รับ {close.confirmedAt ? dayTimeOf(close.confirmedAt) : ''} · ฝากธนาคารแล้วกดบันทึกนำฝาก (แนบสลิป + เลขอ้างอิง)</div>
         {!safeHolding?.canDeposit && <div className="text-[13px] font-semibold text-foreground">รอ{CONFIRMERS}บันทึกนำฝาก</div>}
       </>
     );
@@ -134,7 +135,7 @@ export default function CashStatusHero({ status, date, isToday, onSend, onConfir
     body = (
       <>
         <div className="text-[13px] text-foreground">
-          {close.countedBy.name} ส่ง {timeOf(close.countedAt)} · {close.confirmedBy?.name ?? '-'} รับ {close.confirmedAt ? timeOf(close.confirmedAt) : ''} ·{' '}
+          {staffDisplayName(close.countedBy)} ส่ง {timeOf(close.countedAt)} · {staffDisplayName(close.confirmedBy) || '-'} รับ {close.confirmedAt ? timeOf(close.confirmedAt) : ''} ·{' '}
           {close.destination ? DESTINATION_LABEL[close.destination] : 'ปิดยอดแล้ว'}{close.destination === 'BRANCH_SAFE' ? ' (นำฝากครบแล้ว)' : ''}
           {close.depositReference && <> · อ้างอิงสลิป {close.depositReference}</>}
           {close.hasDepositSlip && <> · <EvidenceImageLink path={`/shop-tenders/cash-close/${close.id}/deposit-slip`} title={`สลิปฝากเงิน ${close.branchName}`} /></>}
@@ -165,7 +166,7 @@ export default function CashStatusHero({ status, date, isToday, onSend, onConfir
       {pick.resend && sentBack.map((item) => (
         <div key={item.id} role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[13px] leading-snug text-foreground">
           <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-destructive" />
-          <span>ส่งยอดครั้งที่ {item.attemptNo} เวลา {timeOf(item.countedAt)} ({baht(item.countedAmount)}) ถูกตีกลับโดย {item.sentBackBy?.name ?? '-'}: “{item.sentBackReason}”</span>
+          <span>ส่งยอดครั้งที่ {item.attemptNo} เวลา {timeOf(item.countedAt)} ({baht(item.countedAmount)}) ถูกตีกลับโดย {staffDisplayName(item.sentBackBy) || '-'}: “{item.sentBackReason}”</span>
         </div>
       ))}
 
@@ -230,7 +231,7 @@ export default function CashStatusHero({ status, date, isToday, onSend, onConfir
           ))}
           {!pick.resend && sentBack.map((item) => (
             <p key={item.id} className="text-xs leading-snug text-muted-foreground">
-              ส่งยอดครั้งที่ {item.attemptNo} เวลา {timeOf(item.countedAt)} โดย {item.countedBy.name} ({baht(item.countedAmount)}) ถูกตีกลับโดย {item.sentBackBy?.name ?? '-'}: “{item.sentBackReason}”
+              ส่งยอดครั้งที่ {item.attemptNo} เวลา {timeOf(item.countedAt)} โดย {staffDisplayName(item.countedBy)} ({baht(item.countedAmount)}) ถูกตีกลับโดย {staffDisplayName(item.sentBackBy) || '-'}: “{item.sentBackReason}”
             </p>
           ))}
         </div>

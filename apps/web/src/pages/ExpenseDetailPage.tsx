@@ -2,7 +2,7 @@ import ScreenTable from '@/components/ui/ScreenTable';
 import { useEffect, useState } from 'react';
 import PdfPreview from '@/components/PdfPreview';
 import { useAccountingPermissions } from '@/hooks/useAccountingPermissions';
-import { canApproveAccountingDoc } from '@installment/shared';
+import { canApproveAccountingDoc, staffDisplayName } from '@installment/shared';
 import { useNavigate, useParams } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -81,7 +81,7 @@ interface ExpenseDocument {
   totalAmount: string;
   netPayment: string | null;
   branch?: { id: string; name: string } | null;
-  createdBy?: { id: string; name: string } | null;
+  createdBy?: { id: string; name: string; nickname?: string | null } | null;
   createdAt?: string;
   expenseDetail?: { lines: ExpenseLine[] } | null;
   /** R20 — ฉบับที่หน้านี้วาด · ส่งกลับตอนอนุมัติ/ลงบัญชี (`expectedUpdatedAt`) */
@@ -440,13 +440,13 @@ export default function ExpenseDetailPage() {
               ...event,
               action: event.action === 'EXPENSE_VOIDED' ? 'REVERSED' : event.action,
             }))),
-            { userId: doc.createdBy?.id, userName: doc.createdBy?.name, timestamp: doc.createdAt },
+            { userId: doc.createdBy?.id, userName: staffDisplayName(doc.createdBy) || null, timestamp: doc.createdAt },
           )}
-          recorderName={doc.createdBy?.name}
+          recorderName={staffDisplayName(doc.createdBy) || null}
           currentUser={{
             id: user.id,
             role: user.role,
-            name: user.name,
+            name: staffDisplayName(user),
             canReverseOverride: user.canReverseOverride,
           }}
           makerCheckerEnabled={makerCheckerEnabled}

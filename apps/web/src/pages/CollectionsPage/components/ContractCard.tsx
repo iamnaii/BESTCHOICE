@@ -305,21 +305,22 @@ export default function ContractCard({
         {/* Bottom row: assignee · phone | CTAs — bigger, more legible */}
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex items-center gap-2 text-sm text-foreground truncate leading-snug">
+            {/* ชื่อผู้ดูแล "ชื่อ นามสกุล (ชื่อเล่น)" ยาวได้ — ตัดชื่อก่อน (title = ชื่อเต็ม) · เบอร์โทรห้ามถูกตัด */}
             {contract.assignedTo ? (
               <span
-                className="inline-flex items-center gap-1 shrink-0 text-muted-foreground"
+                className="inline-flex min-w-0 items-center gap-1 text-muted-foreground"
                 title={staffDisplayName(contract.assignedTo)}
               >
-                <UserCircle className="size-3.5" />
-                {staffDisplayName(contract.assignedTo)}
+                <UserCircle className="size-3.5 shrink-0" />
+                <span className="min-w-0 truncate">{staffDisplayName(contract.assignedTo)}</span>
               </span>
             ) : (
               <span className="text-muted-foreground italic shrink-0">ยังไม่มอบหมาย</span>
             )}
             {contract.customer.phone && (
               <>
-                <span className="text-border select-none">·</span>
-                <span className="font-mono tabular-nums truncate font-medium">
+                <span className="text-border select-none shrink-0">·</span>
+                <span className="font-mono tabular-nums shrink-0 font-medium">
                   {contract.customer.phone}
                 </span>
               </>

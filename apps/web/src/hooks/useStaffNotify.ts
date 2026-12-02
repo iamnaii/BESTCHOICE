@@ -37,7 +37,9 @@ export interface StaffNotifyCatalogItem {
 
 export interface StaffNotifyUnlinkedUser {
   id: string;
+  /** ชื่อดิบ — จอใช้ staffDisplayName({ name, nickname }) */
   name: string;
+  nickname?: string | null;
   role: string;
   branchName: string | null;
 }

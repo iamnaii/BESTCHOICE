@@ -31,7 +31,7 @@ import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 
 /** ผู้ใช้ที่ JwtAuthGuard แนบให้ (`JwtStrategy.validate`) — เฉพาะฟิลด์ที่ controller นี้อ่าน */
-type AuthedRequest = { user: { id: string; lineId?: string | null; phone?: string | null } };
+type AuthedRequest = { user: { id: string; role?: string; lineId?: string | null; phone?: string | null } };
 
 @ApiTags('Notifications')
 @ApiBearerAuth('JWT')
@@ -85,12 +85,14 @@ export class NotificationsController {
   @Get('logs')
   @Roles('OWNER', 'BRANCH_MANAGER')
   findLogs(
+    @Request() req: AuthedRequest,
     @Query('channel') channel?: string,
     @Query('status') status?: string,
     @Query('relatedId') relatedId?: string,
     @Query('limit') limit?: string,
   ) {
     return this.notificationsService.findLogs({
+      includeShopCards: req.user.role === 'OWNER',
       channel,
       status,
       relatedId,

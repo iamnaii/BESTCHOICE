@@ -5,6 +5,8 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { getIntegrationDef } from '../integrations/integration-registry';
 import { STAFF_EVENT_CATALOG, isStaffEventKey } from './staff-event-catalog';
+import { validShopGroupTargets } from './shop-group-routing';
+import { ShopGroupReports } from './shop-group-reports.service';
 import { StaffLineConfigService } from './staff-line-config.service';
 import { StaffLineLinkService } from './staff-line-link.service';
 import { StaffNotifyRulesService } from './staff-notify-rules.service';
@@ -27,25 +29,30 @@ export class StaffNotifyController {
     private readonly rules: StaffNotifyRulesService,
     private readonly lineConfig: StaffLineConfigService,
     private readonly link: StaffLineLinkService,
+    private readonly shopReports: ShopGroupReports,
   ) {}
 
   @Get('rules')
   async getRules() {
-    const [configured, groupTargets, rules, usage, monthlyCap] = await Promise.all([
+    const [configured, targets, rules, usage, monthlyCap, deliveryIssues] = await Promise.all([
       this.lineConfig.isConfigured(),
       this.lineConfig.groupTargets(),
       this.rules.getEffectiveRules(),
       this.service.usage(),
       this.rules.getMonthlyCap(),
+      this.shopReports.deliveryIssues(),
     ]);
+    const groupTargets = validShopGroupTargets(targets);
     const unlinkedUsers = await this.service.listUnlinkedUsers(rules);
     return {
       configured,
       groupTargets: groupTargets.length,
+      shopGroupLabels: groupTargets.map(id => 'C…' + id.slice(-8)),
+      deliveryIssues,
       webhookUrl: getIntegrationDef('line-staff')?.webhookUrl ?? null,
       usage,
       monthlyCap,
-      catalog: STAFF_EVENT_CATALOG.map((c) => ({ key: c.key, group: c.group, label: c.label, description: c.description, defaults: c.defaults })),
+      catalog: STAFF_EVENT_CATALOG.map((c) => ({ key: c.key, group: c.group, label: c.label, description: c.description, defaults: c.defaults, ...(c.sample.flex && { sampleBubble: c.sample.flex.contents }) })),
       rules,
       unlinkedUsers,
     };

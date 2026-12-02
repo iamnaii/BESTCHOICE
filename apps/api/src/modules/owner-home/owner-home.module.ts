@@ -5,6 +5,7 @@ import { OwnerMoneyService } from './owner-money.service';
 import { OwnerShopService } from './owner-shop.service';
 
 @Module({
+  exports: [OwnerIntakeService],
   controllers: [OwnerHomeController],
   providers: [OwnerIntakeService, OwnerMoneyService, OwnerShopService],
 })

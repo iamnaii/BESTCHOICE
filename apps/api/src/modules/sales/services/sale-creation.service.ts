@@ -216,7 +216,7 @@ export class SaleCreationService {
     if (dto.saleType === 'CASH' || dto.saleType === 'EXTERNAL_FINANCE') {
       if (managed) {
         onDomainCommit(() => this.warrantyNotifier.notify(sale.id));
-        onDomainCommit(async () => { await this.saleCompleted?.notify(sale.id); });
+        onDomainCommit(async () => { void this.saleCompleted?.notify(sale.id).catch(err => this.logger.warn(`แจ้งขายหน้าร้านไม่ได้: ${String(err)}`)); });
       } else {
         void this.warrantyNotifier.notify(sale.id).catch((err) => this.logger.error(`[warranty-line] notify ไม่ถูกเรียก: ${String(err)}`));
         void this.saleCompleted?.notify(sale.id).catch((err) => this.logger.error(`[staff-notify] sale.completed ไม่ถูกเรียก: ${String(err)}`));

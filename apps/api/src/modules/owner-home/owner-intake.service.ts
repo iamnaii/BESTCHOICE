@@ -228,6 +228,17 @@ export class OwnerIntakeService {
     };
   }
 
+  /** Confirmed external device intake. Internal transfers are reported separately on the owner dashboard. */
+  async shopNotificationRows(day: Day, branchIds: string[]): Promise<SourceRead> {
+    if (!branchIds.length) return { rows: [] };
+    const sources = await Promise.all([
+      this.supplierUnits(day, branchIds, true),
+      this.tradeUnits(day, branchIds),
+      this.directStockUnits(day, branchIds),
+    ]);
+    return { rows: sources.flatMap(source => source.rows), incomplete: sources.some(source => source.incomplete) };
+  }
+
   async receivedDevices(periods: DevicePeriods) {
     // All overlapping windows must see the same accepted receipts and trades.
     return this.db.$transaction(

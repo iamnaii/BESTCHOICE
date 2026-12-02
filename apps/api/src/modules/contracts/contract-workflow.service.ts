@@ -1,3 +1,4 @@
+import { recordShopSaleEvent } from '../staff-notify/shop-sale-event';
 import { assertValidContractConsent } from '../pdpa/contract-consent-evidence';
 import { accountingPeriodOf, validatePeriodOpen } from '../../utils/period-lock.util';
 import { hasCrossBranchAccess } from '../auth/branch-access.util';
@@ -36,6 +37,7 @@ import { claimInputVatOnActivation } from '../journal/input-vat/installment-inpu
 import { ProductsService } from '../products/products.service';
 import { closeRepossessionOnSale } from '../repossessions/repossession-resale.util';
 import { ModuleRef } from '@nestjs/core';
+import { SaleCompletedNotifier } from '../staff-notify/sale-completed-notifier.service';
 import { StaffNotifyService } from '../staff-notify/staff-notify.service';
 import { PaymentsService } from '../payments/payments.service';
 import { applyExchangeCreditAfterActivation, type CreditApplier } from './services/exchange-credit-autoapply';
@@ -976,6 +978,7 @@ export class ContractWorkflowService {
       // installment rows (which silently breaks the accrual cron + payment preview).
       // (Was fire-and-forget on this.prisma: not awaited, off-transaction, and a
       // failure left a broken ACTIVE contract behind a fire-and-forget log line.)
+      await recordShopSaleEvent(tx, { contractId: id }, 'SALE', postedAt);
       await this.generateInstallmentSchedules(contract, tx);
       if (execution) await tx.auditLog.create({ data: {
         userId: execution.snapshot.userId, action: 'CONTRACT_ACTIVATED', entity: 'contract', entityId: id,
@@ -1014,7 +1017,12 @@ export class ContractWorkflowService {
       actorId,
     );
     const activated = await this.findOne(id);
-    this.notifyContractActivated(activated);
+    const notifyStaff = async () => {
+      this.notifyContractActivated(activated);
+      await this.moduleRef?.get(SaleCompletedNotifier, { strict: false })?.notifyInstallment(id);
+    };
+    const afterActivation = () => notifyStaff().catch(err => this.logger.warn(`แจ้งกลุ่มหลังเปิดสัญญาไม่ได้: ${String(err)}`));
+    if (currentDomainAccess()) onDomainCommit(async () => { void afterActivation(); }); else void afterActivation();
     return { ...activated, creditApplied };
   }
 

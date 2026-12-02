@@ -135,6 +135,8 @@ describe('ล็อกเครื่องเมื่อรับมัดจ�
   it('แปลงขายจากเครื่องที่ล็อก → SOLD_CASH + lockedProductId ว่าง · ใบใหม่บนเครื่องเดิมหลังคืนสต็อกไม่ชน unique', async () => {
     const product = await seedProduct(); const b = await createBooking(product.id); await pay(b.id);
     const { sale } = await bookings.convertToSale(b.id, { collectBalance: true, paymentMethod: 'CASH' } as any, actor.id, actor);
+    expect((await db.shopSaleEvent.findUniqueOrThrow({ where: { saleId_kind: { saleId: sale.id, kind: 'SALE' } } })).snapshot)
+      .toMatchObject({ receipt: sale.saleNumber, devices: [{ imei: product.imeiSerial }] });
     expect(sale.id).toBeTruthy();
     expect(await productStatus(product.id)).toBe('SOLD_CASH');
     expect((await db.booking.findUniqueOrThrow({ where: { id: b.id } })).lockedProductId).toBeNull();

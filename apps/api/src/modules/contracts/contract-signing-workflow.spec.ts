@@ -193,6 +193,7 @@ describe('Contract Signing & Workflow', () => {
       salesCommission: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'cm-1' }) },
       commissionRule: { findFirst: jest.fn().mockResolvedValue(null) },
       sale: {
+        findUnique: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({ id: 'sale-1' }),
         update: jest.fn().mockResolvedValue({ id: 'sale-1' }),
         // ตอน activate ต้องหาของแถมจากใบขาย (Sale.bundleProductIds) เพื่อตัดสต็อก

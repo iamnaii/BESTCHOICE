@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import * as Sentry from '@sentry/nestjs';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -32,9 +33,9 @@ export class StaffNotifyRulesService {
     return Object.fromEntries(STAFF_EVENT_CATALOG.map((c) => [c.key, { ...c.defaults, roles: [...c.defaults.roles] }])) as StaffNotifyRules;
   }
 
-  async getEffectiveRules(): Promise<StaffNotifyRules> {
+  async getEffectiveRules(client: Pick<Prisma.TransactionClient, 'systemConfig'> = this.prisma): Promise<StaffNotifyRules> {
     const rules = StaffNotifyRulesService.defaults();
-    const row = await this.prisma.systemConfig.findFirst({ where: { key: STAFF_NOTIFY_RULES_KEY, deletedAt: null }, select: { value: true } });
+    const row = await client.systemConfig.findFirst({ where: { key: STAFF_NOTIFY_RULES_KEY, deletedAt: null }, select: { value: true } });
     if (!row) return rules;
     let parsed: unknown;
     try {
@@ -87,12 +88,45 @@ export class StaffNotifyRulesService {
 
   async saveRules(input: unknown, actorId: string): Promise<StaffNotifyRules> {
     const rules = this.validateRules(input);
-    const before = await this.getEffectiveRules();
-    const value = JSON.stringify(rules);
-    await this.prisma.systemConfig.upsert({
-      where: { key: STAFF_NOTIFY_RULES_KEY },
-      create: { key: STAFF_NOTIFY_RULES_KEY, value, label: 'กติกาแจ้งพนักงานทาง LINE (ผู้รับต่อเหตุการณ์)' },
-      update: { value, deletedAt: null },
+    const before = await this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('staff_notify_rules'))`;
+      const previous = await this.getEffectiveRules(tx);
+      const now = new Date();
+      for (const event of ['shop.intake', 'shop.daily', 'shop.sale', 'shop.sale_voided'] as const) {
+        if (previous[event].enabled === rules[event].enabled) continue;
+        if (event === 'shop.intake' || event === 'shop.daily') {
+          const cursor = event === 'shop.intake' ? 'shop_intake_line_cursor' : 'shop_daily_line_cursor';
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${cursor}))`;
+          if (rules[event].enabled) {
+            const key = cursor + '_enabled_since';
+            await tx.systemConfig.upsert({ where: { key }, create: { key, value: now.toISOString() },
+              update: { value: now.toISOString(), deletedAt: null } });
+          } else {
+            await tx.shopReportJob.updateMany({ where: { event, status: 'PENDING' }, data: { status: 'SKIPPED', detail: 'disabled' } });
+          }
+        } else if (rules[event].enabled) {
+          const key = event === 'shop.sale' ? 'shop_sale_line_cursor_enabled_since' : 'shop_sale_voided_line_cursor_enabled_since';
+          await tx.systemConfig.upsert({ where: { key }, create: { key, value: now.toISOString() },
+            update: { value: now.toISOString(), deletedAt: null } });
+        } else {
+          await tx.shopSaleEvent.updateMany({ where: { kind: event === 'shop.sale' ? 'SALE' : 'VOID', status: 'PENDING' },
+            data: { status: 'SKIPPED', detail: 'disabled' } });
+        }
+        if (!rules[event].enabled) {
+          await tx.notificationLog.updateMany({
+            where: { channelKey: 'line-staff', relatedId: { startsWith: `staff:${event}:` },
+              status: { in: ['RETRY_PENDING', 'DELAYED', 'SHOP_QUOTA_PENDING'] } },
+            data: { status: 'CANCELLED', blockReason: 'SHOP_RULE_DISABLED', nextRetryAt: null },
+          });
+        }
+      }
+      const value = JSON.stringify(rules);
+      await tx.systemConfig.upsert({
+        where: { key: STAFF_NOTIFY_RULES_KEY },
+        create: { key: STAFF_NOTIFY_RULES_KEY, value, label: 'กติกาแจ้งพนักงานทาง LINE (ผู้รับต่อเหตุการณ์)' },
+        update: { value, deletedAt: null },
+      });
+      return previous;
     });
     // ผ่าน AuditService หลัง commit → แถวอยู่ใน Merkle chain (database.md · รีวิว M3)
     await this.audit.log({ action: 'STAFF_NOTIFY_RULES_UPDATED', entity: 'system_config', entityId: STAFF_NOTIFY_RULES_KEY, userId: actorId, oldValue: before as unknown as Record<string, unknown>, newValue: rules as unknown as Record<string, unknown> });

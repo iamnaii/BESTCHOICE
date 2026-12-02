@@ -7,6 +7,9 @@ jest.mock('@sentry/nestjs', () => ({ captureException: jest.fn(), captureMessage
 const owner = { id: 'u-owner', role: 'OWNER', branchId: null, name: 'เจ้าของ' };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let service: any, rules: any, lineConfig: any, link: any;
+const groupA = 'C' + '1'.repeat(32);
+const groupB = 'C' + '2'.repeat(32);
+const issue = { event: 'shop.sale', reference: 'S-003', branchId: 'b', reason: 'no_recipients' };
 let controller: StaffNotifyController;
 const RULES = Object.fromEntries(STAFF_EVENT_CATALOG.map((c) => [c.key, c.defaults]));
 
@@ -24,17 +27,19 @@ beforeEach(() => {
     getMonthlyCap: jest.fn().mockResolvedValue(280),
     saveMonthlyCap: jest.fn().mockResolvedValue(500),
   };
-  lineConfig = { isConfigured: jest.fn().mockResolvedValue(true), groupTargets: jest.fn().mockResolvedValue(['G1', 'G2']) };
+  lineConfig = { isConfigured: jest.fn().mockResolvedValue(true), groupTargets: jest.fn().mockResolvedValue([groupA, groupB, groupA, 'U' + '3'.repeat(32), 'bad']) };
   link = { issueCode: jest.fn().mockResolvedValue({ code: '123456', expiresAt: new Date('2026-10-26T03:15:00Z') }), unlink: jest.fn().mockResolvedValue({ ok: true }) };
-  controller = new StaffNotifyController(service, rules, lineConfig, link);
+  controller = new StaffNotifyController(service, rules, lineConfig, link, { deliveryIssues: async () => [issue] } as never);
 });
 
 describe('StaffNotifyController', () => {
   it('C1 GET rules → status, usage, webhook url, catalog with defaults, effective rules, unlinked users', async () => {
     const res = await controller.getRules();
     expect(res).toMatchObject({ configured: true, groupTargets: 2, usage: { used: 12, cap: 280, monthKey: '2026-10' }, monthlyCap: 280 });
+    expect(res.shopGroupLabels).toEqual(['C…11111111', 'C…22222222']);
+    expect(res.deliveryIssues).toEqual([issue]);
     expect(res.webhookUrl).toMatch(/\/api\/webhooks\/line-staff$/);
-    expect(res.catalog).toHaveLength(19);
+    expect(res.catalog).toHaveLength(23);
     expect(res.catalog[0]).toMatchObject({ key: 'recurring_bill', group: 'บิลประจำ', defaults: { roles: ['OWNER', 'ACCOUNTANT'] } });
     expect(res.rules['stock.low']).toEqual(RULES['stock.low']);
     expect(res.unlinkedUsers).toEqual([{ id: 'u2', name: 'สมหญิง', role: 'ACCOUNTANT', branchName: null }]);

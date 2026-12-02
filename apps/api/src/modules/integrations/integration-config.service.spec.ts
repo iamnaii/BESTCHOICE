@@ -88,3 +88,18 @@ describe('IntegrationConfigService — C2 masked round-trip', () => {
     expect(writtenKeys).not.toContain('integration.e-tax.rdPassword');
   });
 });
+
+
+it('respects an explicitly empty staff recipient list even when groups were inherited from the environment', async () => {
+  const env = process.env.LINE_STAFF_NOTIFY_TARGETS;
+  process.env.LINE_STAFF_NOTIFY_TARGETS = 'C' + 'a'.repeat(32);
+  try {
+    const read = jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ value: '' });
+    const service = new IntegrationConfigService({ systemConfig: { findFirst: read } } as never, {} as never);
+    expect(await service.getValue('line-staff', 'notifyTargets')).toBe(process.env.LINE_STAFF_NOTIFY_TARGETS);
+    expect(await service.getValue('line-staff', 'notifyTargets')).toBe('');
+  } finally {
+    if (env === undefined) delete process.env.LINE_STAFF_NOTIFY_TARGETS;
+    else process.env.LINE_STAFF_NOTIFY_TARGETS = env;
+  }
+});

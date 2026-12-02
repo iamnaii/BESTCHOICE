@@ -16,6 +16,13 @@ import { ChatDispatchService } from '../../src/modules/chat-engine/services/chat
 import { OwnerCutoffQuery, OwnerHomeController, OwnerIntakeQuery } from '../../src/modules/owner-home/owner-home.controller';
 import { OwnerShopService } from '../../src/modules/owner-home/owner-shop.service';
 import { OwnerMoneyService } from '../../src/modules/owner-home/owner-money.service';
+import { NotificationStatsService } from '../../src/modules/notifications/services/notification-stats.service';
+import { ShopGroupReports } from '../../src/modules/staff-notify/shop-group-reports.service';
+import { StaffNotifyController } from '../../src/modules/staff-notify/staff-notify.controller';
+import { StaffNotifyService } from '../../src/modules/staff-notify/staff-notify.service';
+import { StaffNotifyRulesService } from '../../src/modules/staff-notify/staff-notify-rules.service';
+import { StaffLineConfigService } from '../../src/modules/staff-notify/staff-line-config.service';
+import { StaffLineLinkService } from '../../src/modules/staff-notify/staff-line-link.service';
 import { OwnerIntakeService } from '../../src/modules/owner-home/owner-intake.service';
 import { seedOwnerIntake } from './preview-owner-intake';
 import { previewShopHome } from './preview-shop-home';
@@ -234,6 +241,7 @@ const revenueReports = new RevenueReportService(db);
 const transactionalReports = new TransactionalReportService(db, new CompanyResolverService(db));
 const companies = new CompanyService(db);
 const shopHome = previewShopHome(db);
+const previewNotificationStats = new NotificationStatsService(db, { checkSmsCredit: async () => ({ configured: false }) } as never);
 const ownerHome = new OwnerHomeController(new OwnerShopService(db), new OwnerMoneyService(db), new OwnerIntakeService(db));
 process.env.SHOP_BASE_URL = `http://localhost:${process.env.CREDIT_PREVIEW_PORT || 5187}`;
 const products = new ProductsService(db);
@@ -363,6 +371,11 @@ class PreviewController {
   }
   @Get('companies') companies() { return companies.findAll(); }
   @Get('companies/public') publicCompanyInfo() { return companyInfo.findPublic(); }
+  @Get('notifications/logs/stats') notificationStats() { return previewNotificationStats.getLogStats(); }
+  @Get('notifications/compliance/stats') complianceStats() { return previewNotificationStats.getComplianceStats(); }
+  @Get('notifications/logs') notificationLogs(@Query('channel') channel?: string, @Query('status') status?: string) {
+    return previewNotificationStats.findLogs({ channel, status });
+  }
   @Get('owner-home') ownerHomeSummary() { return ownerHome.summary(currentActor()); }
   @Get('owner-home/banks') ownerHomeBanks(@Query() query: OwnerCutoffQuery) { return ownerHome.banks(currentActor(), query); }
   @Get('owner-home/profit') ownerHomeProfit(@Query() query: OwnerCutoffQuery) { return ownerHome.profit(currentActor(), query); }
@@ -593,11 +606,13 @@ async function main() {
   const tradeIn = await seedTradeInShop(db, 'LOCAL PREVIEW BRANCH');
   await seedTradeInAppraisal(db);
   await seedPreviewStock(db, tradeIn.user.id);
+  const previewStaffLine = 'U' + '1'.repeat(32);
   const user = await db.user.upsert({
     where: { email: 'preview@test.invalid' },
-    update: {},
+    update: { lineStaffUserId: previewStaffLine },
     create: {
       email: 'preview@test.invalid',
+      lineStaffUserId: previewStaffLine,
       password: 'unused',
       name: 'ผู้ทดสอบ Local',
       role: 'OWNER',
@@ -685,8 +700,30 @@ async function main() {
   const library = previewChatLibrary(db, manager, storageForPreview as StorageService, () => currentActor().id);
   Object.assign(library.router, { dispatch });
   const afterSales = previewAfterSales(db, storageForPreview as StorageService, () => currentActor());
+  const staffRules = new StaffNotifyRulesService(db, new AuditService(db));
+  const staffLine = new StaffLineConfigService({
+    getValue: async (_integration: string, key: string) => {
+      if (key === 'channelToken') return 'local-preview';
+      if (key === 'notifyTargets') return 'C' + '2'.repeat(32);
+      return null;
+    },
+  } as never);
+  const simulatePersonalPush = (recipient: string) => {
+    if (recipient !== previewStaffLine) throw new Error('Local preview only delivers samples to the synthetic owner');
+    return { status: 'SENT' };
+  };
+  class PreviewStaffNotify extends StaffNotifyService {
+    override async sendSample(...args: Parameters<StaffNotifyService['sendSample']>) {
+      const result = await super.sendSample(...args);
+      return { ...result, simulated: true };
+    }
+  }
+  const staffNotify = new PreviewStaffNotify(db, staffRules, staffLine,
+    { send: async (dto: { recipient: string }) => simulatePersonalPush(dto.recipient) } as never,
+    { sendFlexMessage: async (recipient: string) => simulatePersonalPush(recipient) } as never);
+
   const module = await Test.createTestingModule({
-    controllers: [ChatDispatchController, StoreAppointmentsController, AppointmentLinksController, AppointmentPublicController, ChatLibraryController, library.controller, previewChatAnalytics(db,manager,()=>currentActor().id,previewActors.receiver.id), ChatAnalyticsController,
+    controllers: [StaffNotifyController, ChatDispatchController, StoreAppointmentsController, AppointmentLinksController, AppointmentPublicController, ChatLibraryController, library.controller, previewChatAnalytics(db,manager,()=>currentActor().id,previewActors.receiver.id), ChatAnalyticsController,
       ChatServiceRequestController, AfterSalesController, afterSales.controller,
       FacebookCommentsController, facebookComments.controller,
       ChatHandoffController, RoomNotesController, TodosController, ChatFollowUpController, ChatSalesContextController, ChatWorkController, ChatWorkSettingsController, StaffInboxController, previewWorkController(db, manager, () => currentActor().id),
@@ -699,7 +736,13 @@ async function main() {
       GlobalCreditCheckController,
       PreviewController, EmployeeAccessController,
     ],
-    providers: [{ provide: ChatDispatchService, useValue: dispatch }, GeneratedDocumentsService, AccessGeneratedDocumentsBoundaries, ContractSignaturesAccessService, AccessSignaturesBoundaries, AppointmentConfirmationService, StoreAppointmentsService, AppointmentScheduleService, AppointmentLinksService, ChatLibraryService, ChatLibraryDeliveryService, { provide: MessageRouterService, useValue: library.router }, ChatAnalyticsV2Service, ChatSalesAttributionService,
+    providers: [
+      { provide: StaffNotifyService, useValue: staffNotify },
+      { provide: ShopGroupReports, useValue: new ShopGroupReports(db, new OwnerIntakeService(db), staffNotify, staffRules) },
+      { provide: StaffNotifyRulesService, useValue: staffRules },
+      { provide: StaffLineConfigService, useValue: staffLine },
+      { provide: StaffLineLinkService, useValue: {} },
+      { provide: ChatDispatchService, useValue: dispatch }, GeneratedDocumentsService, AccessGeneratedDocumentsBoundaries, ContractSignaturesAccessService, AccessSignaturesBoundaries, AppointmentConfirmationService, StoreAppointmentsService, AppointmentScheduleService, AppointmentLinksService, ChatLibraryService, ChatLibraryDeliveryService, { provide: MessageRouterService, useValue: library.router }, ChatAnalyticsV2Service, ChatSalesAttributionService,
       ChatServiceRequestService, ChatServiceCaseLinkService, ...afterSales.providers,
       FacebookCommentRefreshService, { provide: FacebookCommentIngestService, useValue: facebookComments.ingest }, FacebookCommentWorkService, FacebookCommentReplyService, { provide: FacebookCommentClient, useValue: facebookComments.client },
       ChatHandoffService, NoteMentionService, { provide: StaffMessageService, useValue: Object.assign(Object.create(StaffMessageService.prototype), { prisma: db }) }, ChatSalesDispositionService, TodosService, ChatFollowUpService, ChatSalesContextService, JourneySummaryService, JourneyStateService, ChatWorkQueryService, ChatWorkSettingsService, StaffInboxService, ChatWorkAccessService,
@@ -755,7 +798,6 @@ async function main() {
         '/api/staff-chat/unread-count': { unread: 0 },
         // ป้าย "ตัดสินค้า" บนเมนูข้าง (ก้อน 3 #1677) — preview ไม่มีคำขอตัดสินค้า จึงตอบ 0 แทน 501 ที่ทำให้ด่าน browser errors ล้ม
         '/api/stock-adjustments/pending-count': { total: 0 },
-        '/api/notifications/logs/stats': { total: 0, sent: 0, failed: 0, pending: 0 },
       };
       if (Object.prototype.hasOwnProperty.call(shellData, path)) return res.json(shellData[path]);
     }
@@ -819,7 +861,8 @@ async function main() {
         path,
       ) ||
       /^\/api\/staff-chat\/(handoffs\/[^/]+|follow-ups\/[^/]+|dispatch(?:\/(?:readiness|heartbeat))?|work|work-settings|work-notifications(?:\/[^/]+\/read)?|work-targets\/[^/]+\/[^/]+)$/.test(path) ||
-      path === '/api/staff-chat/ai/settings' || path === '/api/companies/public' || path === '/api/owner-home' || path === '/api/owner-home/intake' || path === '/api/owner-home/banks' || path === '/api/owner-home/profit' || path === '/api/shop-home' || path === '/api/reports/finance-portfolio' ||
+      path === '/api/staff-chat/ai/settings' || path === '/api/companies/public' || (req.method === 'GET' && ['/api/notifications/logs', '/api/notifications/logs/stats', '/api/notifications/compliance/stats'].includes(path)) ||
+      (path === '/api/staff-notify/rules' && ['GET', 'PUT'].includes(req.method)) || (path === '/api/staff-notify/test' && req.method === 'POST') || path === '/api/owner-home' || path === '/api/owner-home/intake' || path === '/api/owner-home/banks' || path === '/api/owner-home/profit' || path === '/api/shop-home' || path === '/api/reports/finance-portfolio' ||
       path === '/api/external-finance/companies' || path === '/api/settings/ui-flags' || path === '/api/branches' || path === '/api/companies' || path === '/api/overdue/pipeline' || path === '/api/purchase-orders/qc-pending' ||
       /^\/api\/dashboard\/(kpis|monthly-trend|status-distribution|branch-comparison|monthly-revenue|top-overdue|aging-summary|watch-list|alerts|staff-performance)$/.test(path) ||
       /^\/api\/reports\/(entity-profit|comparative-pl)$/.test(path)

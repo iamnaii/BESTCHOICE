@@ -1,6 +1,9 @@
 import { BadGatewayException, BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { ShopCardDelivery } from './shop-card-delivery';
+import { isShopCardEvent, shopCardEventFromRelatedId, validShopGroupTargets } from './shop-group-routing';
 import * as Sentry from '@sentry/nestjs';
-import { NotificationCategory } from '@prisma/client';
+import { NotificationCategory, type Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { LineOaService } from '../line-oa/line-oa.service';
@@ -29,6 +32,8 @@ export interface StaffNotifyResult {
   deduped: number;
   failed: number;
   quotaSkipped: number;
+  queued?: number;
+  closed?: number;
 }
 
 const EMPTY = (): StaffNotifyResult => ({ recipients: 0, sent: 0, deduped: 0, failed: 0, quotaSkipped: 0 });
@@ -69,13 +74,35 @@ export class StaffNotifyService {
     private readonly lineConfig: StaffLineConfigService,
     private readonly notifications: NotificationsService,
     private readonly lineOa: LineOaService,
-  ) {}
+  ) {
+    this.shopCards = new ShopCardDelivery(this.prisma, {
+      monthlyCap: () => this.rules.getMonthlyCap(),
+      configured: tx => this.lineConfig.isConfigured(tx),
+      recipients: async (event, branchId, tx) => {
+        const rule = (await this.rules.getEffectiveRules(tx))[event];
+        if (!rule.enabled) return [];
+        return this.resolveRecipients(event, { title: '', lines: [], branchId }, rule, tx);
+      },
+      push: (to, card, retryKey, tx) => this.notifications.transport.sendLineFlexMessage(to, card, STAFF_LINE_CHANNEL_KEY, retryKey, tx),
+    });
+  }
+
+  private readonly shopCards: ShopCardDelivery;
+
+  @Cron('* * * * *', { timeZone: 'Asia/Bangkok' })
+  async processShopRetries() {
+    await this.shopCards.processDue();
+  }
 
   async notify(event: StaffEventKey, payload: StaffEventPayload, now: Date = new Date()): Promise<StaffNotifyResult> {
     const result = EMPTY();
     try {
       const rule = await this.rules.getRule(event);
       if (!rule.enabled) return { ...result, skipped: 'disabled' };
+      if (isShopCardEvent(event) && payload.flex && payload.dedupeKey) {
+        const recipients = await this.resolveRecipients(event, payload, rule);
+        return await this.shopCards.send(event, payload, formatStaffMessage(payload), recipients, now);
+      }
       if (!(await this.lineConfig.isConfigured())) {
         this.warnThrottled('notConfigured', now, `[staff-notify] ข้าม ${event} — ไลน์พนักงานยังไม่ได้ตั้งค่า channelToken (Integration Hub › ไลน์พนักงาน)`);
         return { ...result, skipped: 'not_configured' };
@@ -121,11 +148,11 @@ export class StaffNotifyService {
   }
 
   /** ผู้รับ = ผู้ใช้ที่ active ไม่ถูกลบ ไม่ใช่ผู้ใช้ระบบ ผูก LINE แล้ว ตามบทบาท (+ ผู้รับเพิ่ม) · กรองสาขาเมื่อกติกา branchScoped · + กลุ่ม LINE */
-  async resolveRecipients(event: StaffEventKey, payload: StaffEventPayload, rule: StaffNotifyRule): Promise<StaffRecipient[]> {
+  async resolveRecipients(event: StaffEventKey, payload: StaffEventPayload, rule: StaffNotifyRule, tx?: Prisma.TransactionClient): Promise<StaffRecipient[]> {
     const extra = (payload.extraRecipientUserIds ?? []).filter(Boolean);
     const base = { isActive: true, deletedAt: null, isSystemUser: false, lineStaffUserId: { not: null } };
     const where = extra.length > 0 ? { ...base, OR: [{ role: { in: rule.roles } }, { id: { in: extra } }] } : { ...base, role: { in: rule.roles } };
-    const users = (await this.prisma.user.findMany({
+    const users = (await (tx ?? this.prisma).user.findMany({
       where: where as never,
       select: { id: true, name: true, role: true, branchId: true, lineStaffUserId: true, phone: true },
     })) as Array<{ id: string; name: string; role: string; branchId: string | null; lineStaffUserId: string | null; phone: string | null }>;
@@ -139,11 +166,11 @@ export class StaffNotifyService {
       if (!out.has(u.lineStaffUserId)) out.set(u.lineStaffUserId, { userId: u.id, lineId: u.lineStaffUserId, name: u.name, phone: u.phone });
     }
     if (rule.includeGroup) {
-      for (const lineId of await this.lineConfig.groupTargets()) {
+      const targets = await this.lineConfig.groupTargets(tx);
+      for (const lineId of isShopCardEvent(event) ? validShopGroupTargets(targets) : targets) {
         if (!out.has(lineId)) out.set(lineId, { userId: null, lineId, name: 'กลุ่ม LINE', phone: null });
       }
     }
-    void event;
     return [...out.values()];
   }
 
@@ -163,7 +190,7 @@ export class StaffNotifyService {
   async usage(now: Date = new Date()): Promise<{ used: number; cap: number; monthKey: string }> {
     const { start, monthKey } = bkkMonthStart(now);
     const [used, cap] = await Promise.all([
-      this.prisma.notificationLog.count({ where: { channelKey: STAFF_LINE_CHANNEL_KEY, status: 'SENT', createdAt: { gte: start } } }),
+      this.prisma.notificationLog.count({ where: { channelKey: STAFF_LINE_CHANNEL_KEY, status: 'SENT', OR: [{ sentAt: { gte: start } }, { sentAt: null, createdAt: { gte: start } }] } }),
       this.rules.getMonthlyCap(),
     ]);
     return { used, cap, monthKey };
@@ -215,14 +242,17 @@ export class StaffNotifyService {
 
   private async alreadySent(lineId: string, relatedId: string, since: Date): Promise<boolean> {
     const hit = await this.prisma.notificationLog.findFirst({
-      where: { channelKey: STAFF_LINE_CHANNEL_KEY, recipient: lineId, relatedId, status: 'SENT', createdAt: { gte: since } },
+      where: { channelKey: STAFF_LINE_CHANNEL_KEY, recipient: lineId, relatedId, status: shopCardEventFromRelatedId(relatedId)
+        ? { in: ['SENT', 'RETRY_PENDING'] } : 'SENT', createdAt: { gte: since } },
       select: { id: true },
     });
     return !!hit;
   }
 
   private async deliver(r: StaffRecipient, payload: StaffEventPayload, relatedId: string, now: Date, opts: { noRetry?: boolean } = {}): Promise<void> {
-    if (payload.flex) {
+    // SHOP alerts retain the normal dispatch queue, including retries with the original card.
+    const isShopCard = !!shopCardEventFromRelatedId(relatedId);
+    if (payload.flex && !isShopCard) {
       const flex = { type: 'flex', altText: payload.flex.altText, contents: payload.flex.contents } as unknown as FlexMessagePayload;
       try {
         await this.lineOa.sendFlexMessage(r.lineId, flex, STAFF_LINE_CHANNEL_KEY);
@@ -237,8 +267,8 @@ export class StaffNotifyService {
       }
       return;
     }
-    const res = await this.notifications.send({
-      channel: 'LINE',
+    const dto = {
+      channel: 'LINE' as const,
       channelKey: STAFF_LINE_CHANNEL_KEY,
       recipient: r.lineId,
       message: formatStaffMessage(payload),
@@ -246,7 +276,10 @@ export class StaffNotifyService {
       category: NotificationCategory.STAFF,
       ...(payload.smsFallback && r.phone ? { fallbackPhone: r.phone } : {}),
       ...(opts.noRetry ? { noRetry: true } : {}),
-    });
+    };
+    const res = payload.flex
+      ? await this.notifications.send(dto, { lineFlex: { type: 'flex', altText: payload.flex.altText, contents: payload.flex.contents as FlexMessagePayload['contents'] } })
+      : await this.notifications.send(dto);
     // NotificationsService คืน FAILED แทนการ throw — นับเป็นล้ม ไม่ใช่ส่งแล้ว (รีวิว I2)
     if (res && res.status !== 'SENT') throw new Error(`ส่งไม่สำเร็จ (${res.status}${res.errorMsg ? `: ${res.errorMsg}` : ''})`);
   }

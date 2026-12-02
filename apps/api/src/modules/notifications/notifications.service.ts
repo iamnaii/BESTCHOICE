@@ -149,7 +149,7 @@ export class NotificationsService {
   // NOTIFICATION LOGS / STATS (→ stats)
   // ============================================================
 
-  findLogs(filters: { channel?: string; status?: string; relatedId?: string; limit?: number }) {
+  findLogs(filters: { includeShopCards?: boolean; channel?: string; status?: string; relatedId?: string; limit?: number }) {
     return this.stats.findLogs(filters);
   }
 

@@ -277,6 +277,7 @@ describe('BookingsService', () => {
     };
 
     const txSale = {
+      findUnique: jest.fn().mockResolvedValue(null),
       create: jest.fn((args) =>
         Promise.resolve({ id: 'sale-new', saleNumber: 'SL000123', ...args.data }),
       ),

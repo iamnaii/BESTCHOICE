@@ -27,6 +27,7 @@ import {
   notSentFields,
   notSentOutcome,
 } from '../send-outcome';
+import { SHOP_DELIVERY_SUBJECT, shopCardEventFromRelatedId } from '../../staff-notify/shop-group-routing';
 import { NotificationTransportService } from './notification-transport.service';
 
 /**
@@ -35,6 +36,7 @@ import { NotificationTransportService } from './notification-transport.service';
  * ผู้เรียกต้องระบุตรง ๆ (ค่าเริ่มต้น = ระบบส่งเอง ⇒ ผู้ส่งอัตโนมัติตัวใหม่ที่ลืมระบุถูกระงับไว้ก่อน)
  */
 export interface DispatchOptions {
+  lineFlex?: FlexMessagePayload;
   manual?: boolean;
   /** ข้อความแจ้งล็อก/ปลดล็อกเครื่อง — ไม่ถูกระงับช่วงผ่อนผัน (`LEGACY_LINK_GRACE_EXEMPT` · รอบ 3 M5) */
   legacyGraceExempt?: boolean;
@@ -146,6 +148,7 @@ export class NotificationDispatchService {
             recipient: dto.recipient,
             subject: dto.subject,
             message: dto.message,
+            ...(opts.lineFlex && blockedStatus === 'DELAYED' ? { retryFlexJson: opts.lineFlex as unknown as Prisma.InputJsonValue } : {}),
             status: blockedStatus,
             relatedId: dto.relatedId,
             customerId: dto.customerId ?? null,
@@ -183,11 +186,15 @@ export class NotificationDispatchService {
     let sentAt: Date | null = null;
     let externalId: string | null = null;
     let retryCount = 0;
-    const maxRetries = 2;
+    // Preview pushes to the owner's linked account are single attempts. Each deliberate
+    // button press is independent and must not create duplicates after an ambiguous timeout.
+    const shopSample = dto.noRetry && channelKey === 'line-staff' && !!shopCardEventFromRelatedId(dto.relatedId ?? null);
+    const maxRetries = shopSample ? 0 : 2;
 
     const attemptSend = async (): Promise<void> => {
       if (dto.channel === 'LINE') {
-        await this.transport.sendLine(dto.recipient, messageToSend, channelKey);
+        if (opts.lineFlex) await this.transport.sendLineFlexMessage(dto.recipient, opts.lineFlex, channelKey);
+        else await this.transport.sendLine(dto.recipient, messageToSend, channelKey);
       } else if (dto.channel === 'SMS') {
         const messageId = await this.transport.sendSms(dto.recipient, messageToSend);
         if (messageId) externalId = messageId;
@@ -247,6 +254,7 @@ export class NotificationDispatchService {
         // Persist the prefixed message so audit trail matches what was
         // actually delivered to the customer.
         message: messageToSend,
+        ...(opts.lineFlex && status === 'FAILED' && !dto.noRetry ? { retryFlexJson: opts.lineFlex as unknown as Prisma.InputJsonValue } : {}),
         status,
         relatedId: dto.relatedId,
         customerId: dto.customerId ?? null,
@@ -599,15 +607,15 @@ export class NotificationDispatchService {
       data: { status: 'FAILED', errorMsg: 'Orphaned retry record — no nextRetryAt set' },
     });
 
-    // Expire DELAYED rows older than 24h to FAILED. Without this they would
-    // orphan silently in DELAYED forever (the findMany below filters by
-    // createdAt >= 24h ago, so old rows would never re-enter the queue).
+    // Expire both legacy queue states before the 24-hour selection window drops them.
+    // Shop snapshots track the first LINE request separately from time spent waiting for quota.
     const retryWindowCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
     await this.prisma.notificationLog.updateMany({
-      where: { status: 'DELAYED', createdAt: { lt: retryWindowCutoff } },
+      where: { status: { in: ['DELAYED', 'RETRY_PENDING'] }, createdAt: { lt: retryWindowCutoff },
+        OR: [{ subject: null }, { subject: { not: SHOP_DELIVERY_SUBJECT } }] },
       data: {
         status: 'FAILED',
-        errorMsg: 'retry window expired (>24h DELAYED)',
+        errorMsg: 'retry window expired (>24h)',
         nextRetryAt: null,
       },
     });
@@ -617,6 +625,7 @@ export class NotificationDispatchService {
         status: { in: ['RETRY_PENDING', 'DELAYED'] },
         nextRetryAt: { lte: now },
         createdAt: { gte: retryWindowCutoff },
+        OR: [{ subject: null }, { subject: { not: SHOP_DELIVERY_SUBJECT } }],
       },
       orderBy: { nextRetryAt: 'asc' },
       take: 50, // Process max 50 per batch to avoid blocking
@@ -626,7 +635,17 @@ export class NotificationDispatchService {
     let failed = 0;
 
     for (const notification of pendingRetries) {
-      const cancelAware = notification.subject === 'CONTRACT_DOCUMENTS_READY';
+      // Before shop snapshots existed, a failed push had no persisted LINE retry key or
+      // recipient identity. Replaying an ambiguous request could duplicate or disclose an IMEI.
+      if (notification.channelKey === 'line-staff' && shopCardEventFromRelatedId(notification.relatedId)) {
+        await this.prisma.notificationLog.updateMany({
+          where: { id: notification.id, status: { in: ['RETRY_PENDING', 'DELAYED'] } },
+          data: { status: 'FAILED', nextRetryAt: null, errorMsg: 'รายการเดิมไม่มีหลักฐานสิทธิ์ผู้รับและรหัสส่งซ้ำ' },
+        });
+        failed++;
+        continue;
+      }
+      const cancelAware = notification.subject === 'CONTRACT_DOCUMENTS_READY' || !!notification.retryFlexJson;
       // Re-check compliance for DELAYED items (was blocked due to time window).
       // If still outside hours, re-schedule; if now blocked for a different
       // reason (e.g. consent revoked), mark BLOCKED and stop retrying.
@@ -682,7 +701,11 @@ export class NotificationDispatchService {
           // the same OA the message was meant for. Falls back to line-finance
           // for legacy logs created before channel_key was added.
           const channelKey = (notification.channelKey as LineChannelKey) ?? 'line-finance';
-          await this.transport.sendLine(notification.recipient, notification.message, channelKey);
+          if (notification.retryFlexJson) {
+            await this.transport.sendLineFlexMessage(notification.recipient, notification.retryFlexJson as unknown as FlexMessagePayload, channelKey);
+          } else {
+            await this.transport.sendLine(notification.recipient, notification.message, channelKey);
+          }
         } else if (notification.channel === 'SMS') {
           await this.transport.sendSms(notification.recipient, notification.message);
         }

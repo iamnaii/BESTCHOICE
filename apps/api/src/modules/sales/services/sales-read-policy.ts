@@ -43,7 +43,7 @@ export function projectSaleForActor<T extends {
   const earnedAmount = new Prisma.Decimal(String(sale.netAmount ?? 0)).plus(String(sale.shopSaleAdjustment ?? 0));
   const profit = sale.costSnapshot && giftCostSnapshot != null
     ? earnedAmount.minus(String(sale.costSnapshot.mainProductCost)).minus(String(giftCostSnapshot)) : null;
-  if (actor.role === 'OWNER' && currentDomainAccess()) return { ...saleFields, pendingTransfer, giftCostSnapshot, earnedAmount, profit, costPriceSnapshot: sale.costSnapshot?.mainProductCost ?? null, customer: actor.role === 'SALES' && sale.customer.nationalId ? { ...sale.customer, nationalId: maskNationalId(sale.customer.nationalId) } : sale.customer };
+  if (actor.role === 'OWNER' && currentDomainAccess()) return { ...saleFields, pendingTransfer, giftCostSnapshot, earnedAmount, profit, costPriceSnapshot: sale.costSnapshot?.mainProductCost ?? null };
   const productWithoutCost = { ...sale.product };
   delete productWithoutCost.costPrice;
   const customer = actor.role === 'SALES' && sale.customer.nationalId

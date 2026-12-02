@@ -190,7 +190,7 @@ export class SalesQueryService {
     summary.billCount += history.length;
     for (const bill of history) {
       summary.totalAmount = add(summary.totalAmount, bill.earnedAmount);
-      summary.totalProfit = add(summary.totalProfit, bill.profit);
+      if (summary.totalProfit != null) summary.totalProfit = add(summary.totalProfit, bill.profit);
       const group = { CASH: 'cash', INSTALLMENT: 'installment', EXTERNAL_FINANCE: 'finance' } as const;
       summary.totalDiscount = add(summary.totalDiscount, bill.discount);
       for (const { channel, amount } of bill.channels) {

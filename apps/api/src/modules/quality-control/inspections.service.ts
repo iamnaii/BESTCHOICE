@@ -95,7 +95,7 @@ export class InspectionsService {
       orderBy: { createdAt: 'desc' },
       include: {
         template: { select: { id: true, name: true } },
-        inspector: { select: { id: true, name: true } },
+        inspector: { select: { id: true, name: true, nickname: true } },
         products: { select: { id: true, name: true, brand: true, model: true, imeiSerial: true } },
       },
     });
@@ -106,7 +106,7 @@ export class InspectionsService {
       where: { id },
       include: {
         template: { include: { items: { where: { deletedAt: null }, orderBy: { sortOrder: 'asc' } } } },
-        inspector: { select: { id: true, name: true } },
+        inspector: { select: { id: true, name: true, nickname: true } },
         products: { select: { id: true, name: true, brand: true, model: true, imeiSerial: true } },
         results: { include: { templateItem: true } },
       },

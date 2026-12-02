@@ -11,7 +11,7 @@ export interface KpiResult {
   promisedCount: number;
   promiseKeptRate7d: number;
   avgCollectorWorkload: number;
-  collectorWorkload?: Array<{ userId: string; name: string; count: number }>;
+  collectorWorkload?: Array<{ userId: string; name: string; nickname: string | null; count: number }>;
 }
 
 @Injectable()
@@ -176,17 +176,18 @@ export class OverdueKpiService {
               },
               deletedAt: null,
             },
-            select: { id: true, name: true },
+            select: { id: true, name: true, nickname: true },
           })
         : [];
 
-    const collectorWorkload: Array<{ userId: string; name: string; count: number }> =
+    const collectorWorkload: Array<{ userId: string; name: string; nickname: string | null; count: number }> =
       params.userRole === 'OWNER'
         ? workloadBuckets
             .filter((b): b is typeof b & { assignedToId: string } => b.assignedToId !== null)
             .map((b) => ({
               userId: b.assignedToId,
               name: workloadWithNames.find((u) => u.id === b.assignedToId)?.name ?? '(unknown)',
+              nickname: workloadWithNames.find((u) => u.id === b.assignedToId)?.nickname ?? null,
               count: b._count._all,
             }))
             .sort((a, b) => b.count - a.count)

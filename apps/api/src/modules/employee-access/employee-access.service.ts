@@ -33,6 +33,7 @@ const LEGACY_GRANT_KEYS = ['accounting_permissions', 'payment_approval_permissio
 const STAFF_SELECT = {
   id: true,
   name: true,
+  nickname: true,
   email: true,
   role: true,
   branchId: true,

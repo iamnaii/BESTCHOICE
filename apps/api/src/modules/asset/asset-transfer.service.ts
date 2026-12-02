@@ -276,7 +276,7 @@ export class AssetTransferService {
               branchId: true,
             },
           },
-          transferredBy: { select: { id: true, name: true } },
+          transferredBy: { select: { id: true, name: true, nickname: true } },
         },
       }),
       this.prisma.assetTransferHistory.count({ where }),

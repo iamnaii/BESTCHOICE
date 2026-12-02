@@ -1,6 +1,6 @@
 import { thaiBahtText as numberToThaiText } from '../../../utils/thai-baht-text.util';
 import { fmtDateShort, fmtMoney, escapeHtml, formatAddress } from '../../../utils/document-format.util';
-import { paperSpacingScript, PAPER_SPACING_CSS } from '@installment/shared';
+import { paperSpacingScript, PAPER_SPACING_CSS, staffDisplayName } from '@installment/shared';
 import { TRANSACTION_PAGE_CSS, transactionDocumentCss } from '@installment/shared';
 import { embeddedDocumentFonts } from '../../../assets/fonts/document-fonts';
 import {
@@ -18,8 +18,8 @@ import { PrismaService } from '../../../prisma/prisma.service';
 type AssetWithRelations = Prisma.FixedAssetGetPayload<{
   include: {
     branch: { select: { id: true; name: true } };
-    createdBy: { select: { id: true; name: true; email: true } };
-    postedBy: { select: { id: true; name: true } };
+    createdBy: { select: { id: true; name: true; nickname: true; email: true } };
+    postedBy: { select: { id: true; name: true; nickname: true } };
   };
 }>;
 
@@ -44,8 +44,8 @@ export class AssetReceiptPdfService {
       where: { id, deletedAt: null },
       include: {
         branch: { select: { id: true, name: true } },
-        createdBy: { select: { id: true, name: true, email: true } },
-        postedBy: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true, nickname: true, email: true } },
+        postedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
     if (!asset) throw new NotFoundException('ไม่พบสินทรัพย์');
@@ -130,11 +130,11 @@ export class AssetReceiptPdfService {
       branchName: escapeHtml(asset.branch?.name),
       taxInvoiceNo: escapeHtml(asset.taxInvoiceNo),
       note: escapeHtml(asset.note),
-      preparerName: escapeHtml(asset.createdBy?.name) || 'ระบบ',
+      preparerName: escapeHtml(staffDisplayName(asset.createdBy)) || 'ระบบ',
       preparerSignName:
         escapeHtml((asset.createdBy?.name || '').split(/\s+/)[0]) || 'ระบบ',
       preparerEmail: escapeHtml(asset.createdBy?.email),
-      approverName: escapeHtml(asset.postedBy?.name),
+      approverName: escapeHtml(staffDisplayName(asset.postedBy)),
     };
 
     const basePrice = Number(asset.basePrice);

@@ -5,7 +5,7 @@ import { downloadProtectedDocument } from '@/lib/document-download';
 import { queryErrorMessage } from '@/lib/query-error-message';
 import { contractBalances } from '@/lib/contract-balances';
 import type { SignatureRequirements } from '@installment/shared';
-import { BLACKLIST_ERROR_CODE } from '@installment/shared';
+import { BLACKLIST_ERROR_CODE, colorDisplayName, staffDisplayName } from '@installment/shared';
 import { isAxiosError } from 'axios';
 import BlacklistOverrideDialog from '@/components/contract/BlacklistOverrideDialog';
 import type { BlacklistReason } from '@installment/shared';
@@ -132,8 +132,8 @@ interface ContractDetail {
   /** ของแถม (อุปกรณ์เสริม) ของสัญญา — จองตอนสร้าง ตัดสต๊อกตอนเปิดใช้ */
   bundleProducts?: ContractBundleRow[];
   branch: { id: string; name: string };
-  salesperson: { id: string; name: string };
-  reviewedBy: { id: string; name: string } | null;
+  salesperson: { id: string; name: string; nickname?: string | null };
+  reviewedBy: { id: string; name: string; nickname?: string | null } | null;
   interestConfig: { id: string; name: string; storeCommissionPct?: string; vatPct?: string } | null;
   creditBalance: string | null;
   dunningStage: string | null;
@@ -996,7 +996,7 @@ export default function ContractDetailPage() {
           <div className="text-sm text-destructive mt-1">เหตุผล: {contract.reviewNotes}</div>
           {contract.reviewedBy && (
             <div className="text-xs text-muted-foreground mt-1">
-              โดย: {contract.reviewedBy.name} |{' '}
+              โดย: {staffDisplayName(contract.reviewedBy)} |{' '}
               {contract.reviewedAt && formatDateMedium(contract.reviewedAt)}
             </div>
           )}
@@ -1327,7 +1327,7 @@ export default function ContractDetailPage() {
                   }
                 />
                 <Info label="สาขา" value={contract.branch.name} />
-                <Info label="พนักงานขาย" value={contract.salesperson.name} />
+                <Info label="พนักงานขาย" value={staffDisplayName(contract.salesperson)} />
                 <Info label="วันที่สร้าง" value={formatDateMedium(contract.createdAt)} />
                 {contract.notes && <Info label="หมายเหตุ" value={contract.notes} />}
               </div>
@@ -1412,7 +1412,7 @@ export default function ContractDetailPage() {
             <div className="grid grid-cols-2 gap-3">
               <Info label="สินค้า" value={`${contract.product.brand} ${contract.product.model}`} />
               <Info label="ชื่อ" value={contract.product.name} />
-              {contract.product.color && <Info label="สี" value={contract.product.color} />}
+              {contract.product.color && <Info label="สี" value={colorDisplayName(contract.product.color)} />}
               {contract.product.storage && <Info label="ความจุ" value={contract.product.storage} />}
               {contract.product.serialNumber && (
                 <Info label="S/N" value={contract.product.serialNumber} />

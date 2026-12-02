@@ -13,6 +13,7 @@ import { completedSaleSql } from '../sales/services/completed-sale-policy';
 import type { StaffEventPayload } from './staff-event-catalog';
 import { StaffNotifyService } from './staff-notify.service';
 import { StaffNotifyRulesService } from './staff-notify-rules.service';
+import { staffDisplayName } from '@installment/shared';
 
 const MINUTE = 60_000;
 const intakeSource = { SUPPLIER: 'รับจากผู้จัดจำหน่าย', TRADE_IN: 'รับซื้อ / เทิร์น', DIRECT_STOCK: 'เพิ่มเข้าสต๊อกโดยตรง', TRANSFER: 'รับโอน' };
@@ -101,17 +102,17 @@ export class ShopGroupReports {
       const documentId = first.id.split(':')[1];
       if (first.source === 'SUPPLIER') {
         const receipt = await tx.goodsReceiving.findUnique({ where: { id: documentId }, select: {
-          receivedBy: { select: { name: true } },
+          receivedBy: { select: { name: true, nickname: true } },
           items: { where: { deletedAt: null, status: 'PASS' }, select: { productId: true, imeiSerial: true } },
         } });
         for (const item of receipt?.items ?? []) {
           if (item.productId && item.imeiSerial?.trim()) receiptImeis.set(item.productId, item.imeiSerial.trim());
         }
-        if (receipt) receiver = `ผู้รับเข้า ${receipt.receivedBy.name}`;
+        if (receipt) receiver = `ผู้รับเข้า ${staffDisplayName(receipt.receivedBy)}`;
       } else if (first.source === 'TRADE_IN') {
-        const trade = await tx.tradeIn.findUnique({ where: { id: documentId }, select: { imei: true, idCardVerifiedBy: { select: { name: true } } } });
+        const trade = await tx.tradeIn.findUnique({ where: { id: documentId }, select: { imei: true, idCardVerifiedBy: { select: { name: true, nickname: true } } } });
         if (trade?.imei?.trim()) receiptImeis.set(first.productId, trade.imei.trim());
-        if (trade?.idCardVerifiedBy) receiver = `ผู้รับซื้อ ${trade.idCardVerifiedBy.name}`;
+        if (trade?.idCardVerifiedBy) receiver = `ผู้รับซื้อ ${staffDisplayName(trade.idCardVerifiedBy)}`;
       }
       // Fixed ordering makes page keys repeatable across overlapping polling windows.
       const devices = batch.sort((a, b) => a.productId.localeCompare(b.productId)).map(row => ({

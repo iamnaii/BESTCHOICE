@@ -60,7 +60,7 @@ describe('payment approval settings', () => {
     expect(db.user.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ isActive: true, deletedAt: null, isSystemUser: false }),
-        select: { id: true, name: true, role: true },
+        select: { id: true, name: true, nickname: true, role: true },
       }),
     );
   });

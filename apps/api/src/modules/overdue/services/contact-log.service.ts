@@ -63,7 +63,7 @@ export class ContactLogService {
         notes: dto.notes,
       },
       include: {
-        caller: { select: { id: true, name: true } },
+        caller: { select: { id: true, name: true, nickname: true } },
         contract: {
           select: { contractNumber: true, customer: { select: { name: true } } },
         },
@@ -324,7 +324,7 @@ export class ContactLogService {
           // voiceMemoTier).
           voiceMemoUrl: dto.voiceMemoUrl ?? null,
         },
-        include: { caller: { select: { id: true, name: true } } },
+        include: { caller: { select: { id: true, name: true, nickname: true } } },
       }),
       this.prisma.contract.update({
         where: { id: contractId },

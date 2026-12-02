@@ -106,6 +106,26 @@ describe('poHistory', () => {
     expect(bare[0]).toMatchObject({ key: 'closed-short', at: null, by: null });
   });
 
+  // ชื่อพนักงานบนประวัติ = "ชื่อ นามสกุล (ชื่อเล่น)" (คำตัดสินเจ้าของ 2 ธ.ค. 2569 · staffDisplayName)
+  it('shows staff as "ชื่อ นามสกุล (ชื่อเล่น)" on every history event', () => {
+    const maker = { id: 'u-mk', name: 'ทดลอง ใจดี', nickname: 'ต้น' };
+    const checker = { id: 'u-ck', name: 'สมมุติ ตั้งใจ', nickname: 'ฝน' };
+    const h = poHistory(
+      {
+        status: 'CLOSED_SHORT', orderDate: '2026-09-06', createdAt: '2026-09-06T13:41:00.000Z', orderedAt: '2026-09-06T13:55:00.000Z',
+        createdBy: maker, approvedBy: checker,
+        closedAt: '2026-10-11T04:20:00.000Z', closedBy: checker, closeReason: null,
+      },
+      [gr({ receivedBy: maker })],
+    );
+    expect(h.map((e) => [e.key, e.by])).toEqual([
+      ['closed-short', 'สมมุติ ตั้งใจ (ฝน)'],
+      ['gr:gr1', 'ทดลอง ใจดี (ต้น)'],
+      ['ordered', 'สมมุติ ตั้งใจ (ฝน)'],
+      ['created', 'ทดลอง ใจดี (ต้น)'],
+    ]);
+  });
+
   it('falls back to orderDate when the API sends no createdAt', () => {
     const h = poHistory({ status: 'ORDERED', orderDate: '2026-09-06', orderedAt: '2026-09-06T15:31:02.000Z', createdBy: owner, approvedBy: null });
     // orderDate (midnight) is far from orderedAt → not collapsed, but nothing crashes

@@ -149,7 +149,7 @@ export class TaxReportService {
       where: { id, deletedAt: null },
       include: {
         company: true,
-        filedBy: { select: { id: true, name: true } },
+        filedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
 

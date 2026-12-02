@@ -209,3 +209,16 @@ describe('ส่งออก Excel — ช่องประกันถึง�
     expect(exportedRows()[0]?.warranty).toBe(formatDateShort('2027-03-01T00:00:00.000Z'));
   });
 });
+
+describe('ส่งออก Excel — คอลัมน์ผู้ดูแล "ชื่อ นามสกุล (ชื่อเล่น)"', () => {
+  it('แท็บผู้สนใจ: ผู้ดูแลมีชื่อเล่นในวงเล็บ · ไม่มีผู้ดูแลเป็น "-"', async () => {
+    respondWith([
+      prospectRow({ id: 'p1', assignedTo: { id: 'u1', name: 'พนักงาน ทดสอบ', nickname: 'ต้น' } }),
+      prospectRow({ id: 'p2', assignedTo: null }),
+    ]);
+    await exportCustomers({ view: 'prospects', params: { view: 'prospects' }, flags: FLAGS });
+
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(exportedRows().map((row) => row.assignee)).toEqual(['พนักงาน ทดสอบ (ต้น)', '-']);
+  });
+});

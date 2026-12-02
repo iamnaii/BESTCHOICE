@@ -124,3 +124,17 @@ describe('ConversationItem — ป้าย "ยกเลิกผูกแล�
     expect(screen.queryByText('ยังไม่ยืนยันตัวตน')).toBeNull();
   });
 });
+
+describe('ConversationItem — ผู้ดูแลห้อง (ช่องแคบ)', () => {
+  it('แสดง "ชื่อต้น (ชื่อเล่น)" · ชื่อเต็ม "ชื่อ นามสกุล (ชื่อเล่น)" อยู่ใน title', () => {
+    renderRow(room({ assignedTo: { id: 's-1', name: 'ปวีณา สุขใจ', nickname: 'แนน' } }));
+    const chip = screen.getByText('ปวีณา (แนน)');
+    expect(chip).toHaveAttribute('title', 'ปวีณา สุขใจ (แนน)');
+    expect(screen.queryByText('ปวีณา สุขใจ (แนน)')).toBeNull();
+  });
+
+  it('ไม่มีชื่อเล่น → ชื่อต้นอย่างเดียว · title = ชื่อเต็ม', () => {
+    renderRow(room({ assignedTo: { id: 's-2', name: 'อนุชา แสงทอง', nickname: null } }));
+    expect(screen.getByText('อนุชา')).toHaveAttribute('title', 'อนุชา แสงทอง');
+  });
+});

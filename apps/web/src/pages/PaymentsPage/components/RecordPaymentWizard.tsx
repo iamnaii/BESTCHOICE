@@ -1272,7 +1272,7 @@ export function RecordPaymentWizard({
                     <div>
                       <span className="text-muted-foreground leading-snug">ผู้บันทึก</span>
                       <div className="font-medium text-foreground leading-snug">
-                        {user?.name ?? '—'}
+                        {user?.displayName || '—'}
                       </div>
                     </div>
                     <div>

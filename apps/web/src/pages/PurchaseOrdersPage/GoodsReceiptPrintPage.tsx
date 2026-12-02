@@ -9,6 +9,7 @@ import { printDocument } from '@/lib/print-document';
 // accounting document (spec red line: purchasing stays JE-free).
 
 import { useEffect } from 'react';
+import { colorDisplayName, staffDisplayName } from '@installment/shared';
 import { useParams, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Printer } from '@/lib/icons';
@@ -50,7 +51,7 @@ interface GRDoc {
   supplierDocNumber?: string | null;
   supplierDocDate?: string | null;
   po: { id: string; poNumber: string; supplier: { id: string; name: string } };
-  receivedBy: { id: string; name: string };
+  receivedBy: { id: string; name: string; nickname?: string | null };
   items: GRItem[];
 }
 
@@ -74,7 +75,7 @@ function itemDesc(it: GRItem): string {
       .filter(Boolean);
     return parts.join(' / ') || '-';
   }
-  return [p.brand, p.model, p.color, p.storage].filter(Boolean).join(' ') || '-';
+  return [p.brand, p.model, colorDisplayName(p.color), p.storage].filter(Boolean).join(' ') || '-';
 }
 
 export default function GoodsReceiptPrintPage() {
@@ -176,7 +177,7 @@ function GoodsReceiptSheet({ doc }: { doc: GRDoc }) {
         <section className="grid grid-cols-2 gap-x-8 gap-y-2 mt-5 text-sm">
           <Meta label="อ้างอิงใบสั่งซื้อ" value={doc.po.poNumber} mono />
           <Meta label="ผู้จัดจำหน่าย" value={doc.po.supplier.name} />
-          <Meta label="ผู้รับของ" value={doc.receivedBy.name} />
+          <Meta label="ผู้รับของ" value={staffDisplayName(doc.receivedBy)} />
           {/* ข3 — ช่องที่สี่ของตาราง 2 คอลัมน์ (ว่างอยู่) ไม่เพิ่มความสูงของหัวเอกสาร: ใบรับของสั้นยังพิมพ์หน้าเดียว */}
           {supplierDocSummary(doc) && <Meta label="อ้างอิงเอกสารผู้จัดจำหน่าย" value={supplierDocSummary(doc)!} />}
         </section>

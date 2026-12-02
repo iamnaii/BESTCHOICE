@@ -1,3 +1,4 @@
+import { colorDisplayName, staffDisplayName } from '@installment/shared';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
@@ -198,7 +199,7 @@ async function snapshots(tx: Tx, ids: string[], keys: string[], requireIntake: b
       id: p.id,
       branchId: p.branchId,
       branch: p.branch.name,
-      model: [p.model || p.name, p.color, p.storage].filter(Boolean).join(' · '),
+      model: [p.model || p.name, colorDisplayName(p.color), p.storage].filter(Boolean).join(' · '),
       imei: p.imeiSerial,
       serial: p.serialNumber,
       entries,
@@ -268,7 +269,7 @@ export class ProductEditTracker {
     const jobs: Prisma.ShopReportJobCreateManyInput[] = [];
     const actor = await tx.user.findUnique({
       where: { id: actorId },
-      select: { name: true, isSystemUser: true },
+      select: { name: true, nickname: true, isSystemUser: true },
     });
     if (!actor || actor.isSystemUser) return result;
     for (const prior of before) {
@@ -284,7 +285,7 @@ export class ProductEditTracker {
         continue;
       const key = randomUUID();
       const pages = shopProductEditCards(
-        { ...current, actor: actor.name, at },
+        { ...current, actor: staffDisplayName(actor), at },
         diff(prior, current),
       );
       pages.forEach((card, i) => {

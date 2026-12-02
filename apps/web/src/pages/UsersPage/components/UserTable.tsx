@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import DataTable from '@/components/ui/DataTable';
 import QueryBoundary from '@/components/QueryBoundary';
 import { Badge } from '@/components/ui/badge';
@@ -103,7 +104,7 @@ export function UserTable({
             {u.avatarUrl ? (
               <img
                 src={u.avatarUrl}
-                alt={u.name || 'รูปโปรไฟล์'}
+                alt={staffDisplayName(u) || 'รูปโปรไฟล์'}
                 className="size-9 rounded-full object-cover shrink-0"
               />
             ) : (
@@ -114,11 +115,8 @@ export function UserTable({
               </div>
             )}
             <div className="min-w-0">
-              <div className="font-medium text-foreground truncate">
-                {u.name}
-                {u.nickname && (
-                  <span className="text-muted-foreground font-normal"> ({u.nickname})</span>
-                )}
+              <div className="font-medium text-foreground truncate" title={staffDisplayName(u)}>
+                {staffDisplayName(u)}
               </div>
               <div className="text-xs text-muted-foreground truncate">{u.email}</div>
             </div>
@@ -253,7 +251,7 @@ export function UserTable({
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onClick={() => onToggleActive(u.id, u.isActive, u.name)}
+              onClick={() => onToggleActive(u.id, u.isActive, staffDisplayName(u))}
               variant={u.isActive ? 'destructive' : undefined}
             >
               {u.isActive ? (
@@ -418,7 +416,7 @@ export function InviteTable({
       key: 'inviter',
       label: 'เชิญโดย',
       hideable: true,
-      render: (i: InviteToken) => i.inviter?.name || <Empty />,
+      render: (i: InviteToken) => staffDisplayName(i.inviter) || <Empty />,
     },
     {
       key: 'status',

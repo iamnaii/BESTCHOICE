@@ -50,7 +50,7 @@ export class StaffMessageService {
       this.prisma.chatNote.update({
         where: { id: noteId },
         data: { pinnedAt: now, pinnedById: staffId },
-        include: { staff: { select: { id: true, name: true, avatarUrl: true } } },
+        include: { staff: { select: { id: true, name: true, nickname: true, avatarUrl: true } } },
       }),
     ]);
     this.gateway?.emitNoteChanged?.(roomId, { roomId, action: 'pinned', noteId });
@@ -71,7 +71,7 @@ export class StaffMessageService {
       where: { roomId, deletedAt: null },
       orderBy: { createdAt: 'asc' },
       include: {
-        staff: { select: { id: true, name: true, avatarUrl: true } },
+        staff: { select: { id: true, name: true, nickname: true, avatarUrl: true } },
         mentions: { select: { userId: true, user: { select: { id: true, name: true, nickname: true } } } },
       },
     });

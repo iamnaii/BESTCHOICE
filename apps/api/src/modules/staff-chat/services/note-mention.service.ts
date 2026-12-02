@@ -72,7 +72,7 @@ export class NoteMentionService {
       });
       const note = await tx.chatNote.findFirstOrThrow({
         where: requestKey ? { requestKey } : { id },
-        include: { staff: { select: { id: true, name: true, avatarUrl: true } } },
+        include: { staff: { select: { id: true, name: true, nickname: true, avatarUrl: true } } },
       });
       if (note.deletedAt) throw new ConflictException('โน้ตนี้ถูกลบแล้ว กรุณาเริ่มโน้ตใหม่');
       if (!created.count) return { note, recipients: [] as string[], created: false };

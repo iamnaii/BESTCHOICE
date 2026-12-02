@@ -33,8 +33,10 @@ function source(over: Partial<DocSource> = {}): DocSource {
     branchName: 'ลพบุรี',
     receivedAt: new Date('2026-09-07T03:12:00.000Z'), // 10:12 น. เวลาไทย
     receivedByName: 'สุดา',
+    receivedBySignName: 'สุดา',
     printedAt: new Date('2026-09-26T08:41:00.000Z'), // 15:41 น.
     printedByName: 'นิภา',
+    printedBySignName: 'นิภา',
     customerName: 'สมชาย ใจดี',
     customerPhone: '0812344412',
     lineLinked: true,

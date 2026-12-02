@@ -14,7 +14,7 @@ import {
   getReverseReasons,
 } from '../approval-config.util';
 import { assertAccountingPermission, assertAccountingBranch, getAccountingPermissions, parseAccountingPermissions, ACCOUNTING_PERMISSIONS_KEY } from '../../../utils/accounting-permissions';
-import { canApproveAccountingDoc, SELF_APPROVAL_DENIED_MESSAGE } from '@installment/shared';
+import { canApproveAccountingDoc, SELF_APPROVAL_DENIED_MESSAGE, staffDisplayName } from '@installment/shared';
 import { bkkBusinessDate } from '../bkk-business-date.util';
 import { validatePeriodOpen } from '../../../utils/period-lock.util';
 import { readBoolFlag } from '../../../utils/config.util';
@@ -207,7 +207,7 @@ export class ExpenseDocumentLifecycleService {
       const [policy, users, document] = await Promise.all([
         this.prisma.systemConfig.findFirst({ where: { key: ACCOUNTING_PERMISSIONS_KEY, deletedAt: null }, select: { value: true } }),
         this.prisma.user.findMany({ where: { isActive: true, deletedAt: null, isSystemUser: false, role: { in: ['OWNER', 'FINANCE_MANAGER', 'ACCOUNTANT', 'BRANCH_MANAGER'] } }, select: { id: true, role: true, branchId: true } }),
-        this.prisma.expenseDocument.findUnique({ where: { id: doc.id }, select: { branchId: true, vendorName: true, branch: { select: { name: true } }, createdBy: { select: { name: true } } } }),
+        this.prisma.expenseDocument.findUnique({ where: { id: doc.id }, select: { branchId: true, vendorName: true, branch: { select: { name: true } }, createdBy: { select: { name: true, nickname: true } } } }),
       ]);
       const grants = parseAccountingPermissions(policy?.value);
       const recipients = users.filter((user) =>
@@ -234,11 +234,11 @@ export class ExpenseDocumentLifecycleService {
       );
       // ก้อน 7 A16 — LINE พนักงาน: ผู้อนุมัติที่กรองแล้วเป็นผู้รับเพิ่ม + บทบาทตามสวิตช์ expense.pending_approval
       if (this.staffNotify) {
-        const d = document as { branchId?: string | null; vendorName?: string | null; branch?: { name: string } | null; createdBy?: { name: string } | null } | null;
+        const d = document as { branchId?: string | null; vendorName?: string | null; branch?: { name: string } | null; createdBy?: { name: string; nickname?: string | null } | null } | null;
         // fire-and-forget — request ส่งขออนุมัติต้องไม่รอ LINE (รีวิว I6) · ไม่ dedupe: ตีกลับแล้วส่งใหม่วันเดียวกันต้องแจ้งอีก (รีวิว M12)
         void this.staffNotify.notify('expense.pending_approval', {
           title: `ใบรายจ่ายรออนุมัติ ${doc.documentNumber}`,
-          lines: [d?.vendorName ?? '—', `ยอด ${Number(totalStr).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท · สาขา ${d?.branch?.name ?? '—'}`, `โดย ${d?.createdBy?.name ?? '—'}`],
+          lines: [d?.vendorName ?? '—', `ยอด ${Number(totalStr).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท · สาขา ${d?.branch?.name ?? '—'}`, `โดย ${staffDisplayName(d?.createdBy) || '—'}`],
           link: `/expenses/${doc.id}`,
           branchId: d?.branchId ?? null,
           extraRecipientUserIds: recipients,

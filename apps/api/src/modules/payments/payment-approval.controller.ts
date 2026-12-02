@@ -43,6 +43,7 @@ import {
   assertApprovalBranch,
   paymentApprovalSnapshot,
 } from './services/payment-approval-request.util';
+import { staffDisplayName } from '@installment/shared';
 
 class CreatePaymentApprovalDto {
   @IsIn(PAYMENT_APPROVAL_ACTIONS) action!: PaymentApprovalAction;
@@ -273,13 +274,13 @@ export class PaymentApprovalController {
     });
     const users = await this.prisma.user.findMany({
       where: { id: { in: requests.map((r) => r.requestedById) } },
-      select: { id: true, name: true },
+      select: { id: true, name: true, nickname: true },
     });
     return {
       data: requests.map((request) => ({
         ...request,
         contractNumber: contracts.find((c) => c.id === request.contractId)?.contractNumber,
-        requestedByName: users.find((u) => u.id === request.requestedById)?.name ?? '—',
+        requestedByName: staffDisplayName(users.find((u) => u.id === request.requestedById)) || '—',
         canApprove:
           request.requiredPermissions.every((key) =>
             actor.permissions.includes(key as PaymentApprovalPermission),

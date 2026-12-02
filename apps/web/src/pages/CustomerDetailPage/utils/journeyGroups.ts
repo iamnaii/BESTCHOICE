@@ -2,6 +2,7 @@ import {
   JOURNEY_DEFAULT_GROUPS,
   JOURNEY_EVENT_GROUPS,
   JOURNEY_HIDDEN_GROUPS,
+  staffDisplayName,
   type JourneyEvent,
   type JourneyEventGroup,
 } from '@installment/shared';
@@ -61,7 +62,8 @@ const ACTOR_FALLBACK: Readonly<Record<string, string>> = {
 
 export function journeyActorLabel(actor: JourneyEvent['actor']): string | null {
   if (!actor) return null;
-  return actor.name || ACTOR_FALLBACK[actor.type] || null;
+  // พนักงาน = "ชื่อ นามสกุล (ชื่อเล่น)" · CALL มีชื่อที่ server จัดแล้วไม่มี nickname (ผ่านตามเดิม)
+  return staffDisplayName(actor) || ACTOR_FALLBACK[actor.type] || null;
 }
 
 /** บรรทัดรอง: รายละเอียดจาก API · ผู้ทำ — ไม่อ่าน metadata (PDPA) · ป้ายเวลาโดยประมาณแสดงแยกจาก reliability */

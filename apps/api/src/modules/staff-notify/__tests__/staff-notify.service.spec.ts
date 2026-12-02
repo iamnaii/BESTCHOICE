@@ -177,7 +177,7 @@ describe('StaffNotifyService.listUnlinkedUsers', () => {
     const res = await service.listUnlinkedUsers(rules as never);
     expect(prisma.user.findMany).toHaveBeenCalledWith({
       where: { isActive: true, deletedAt: null, isSystemUser: false, lineStaffUserId: null, role: { in: ['OWNER', 'BRANCH_MANAGER'] } },
-      select: { id: true, name: true, role: true, branch: { select: { name: true } } },
+      select: { id: true, name: true, nickname: true, role: true, branch: { select: { name: true } } },
       orderBy: [{ role: 'asc' }, { name: 'asc' }],
     });
     expect(res).toEqual([{ id: 'u2', name: 'สมหญิง', role: 'ACCOUNTANT', branchName: null }, { id: 'u3', name: 'เอก', role: 'BRANCH_MANAGER', branchName: 'บางนา' }]);

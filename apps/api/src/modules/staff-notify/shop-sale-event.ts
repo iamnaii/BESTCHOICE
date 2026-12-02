@@ -3,6 +3,7 @@ import type { ShopSaleDetails } from '../line-oa/flex-messages/shop-group.flex';
 import { Prisma, type PaymentMethod, type SaleType } from '@prisma/client';
 import { findActivationPostedAt } from '../journal/input-vat/installment-input-vat.claim';
 import { catalogItem, STAFF_NOTIFY_RULES_KEY } from './staff-event-catalog';
+import { colorDisplayName, staffDisplayName } from '@installment/shared';
 
 export type ShopSaleEventKind = 'SALE' | 'VOID';
 
@@ -23,7 +24,7 @@ const tenderFields = { method: true, amount: true, reference: true } as const;
 const deviceFields = { id: true, name: true, category: true, color: true, brand: true, model: true, storage: true, imeiSerial: true } as const;
 
 function deviceLine(product: { brand: string | null; model: string | null; color: string | null; storage: string | null; imeiSerial: string | null }) {
-  return { model: [[product.brand, product.model].filter(Boolean).join(' '), product.color, product.storage].filter(Boolean).join(' · ') || 'สินค้า', imei: product.imeiSerial };
+  return { model: [[product.brand, product.model].filter(Boolean).join(' '), colorDisplayName(product.color), product.storage].filter(Boolean).join(' · ') || 'สินค้า', imei: product.imeiSerial };
 }
 
 // Record even disabled events for the daily report, without replaying history when the switch is enabled.
@@ -51,7 +52,7 @@ export async function recordShopSaleEvent(
     id: true, createdAt: true, saleNumber: true, saleType: true, contractId: true,
     branchId: true, branch: { select: { name: true, company: { select: { companyCode: true } } } },
     product: { select: deviceFields }, bundleProductIds: true, netAmount: true, shopSaleAdjustment: true,
-    salesperson: { select: { name: true } },
+    salesperson: { select: { name: true, nickname: true } },
     customer: { select: { name: true } }, discount: true, downPaymentAmount: true, paymentMethod: true,
     financeCompany: true, financeRefNumber: true,
     financeReceivable: { select: { netExpectedAmount: true, receivedAmount: true, deletedAt: true, financeRefNumber: true } },
@@ -87,7 +88,7 @@ export async function recordShopSaleEvent(
     const soldAt = kind === 'SALE' ? occurredAt : sale.saleType === 'INSTALLMENT' && sale.contractId
       ? await findActivationPostedAt(tx, sale.contractId) : sale.createdAt;
     snapshot = { branch: sale.branch.name, receipt: sale.saleNumber, method: sale.saleType, devices,
-      seller: sale.salesperson.name, actor: '', soldAt: soldAt?.toISOString() ?? null };
+      seller: staffDisplayName(sale.salesperson), actor: '', soldAt: soldAt?.toISOString() ?? null };
     if (kind === 'SALE' && enabled) {
       const contract = sale.contract;
       const external = sale.saleType === 'EXTERNAL_FINANCE';
@@ -110,8 +111,8 @@ export async function recordShopSaleEvent(
     }
   }
   if (kind === 'VOID') {
-    const actor = actorId ? await tx.user.findUnique({ where: { id: actorId }, select: { name: true } }) : null;
-    snapshot = { ...snapshot, actor: actor?.name ?? '—' };
+    const actor = actorId ? await tx.user.findUnique({ where: { id: actorId }, select: { name: true, nickname: true } }) : null;
+    snapshot = { ...snapshot, actor: staffDisplayName(actor) || '—' };
     delete snapshot.details;
     await tx.shopSaleEvent.updateMany({ where: { saleId: sale.id, kind: 'SALE', status: 'PENDING' },
       data: { status: 'SKIPPED', detail: 'voided' } });

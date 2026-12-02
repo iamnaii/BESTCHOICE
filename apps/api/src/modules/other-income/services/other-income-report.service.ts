@@ -261,7 +261,7 @@ export class OtherIncomeReportService {
       orderBy: { createdAt: 'desc' },
       take: 50,
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: { select: { id: true, name: true, nickname: true, email: true } },
       },
     });
   }

@@ -43,7 +43,7 @@ export interface InviteToken {
   usedAt: string | null;
   createdAt: string;
   branch: { id: string; name: string } | null;
-  inviter: { id: string; name: string } | null;
+  inviter: { id: string; name: string; nickname?: string | null } | null;
 }
 
 /**

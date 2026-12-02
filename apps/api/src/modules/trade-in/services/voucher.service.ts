@@ -7,6 +7,7 @@ import { StorageService } from '../../storage/storage.service';
 import { VoucherNumberService } from './voucher/voucher-number.service';
 import { VoucherHtmlBuilder } from './voucher/voucher-html.builder';
 import { VoucherPdfRenderer } from './voucher/voucher-pdf.renderer';
+import { staffDisplayName } from '@installment/shared';
 
 /**
  * Voucher Service — สร้างใบสำคัญจ่ายเงินเงิน (Expense Voucher) สำหรับรายการรับซื้อมือถือ (Trade-In)
@@ -55,8 +56,8 @@ export class TradeInVoucherService {
       include: {
         customer: true,
         branch: { include: { company: true } },
-        appraisedBy: { select: { id: true, name: true, savedSignature: true } },
-        idCardVerifiedBy: { select: { id: true, name: true, savedSignature: true } },
+        appraisedBy: { select: { id: true, name: true, nickname: true, savedSignature: true } },
+        idCardVerifiedBy: { select: { id: true, name: true, nickname: true, savedSignature: true } },
       },
     });
     if (!tradeIn || tradeIn.deletedAt) throw new NotFoundException('ไม่พบรายการรับซื้อ');
@@ -71,7 +72,7 @@ export class TradeInVoucherService {
     const sellerPhone = tradeIn.sellerPhone || tradeIn.customer?.phone || '-';
     const sellerIdCard = tradeIn.sellerIdCardNumber || tradeIn.customer?.nationalId || '-';
     const issuer = tradeIn.idCardVerifiedBy || tradeIn.appraisedBy;
-    const issuerName = issuer?.name || 'BESTCHOICE';
+    const issuerName = staffDisplayName(issuer) || 'BESTCHOICE';
     const issuerSignature = issuer?.savedSignature || null;
     // Historical signatures must retain the text originally accepted, never today's terms.
     const declaration = tradeIn.sellerDeclarationSnapshot;

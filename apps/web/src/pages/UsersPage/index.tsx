@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { useNavigate } from 'react-router';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -79,7 +80,7 @@ export default function UsersPage() {
       queryClient.invalidateQueries({ queryKey: userKeys.detail(variables.id) });
       // ใช้ชื่อจาก response ไม่ใช่ `resetTarget` — ถ้าผู้ใช้ปิด dialog (Esc / คลิกนอกกล่อง)
       // ระหว่างที่ยังบันทึกไม่เสร็จ resetTarget จะเป็น null แล้ว toast จะขึ้นชื่อว่าง
-      toast.success(`ตั้งรหัสผ่านใหม่ให้ "${saved.name}" แล้ว — แจ้งรหัสใหม่ให้เขาด้วย`);
+      toast.success(`ตั้งรหัสผ่านใหม่ให้ "${staffDisplayName(saved)}" แล้ว — แจ้งรหัสใหม่ให้เขาด้วย`);
       setResetTarget(null);
     },
     onError: (err: unknown) => toast.error(getErrorMessage(err)),

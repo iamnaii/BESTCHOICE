@@ -82,7 +82,7 @@ function UserDropdown() {
           </div>
           {/* Name (hidden on small) */}
           <div className="hidden xl:flex min-w-0 max-w-44 flex-col items-start leading-tight">
-            <span className="max-w-full truncate text-[13px] font-semibold text-foreground leading-tight">{user.name}</span>
+            <span className="max-w-full truncate text-[13px] font-semibold text-foreground leading-tight" title={user.displayName}>{user.displayName}</span>
             <span className={cn('text-[10px] font-bold px-1.5 py-0.5 rounded-md mt-0.5', roleCls)}>
               {roleLabel}
             </span>
@@ -99,7 +99,7 @@ function UserDropdown() {
               <span className="text-primary-foreground text-sm font-bold leading-none">{initials}</span>
             </div>
             <div className="flex flex-col min-w-0">
-              <p className="text-[13px] font-semibold text-foreground truncate">{user.name}</p>
+              <p className="text-[13px] font-semibold leading-snug text-foreground break-words">{user.displayName}</p>
               <span className={cn('inline-flex w-fit text-[10px] font-bold px-1.5 py-0.5 rounded-md mt-0.5', roleCls)}>
                 {roleLabel}
               </span>

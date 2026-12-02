@@ -108,8 +108,8 @@ export class EquityService {
       include: {
         lines: { orderBy: { lineNo: 'asc' }, include: { shareholder: true } },
         attachments: true,
-        maker: { select: { id: true, name: true } },
-        approver: { select: { id: true, name: true } },
+        maker: { select: { id: true, name: true, nickname: true } },
+        approver: { select: { id: true, name: true, nickname: true } },
       },
     });
     if (!doc) throw new NotFoundException('ไม่พบเอกสาร');

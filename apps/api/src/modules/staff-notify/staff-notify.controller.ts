@@ -12,10 +12,12 @@ import { StaffLineLinkService } from './staff-line-link.service';
 import { StaffNotifyRulesService } from './staff-notify-rules.service';
 import { StaffNotifyService } from './staff-notify.service';
 import { SaveStaffNotifyCapDto, SaveStaffNotifyRulesDto, TestStaffEventDto } from './dto/staff-notify.dto';
+import { staffDisplayName } from '@installment/shared';
 
 interface ActingUser {
   id: string;
   name?: string;
+  nickname?: string | null;
   role?: string;
 }
 
@@ -77,7 +79,7 @@ export class StaffNotifyController {
 
   @Post('users/:id/test')
   async testUser(@Param('id') id: string, @CurrentUser() user: ActingUser) {
-    return this.service.testToUser(id, user.name ?? 'เจ้าของ');
+    return this.service.testToUser(id, staffDisplayName(user) || 'เจ้าของ');
   }
 
   @Post('users/:id/link-code')

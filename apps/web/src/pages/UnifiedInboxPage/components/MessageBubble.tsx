@@ -1,4 +1,5 @@
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { staffDisplayName } from '@installment/shared';
 import { memo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
@@ -78,7 +79,7 @@ interface MessageBubbleProps {
      * ซึ่งเราไม่ได้เป็นคนส่ง จึงไม่ใช่ความล้มเหลว (prod มี echo แบบนี้ 72,900+ ใบ)
      */
     outboundSentAt?: string | null;
-    staff?: { id: string; name: string; avatarUrl?: string | null } | null;
+    staff?: { id: string; name: string; nickname?: string | null; avatarUrl?: string | null } | null;
   };
   customerAvatar?: string;
   customerInitial?: string;
@@ -178,7 +179,7 @@ function MessageBubble({ message, customerAvatar, customerInitial, onCreditMessa
         <div className="flex flex-col max-w-[75%] items-end">
           {(isBot || isStaff) && (
             <span className="text-[11px] text-muted-foreground mb-0.5 px-1">
-              {isBot ? "บอต" : message.staff?.name ?? 'พนักงาน'}
+              {isBot ? "บอต" : staffDisplayName(message.staff) || 'พนักงาน'}
             </span>
           )}
           <FlexBubblePreview flex={message.flexJson} />
@@ -236,7 +237,7 @@ function MessageBubble({ message, customerAvatar, customerInitial, onCreditMessa
         <div className="flex flex-col max-w-[75%] items-end">
           {(isBot || isStaff) && (
             <span className="text-[11px] text-muted-foreground mb-0.5 px-1">
-              {isBot ? "บอต" : message.staff?.name ?? 'พนักงาน'}
+              {isBot ? "บอต" : staffDisplayName(message.staff) || 'พนักงาน'}
             </span>
           )}
           <PaymentFlexPreview data={paymentFlex} />
@@ -259,7 +260,7 @@ function MessageBubble({ message, customerAvatar, customerInitial, onCreditMessa
         <div className="flex flex-col max-w-[75%] items-end">
           {(isBot || isStaff) && (
             <span className="text-[11px] text-muted-foreground mb-0.5 px-1">
-              {isBot ? "บอต" : message.staff?.name ?? 'พนักงาน'}
+              {isBot ? "บอต" : staffDisplayName(message.staff) || 'พนักงาน'}
             </span>
           )}
           <div className="w-[240px] rounded-2xl overflow-hidden border border-border bg-card shadow-sm">
@@ -342,7 +343,7 @@ function MessageBubble({ message, customerAvatar, customerInitial, onCreditMessa
       {isStaff && message.staff?.avatarUrl && (
         <img
           src={message.staff.avatarUrl}
-          alt={message.staff.name}
+          alt={staffDisplayName(message.staff)}
           className="w-7 h-7 rounded-full object-cover flex-shrink-0 mt-1 order-first"
         />
       )}
@@ -351,7 +352,7 @@ function MessageBubble({ message, customerAvatar, customerInitial, onCreditMessa
         {/* Sender label */}
         {(isBot || isStaff) && (
           <span className="text-[11px] text-muted-foreground mb-0.5 px-1">
-            {isBot ? "บอต" : message.staff?.name ?? 'พนักงาน'}
+            {isBot ? "บอต" : staffDisplayName(message.staff) || 'พนักงาน'}
           </span>
         )}
 

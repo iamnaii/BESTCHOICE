@@ -235,7 +235,7 @@ export class ExpenseTemplatesService {
       where,
       orderBy: [{ isRecurring: 'desc' }, { updatedAt: 'desc' }],
       take: 200,
-      include: { branch: { select: { id: true, name: true } }, createdBy: { select: { id: true, name: true } } },
+      include: { branch: { select: { id: true, name: true } }, createdBy: { select: { id: true, name: true, nickname: true } } },
     });
   }
 

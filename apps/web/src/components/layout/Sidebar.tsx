@@ -395,7 +395,7 @@ function CollapsedSidebar({ onToggle }: { onToggle: () => void }) {
                 </div>
               </TooltipTrigger>
               <TooltipContent side="right" sideOffset={12} className="text-[12px]">
-                <p className="font-semibold">{user.name}</p>
+                <p className="font-semibold leading-snug">{user.displayName}</p>
                 {roleInfo && <p className="text-muted-foreground">{roleInfo.label}</p>}
                 {user.branchName && <p className="text-muted-foreground">{user.branchName}</p>}
               </TooltipContent>
@@ -467,7 +467,7 @@ function ExpandedSidebar({ onToggle }: { onToggle: () => void }) {
             <span className="text-primary text-xs font-bold">{user.name?.charAt(0)}</span>
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[14px] font-medium text-foreground truncate">{user.name}</p>
+            <p className="text-[14px] font-medium text-foreground truncate" title={user.displayName}>{user.displayName}</p>
             <div className="flex items-center gap-1.5 mt-0.5">
               {roleInfo && (
                 <span className={cn('inline-flex text-[12px] font-bold px-1.5 py-px rounded', roleInfo.cls)}>
@@ -522,7 +522,7 @@ function ExpandedSidebar({ onToggle }: { onToggle: () => void }) {
             <span className="text-primary text-xs font-bold">{user.name?.charAt(0)}</span>
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[12px] font-medium text-foreground truncate">{user.name}</p>
+            <p className="text-[12px] font-medium text-foreground truncate" title={user.displayName}>{user.displayName}</p>
             <div className="flex items-center gap-1.5 mt-0.5">
               {roleInfo && (
                 <span className={cn('inline-flex text-[11px] font-medium text-muted-foreground')}>
@@ -603,7 +603,7 @@ function MobileSidebarContent() {
             <span className="text-primary text-xs font-bold">{user.name?.charAt(0)}</span>
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[14px] font-medium text-foreground truncate">{user.name}</p>
+            <p className="text-[14px] font-medium text-foreground truncate" title={user.displayName}>{user.displayName}</p>
             <div className="flex items-center gap-1.5 mt-0.5">
               {roleInfo && (
                 <span className={cn('inline-flex text-[12px] font-bold px-1.5 py-px rounded', roleInfo.cls)}>
@@ -659,7 +659,7 @@ function MobileSidebarContent() {
             <span className="text-primary text-xs font-bold">{user.name?.charAt(0)}</span>
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[12px] font-medium text-foreground truncate">{user.name}</p>
+            <p className="text-[12px] font-medium text-foreground truncate" title={user.displayName}>{user.displayName}</p>
             <div className="flex items-center gap-1.5 mt-0.5">
               {roleInfo && (
                 <span className={cn('inline-flex text-[11px] font-medium text-muted-foreground')}>

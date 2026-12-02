@@ -5,6 +5,7 @@ import * as Sentry from '@sentry/nestjs';
 import {
   DEFAULT_PRECHECK_TEMPLATE, buildPrecheckMessage, precheckMissingFields, computeAgeYears, renderHand,
   PRECHECK_FIELD_LABELS, type PrecheckField, type PrecheckValues,
+  staffDisplayName,
 } from '@installment/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { hashLockKey } from '../../../utils/advisory-lock.util';
@@ -34,7 +35,7 @@ export const applicationInclude = {
   customer: { select: { id: true, name: true, phone: true, phoneEncrypted: true, occupation: true, birthDate: true } },
   product: { select: { id: true, name: true, brand: true, model: true, storage: true, color: true, imeiSerial: true, serialNumber: true, category: true, batteryHealth: true, hasBox: true, accessoriesIncluded: true, status: true } },
   financeCompany: { select: { id: true, name: true, lineGroupId: true, precheckTemplate: true } },
-  sentBy: { select: { id: true, name: true } },
+  sentBy: { select: { id: true, name: true, nickname: true } },
 } satisfies Prisma.ExternalFinanceApplicationInclude;
 
 /** แถวใบยื่นที่โหลดครบ (รวมห้อง) — ใช้ภายใน service เท่านั้น เพราะยังมีคอลัมน์ลิงก์สาธารณะอยู่ */
@@ -339,9 +340,9 @@ export class FinanceApplicationService {
   }
 
   private async staffName(actor: FinanceActor): Promise<string | null> {
-    if (actor.name) return actor.name;
-    const user = await this.prisma.user.findUnique({ where: { id: actor.id }, select: { name: true } });
-    return user?.name ?? null;
+    if (actor.name) return staffDisplayName(actor);
+    const user = await this.prisma.user.findUnique({ where: { id: actor.id }, select: { name: true, nickname: true } });
+    return staffDisplayName(user) || null;
   }
 
   private renderText(app: { messageOverride: string | null; financeCompany?: { precheckTemplate: string | null } | null }, values: PrecheckValues): string {

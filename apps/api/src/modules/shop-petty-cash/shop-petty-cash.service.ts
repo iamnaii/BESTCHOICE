@@ -35,6 +35,7 @@ import type {
   ShopPettyCashSummary,
 } from './shop-petty-cash.types';
 import { classifyPettyCashLine, computeHeadroom, resolveLimit, thaiMonthRange, withRunningBalance, type PettyCashLedgerLine } from './shop-petty-cash.util';
+import { staffDisplayName } from '@installment/shared';
 
 export interface RecordShopPettyCashInput {
   amount: number;
@@ -399,8 +400,8 @@ export class ShopPettyCashService {
 
   private async userNames(ids: string[]): Promise<Map<string, string>> {
     if (ids.length === 0) return new Map();
-    const users = await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
-    return new Map(users.map((u) => [u.id, u.name]));
+    const users = await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, nickname: true } });
+    return new Map(users.map((u) => [u.id, staffDisplayName(u)]));
   }
 
   private async notifyPeriodClosed(row: MovementRow, journalEntryNo: string | null, userId: string): Promise<boolean> {

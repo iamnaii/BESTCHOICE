@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import api, { getErrorMessage } from '@/lib/api';
@@ -16,7 +17,7 @@ interface Window {
   startsAt: string;
   endsAt: string;
   version: number;
-  staff: { name: string };
+  staff: { name: string; nickname?: string | null };
 }
 export default function Schedule({
   branchId,
@@ -25,7 +26,7 @@ export default function Schedule({
 }: {
   branchId: string;
   day: string;
-  staff: { id: string; name: string; branchId: string }[];
+  staff: { id: string; name: string; nickname?: string | null; branchId: string }[];
 }) {
   const qc = useQueryClient();
   const [copyDay, setCopyDay] = useState('');
@@ -96,7 +97,7 @@ export default function Schedule({
               .filter((s) => s.branchId === branchId)
               .map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name}
+                  {staffDisplayName(s)}
                 </option>
               ))}
           </NativeSelect>
@@ -166,7 +167,7 @@ export default function Schedule({
           {windows.data?.map((w) => (
             <li key={w.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <span>
-                {w.staff.name} · {thaiTime(w.startsAt)}–{thaiTime(w.endsAt)}
+                {staffDisplayName(w.staff)} · {thaiTime(w.startsAt)}–{thaiTime(w.endsAt)}
               </span>
               <div className="flex flex-wrap gap-2">
                 <Button

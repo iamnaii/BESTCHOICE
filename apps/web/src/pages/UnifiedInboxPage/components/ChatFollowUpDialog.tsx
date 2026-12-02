@@ -1,4 +1,5 @@
 import { NativeSelect } from '@/components/ui/native-select';
+import { staffDisplayName } from '@installment/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -133,7 +134,7 @@ export default function ChatFollowUpDialog({
   });
   const staffOptions: ComboOption[] = (staff.data ?? []).map((person) => ({
     value: person.id,
-    label: `${person.nickname || person.name}${'detail' in person ? ` · ${String(person.detail)}` : ''}`,
+    label: `${staffDisplayName(person)}${'detail' in person ? ` · ${String(person.detail)}` : ''}`,
     keywords: person.nickname ? [person.name] : undefined,
   }));
   return (

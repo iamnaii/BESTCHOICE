@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MessageRole } from '@prisma/client';
+import { staffDisplayName } from '@installment/shared';
 
 /**
  * ChatAnalyticsService — aggregates chat metrics for the analytics dashboard.
@@ -104,7 +105,7 @@ export class ChatAnalyticsService {
         resolvedAt: true,
         createdAt: true,
         firstResponseAt: true,
-        assignedTo: { select: { id: true, name: true } },
+        assignedTo: { select: { id: true, name: true, nickname: true } },
       },
     });
 
@@ -118,7 +119,7 @@ export class ChatAnalyticsService {
       if (!staffMap.has(staffId)) {
         staffMap.set(staffId, {
           staffId,
-          staffName: s.assignedTo?.name ?? 'ไม่ทราบชื่อ',
+          staffName: staffDisplayName(s.assignedTo) || 'ไม่ทราบชื่อ',
           resolvedCount: 0,
           responseTimes: [],
         });

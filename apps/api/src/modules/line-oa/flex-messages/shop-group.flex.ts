@@ -1,3 +1,4 @@
+import { colorDisplayName } from '@installment/shared';
 import { COLORS, type FlexBox, type FlexComponent, type FlexText, wrapFlexMessage } from './base-template';
 
 const ink = '#172923';
@@ -68,8 +69,8 @@ export function shopIntakeCard(branch: string, source: string, devices: IntakeDe
   const lines = [source + ' · ' + quantity];
   const rows: FlexComponent[] = devices.map(device => {
     const identity = device.imei?.trim() ? 'IMEI ' + device.imei.trim() : 'IMEI ไม่ระบุ';
-    const color = device.color?.trim().replace(/^สี\s*/, '');
-    const variant = [device.model, color ? 'สี' + color : 'ไม่ระบุสี', device.storage?.trim() || 'ไม่ระบุความจุ'].join(' · ');
+    const color = colorDisplayName(device.color);
+    const variant = [device.model, color && /^[ก-๙]/.test(color) && !color.startsWith('สี') ? 'สี' + color : color || 'ไม่ระบุสี', device.storage?.trim() || 'ไม่ระบุความจุ'].join(' · ');
     const cost = 'ต้นทุน ' + (device.unitCost == null ? 'ไม่ระบุ' : money(device.unitCost));
     lines.push(variant, identity, cost);
     return { type: 'box', layout: 'vertical', spacing: 'xs', contents: [

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { useParams, useNavigate, Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -81,7 +82,7 @@ interface PORecord {
   paidAmount: string | null;
   notes: string | null;
   createdAt: string;
-  createdBy: { id: string; name: string };
+  createdBy: { id: string; name: string; nickname?: string | null };
   items: { id: string; brand: string; model: string; quantity: number; unitPrice: string; receivedQty: number }[];
   _count: { products: number };
 }
@@ -218,7 +219,7 @@ export default function SupplierDetailPage() {
       );
     }},
     { key: 'createdBy', label: 'ผู้สร้าง', render: (po: PORecord) => (
-      <span className="text-xs">{po.createdBy.name}</span>
+      <span className="text-xs leading-snug">{staffDisplayName(po.createdBy)}</span>
     )},
   ];
 

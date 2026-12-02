@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { colorDisplayName } from '@installment/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Dialog,
@@ -193,7 +194,7 @@ export default function ProductPickerDialog({ isOpen, onClose, onInsert, roomId 
                   {[h.brand, h.model].filter(Boolean).join(' ')}
                 </span>
                 <span className="block truncate text-[11px] leading-snug text-muted-foreground">
-                  {[h.storage, h.color, h.branchName ? `สาขา${h.branchName}` : null]
+                  {[h.storage, colorDisplayName(h.color), h.branchName ? `สาขา${h.branchName}` : null]
                     .filter(Boolean)
                     .join(' · ')}
                 </span>

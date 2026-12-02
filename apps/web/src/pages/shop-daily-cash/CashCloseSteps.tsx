@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, Check } from '@/lib/icons';
@@ -39,8 +40,9 @@ const ROLE_LABEL: Record<string, string> = { BRANCH_MANAGER: 'ผู้จัด
 export const CONFIRMERS = 'เจ้าของ ผู้จัดการการเงิน หรือผู้จัดการสาขา';
 export const BIG_BUTTON = 'h-14 px-7 text-[17px]';
 
+/** "ชื่อ นามสกุล (ชื่อเล่น) · บทบาท" — บทบาทคั่นด้วยจุดกลาง (ไม่ซ้อนวงเล็บชุดที่สอง) · คนคั่นด้วยจุลภาค */
 export const counterNames = (readiness: CashCloseStatusResponse['readiness']) =>
-  readiness.counters.map((person) => `${person.name} (${ROLE_LABEL[person.role] ?? person.role})`).join(' · ');
+  readiness.counters.map((person) => `${staffDisplayName(person)} · ${ROLE_LABEL[person.role] ?? person.role}`).join(', ');
 
 /** แถบขั้นตอนเล็กใต้ปุ่ม: 1 ส่งยอด → 2 ยืนยันรับเงิน → 3 เงินถึงบริษัท */
 function ProgressChips({ steps }: { steps: [Tone, string][] }) {
@@ -86,7 +88,7 @@ export function CloseCompact({ close, permissions, safeHolding, onConfirm, onDep
           <div className="space-y-0.5 leading-snug">
             <div className="text-[15px] font-semibold text-primary">ส่งยอดครบแล้ว · เงินถึงบริษัท {baht(close.receivedAmount ?? 0)} ฿</div>
             <div className="text-[13px] text-foreground">
-              {close.countedBy.name} ส่ง {timeOf(close.countedAt)} · {close.confirmedBy?.name ?? '-'} รับ {close.confirmedAt ? timeOf(close.confirmedAt) : ''} ·{' '}
+              {staffDisplayName(close.countedBy)} ส่ง {timeOf(close.countedAt)} · {staffDisplayName(close.confirmedBy) || '-'} รับ {close.confirmedAt ? timeOf(close.confirmedAt) : ''} ·{' '}
               {close.destination ? DESTINATION_LABEL[close.destination] : 'ปิดยอดแล้ว'}{close.destination === 'BRANCH_SAFE' ? ' (นำฝากครบแล้ว)' : ''}
               {close.depositReference && <> · อ้างอิงสลิป {close.depositReference}</>}
               {close.hasDepositSlip && <> · <EvidenceImageLink path={`/shop-tenders/cash-close/${close.id}/deposit-slip`} title={`สลิปฝากเงิน ${close.branchName}`} /></>}
@@ -104,7 +106,7 @@ export function CloseCompact({ close, permissions, safeHolding, onConfirm, onDep
             <div className="space-y-0.5 leading-snug">
               <div className="text-base font-semibold">{confirmed ? 'รับเงินแล้ว เงินยังอยู่ที่สาขา' : 'ส่งยอดแล้ว รอยืนยันรับเงิน'}</div>
               <div className="text-[13px] text-foreground">
-                {close.countedBy.name} ส่งยอด {dayTimeOf(close.countedAt)}{close.attemptNo > 1 ? ` (ครั้งที่ ${close.attemptNo})` : ''} · นับได้ {baht(close.countedAmount)} · {variance}
+                {staffDisplayName(close.countedBy)} ส่งยอด {dayTimeOf(close.countedAt)}{close.attemptNo > 1 ? ` (ครั้งที่ ${close.attemptNo})` : ''} · นับได้ {baht(close.countedAmount)} · {variance}
               </div>
               <div className="text-[26px] font-bold tabular-nums">{confirmed ? `อยู่ในตู้เซฟสาขา ${baht(close.receivedAmount ?? 0)} ฿` : `ยอดที่ส่ง ${baht(close.sendAmount)} ฿`}</div>
             </div>
@@ -155,14 +157,14 @@ export function CloseSteps({ close }: { close: CashClose }) {
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
       <Step no={1} tone="done" title="ส่งยอดแล้ว">
-        <Line className="text-foreground">{close.countedBy.name} ส่งยอด {dayTimeOf(close.countedAt)}{close.attemptNo > 1 ? ` · ครั้งที่ ${close.attemptNo}` : ''}</Line>
+        <Line className="text-foreground">{staffDisplayName(close.countedBy)} ส่งยอด {dayTimeOf(close.countedAt)}{close.attemptNo > 1 ? ` · ครั้งที่ ${close.attemptNo}` : ''}</Line>
         <Line className="text-foreground tabular-nums">ต้องมี {baht(close.expectedAmount)} · นับได้ {baht(close.countedAmount)}</Line>
         <Line className="text-foreground"><span className={`font-semibold ${varianceTone(close.varianceAmount)}`}>{varianceLabel(close.varianceAmount)}</span>{close.varianceReason ? ` — “${close.varianceReason}”` : ''}</Line>
         <Line className="font-semibold text-foreground tabular-nums">ยอดที่ส่ง {baht(close.sendAmount)} (เหลือเงินทอน {baht(close.floatAmount)})</Line>
       </Step>
       {confirmed ? (
         <Step no={2} tone="done" title="ยืนยันรับเงินแล้ว">
-          <Line className="text-foreground">{close.confirmedBy?.name ?? '-'} รับ {close.confirmedAt ? dayTimeOf(close.confirmedAt) : ''}</Line>
+          <Line className="text-foreground">{staffDisplayName(close.confirmedBy) || '-'} รับ {close.confirmedAt ? dayTimeOf(close.confirmedAt) : ''}</Line>
           <Line className="font-semibold text-foreground tabular-nums">รับจริง {baht(close.receivedAmount ?? 0)}</Line>
           {close.receiveVariance != null && toSatang(close.receiveVariance) !== 0 && (
             <Line className="text-destructive">ต่างจากยอดที่ส่ง {varianceLabel(close.receiveVariance)} — “{close.receiveNote}”</Line>

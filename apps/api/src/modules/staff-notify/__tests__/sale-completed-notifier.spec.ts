@@ -20,6 +20,15 @@ describe('SaleCompletedNotifier', () => {
       dedupeKey: 'sale-1',
     });
   });
+  it('SC1b seller line uses "ชื่อ นามสกุล (ชื่อเล่น)" (คำตัดสินเจ้าของ 2 ธ.ค. 2569)', async () => {
+    const withNick = { ...sale, salesperson: { name: 'เอก ทดสอบ', nickname: 'เอ' } };
+    const prisma = { sale: { findUnique: jest.fn().mockResolvedValue(withNick) }, shopSaleEvent: { findUnique: jest.fn().mockResolvedValue(null) } };
+    const staffNotify = { notify: jest.fn().mockResolvedValue({ sent: 1 }) };
+    await new SaleCompletedNotifier(prisma as never, staffNotify as never).notify('sale-1');
+    expect(staffNotify.notify).toHaveBeenCalledWith('sale.completed', expect.objectContaining({
+      lines: ['สาขา ลาดพร้าว', 'Apple iPhone 15 128GB · 28,900.00 บาท', 'โดย เอก ทดสอบ (เอ)'],
+    }));
+  });
   it('restarts a committed SHOP event and hands the snapshot to staff routing only once', async () => {
     const snapshot = { branch: 'ลาดพร้าว', receipt: sale.saleNumber, method: 'CASH',
       devices: [{ model: 'iPhone 15', imei: '000000000000000' }], seller: 'เอก' };

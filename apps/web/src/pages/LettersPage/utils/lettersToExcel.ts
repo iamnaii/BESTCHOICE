@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs';
+import { staffDisplayName } from '@installment/shared';
 
 type LetterRow = {
   id: string;
@@ -11,7 +12,7 @@ type LetterRow = {
   trackingNumber: string | null;
   deliveredAt: string | null;
   cancelReason: string | null;
-  dispatchedBy?: { name: string } | null;
+  dispatchedBy?: { name: string; nickname?: string | null } | null;
   contract: {
     contractNumber: string;
     customer: { name: string };
@@ -60,7 +61,7 @@ export async function lettersToExcel(letters: LetterRow[]): Promise<Blob> {
     { header: "เลขติดตาม", key: 'trackingNumber', width: 18 },
     { header: 'ลูกค้ารับเมื่อ', key: 'deliveredAt', width: 14 },
     { header: 'เหตุผลตีกลับ/ยกเลิก', key: 'cancelReason', width: 24 },
-    { header: 'ผู้ส่ง', key: 'dispatchedBy', width: 16 },
+    { header: 'ผู้ส่ง', key: 'dispatchedBy', width: 24 },
   ];
 
   for (const l of letters) {
@@ -77,7 +78,7 @@ export async function lettersToExcel(letters: LetterRow[]): Promise<Blob> {
       trackingNumber: l.trackingNumber ?? '',
       deliveredAt: formatBkkDate(l.deliveredAt),
       cancelReason: l.cancelReason ?? '',
-      dispatchedBy: l.dispatchedBy?.name ?? '',
+      dispatchedBy: staffDisplayName(l.dispatchedBy),
     });
   }
 

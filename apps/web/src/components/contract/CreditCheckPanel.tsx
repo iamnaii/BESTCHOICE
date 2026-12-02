@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api, { getErrorMessage } from '@/lib/api';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
+import { staffDisplayName } from '@installment/shared';
 import CreditAffordabilityForm, { type CreditApprovalPayload } from '@/components/credit-check/CreditAffordabilityForm';
 import { formControlClass } from '@/components/ui/form-styles';
 import { cn } from '@/lib/utils';
@@ -19,7 +20,7 @@ interface CreditCheckData {
   aiRecommendation: string | null;
   aiAnalysis: { monthlyIncome?: number; monthlyPayment?: number; affordabilityRatio?: number; [key: string]: unknown } | null;
   reviewNotes: string | null;
-  checkedBy: { id: string; name: string } | null;
+  checkedBy: { id: string; name: string; nickname?: string | null } | null;
   checkedAt: string | null;
   customer: { id: string; name: string; salary: string | null; occupation: string | null };
 }
@@ -291,7 +292,7 @@ export default function CreditCheckPanel({ contractId }: { contractId: string })
           {/* Manual review notes */}
           {creditCheck.checkedBy && (
             <div className="bg-primary/5 rounded-lg p-3">
-              <div className="text-xs text-primary">ตรวจสอบโดย: {creditCheck.checkedBy.name}</div>
+              <div className="text-xs text-primary">ตรวจสอบโดย: {staffDisplayName(creditCheck.checkedBy)}</div>
               {creditCheck.reviewNotes && <div className="text-sm text-primary mt-1">{creditCheck.reviewNotes}</div>}
             </div>
           )}

@@ -66,7 +66,7 @@ describe('buildCustomerSummary', () => {
       brand: 'Apple',
       model: 'iPhone 13',
       storage: '128GB',
-      color: 'Black', // product.color เก็บค่าอังกฤษดิบ (VariantSelector IPHONE_COLORS.value) — ไม่ใช่ label ไทย
+      color: 'Black', // product.color เก็บค่าอังกฤษดิบ (VariantSelector IPHONE_COLORS.value) — แสดงผ่าน colorDisplayName
       category: 'PHONE_USED',
       conditionGrade: 'A',
       batteryHealth: 89,
@@ -83,7 +83,7 @@ describe('buildCustomerSummary', () => {
 
     expect(text).toBe(
       [
-        'Apple iPhone 13 128GB สีดำ (เครื่องมือสอง เกรด A)',
+        'Apple iPhone 13 128GB Black (สีดำ) (เครื่องมือสอง เกรด A)',
         'ราคาเงินสด 15,900 บาท',
         'เรทที่ 1 ดาวน์ 2,985 บาท ผ่อนเดือนละ 2,413.21 บาท 12 งวด',
         'แบต 89% | ประกันร้าน 30 วัน | อุปกรณ์: สายชาร์จ, กล่อง',
@@ -140,15 +140,23 @@ describe('buildCustomerSummary', () => {
     expect(text).not.toContain('เลขเครื่อง');
   });
 
-  it('สีที่ไม่อยู่ใน IPHONE_COLORS mapping → ใช้ค่าดิบ ไม่มีคำว่า "สี" นำ (ตรงกับหน้าร้านจริง)', () => {
+  // สีบนจอ = "English (ไทย)" จากตารางกลาง COLOR_THAI_NAMES (คำตัดสินเจ้าของ 2 ธ.ค. 2569)
+  it('สีอังกฤษในตารางกลาง → "Sierra Blue (สีฟ้า)" · ค่าไทยอยู่แล้วแสดงตามเดิม', () => {
+    const mapped = buildCustomerSummary({ brand: 'Apple', model: 'iPhone 13 Pro', color: 'Sierra Blue', cashPrice: 25900 });
+    expect(mapped.split('\n')[0]).toBe('Apple iPhone 13 Pro Sierra Blue (สีฟ้า)');
+    const thai = buildCustomerSummary({ brand: 'Apple', model: 'iPhone 13', color: 'สีดำ', cashPrice: 25900 });
+    expect(thai.split('\n')[0]).toBe('Apple iPhone 13 สีดำ');
+  });
+
+  it('สีอังกฤษที่ไม่อยู่ในตารางกลาง → ใช้ค่าดิบ ไม่มีวงเล็บ/คำว่า "สี" นำ (ตรงกับหน้าร้านจริง)', () => {
     const text = buildCustomerSummary({
       brand: 'Apple',
       model: 'iPhone 15',
-      color: 'Midnight Green', // ค่า custom ที่พนักงานพิมพ์เอง ไม่อยู่ใน IPHONE_COLORS
+      color: 'Aurora Mint', // ค่า custom ที่พนักงานพิมพ์เอง ไม่อยู่ใน COLOR_THAI_NAMES
       cashPrice: 25900,
     });
-    expect(text).toContain('Apple iPhone 15 Midnight Green');
-    expect(text).not.toContain('สีMidnight Green');
+    expect(text.split('\n')[0]).toBe('Apple iPhone 15 Aurora Mint');
+    expect(text).not.toContain('สีAurora Mint');
   });
 
   it('บรรทัดผ่อนมีค่า NaN/Infinity (installment object ที่ส่งมาตรงๆ เสีย) → ตัดทั้งบรรทัด ไม่โชว์ "NaN.undefined"', () => {

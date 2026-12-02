@@ -120,3 +120,21 @@ it('shows the AI indicator while preserving the emoji in the message body', () =
   expect(screen.getByText(text)).toBeVisible();
   expect(screen.queryByRole('img', { name: 'AI ตอบอัตโนมัติ' })).not.toBeInTheDocument();
 });
+
+describe('MessageBubble — ชื่อพนักงาน "ชื่อ นามสกุล (ชื่อเล่น)" (2 ธ.ค. 2569)', () => {
+  it('ข้อความของพนักงานแสดงชื่อเต็ม + ชื่อเล่น', () => {
+    render(
+      <MessageBubble
+        message={{
+          id: 'm-staff',
+          role: 'STAFF',
+          type: 'TEXT',
+          text: 'สวัสดีค่ะ',
+          createdAt: '2026-12-01T04:00:00.000Z',
+          staff: { id: 's1', name: 'สมหญิง รักงาน', nickname: 'หญิง' },
+        }}
+      />,
+    );
+    expect(screen.getByText('สมหญิง รักงาน (หญิง)')).toBeInTheDocument();
+  });
+});

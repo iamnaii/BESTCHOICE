@@ -47,6 +47,21 @@ describe('ReopenedPeriodBanner', () => {
     expect(screen.getByText(/ภ.พ.30 ยื่นแล้ว/)).toBeInTheDocument();
   });
 
+  it('shows who reopened as "ชื่อ นามสกุล (ชื่อเล่น)"', async () => {
+    (accountingApi.listReopenedPeriods as any).mockResolvedValue([
+      {
+        year: 2026,
+        month: 5,
+        reopenedAt: '2026-06-12T14:00:00Z',
+        reopenedBy: { id: 'u9', name: 'ทดลอง ใจดี', nickname: 'ต้น' },
+        reopenReason: 'WRONG_ENTRY: ...',
+        taxFiled: false,
+      },
+    ]);
+    render(<ReopenedPeriodBanner />, { wrapper });
+    expect(await screen.findByText(/โดย ทดลอง ใจดี \(ต้น\)/)).toBeInTheDocument();
+  });
+
   it('omits tax-filed warning when taxFiled is false', async () => {
     (accountingApi.listReopenedPeriods as any).mockResolvedValue([
       {

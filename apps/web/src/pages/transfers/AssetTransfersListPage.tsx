@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { staffDisplayName } from '@installment/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Search, ArrowRightLeft } from '@/lib/icons';
 import PageHeader from '@/components/ui/PageHeader';
@@ -118,7 +119,7 @@ export default function AssetTransfersListPage() {
       {
         key: 'transferredBy',
         label: 'ผู้บันทึก',
-        render: (row) => row.transferredBy.name,
+        render: (row) => staffDisplayName(row.transferredBy),
       },
     ],
     [navigate],

@@ -246,7 +246,9 @@ describe('Persistent team queue', () => {
     const rail = screen.getByRole('complementary', { name: 'ศูนย์การสื่อสาร' });
     expect(within(rail).getByRole('list', { name: 'ลำดับคิวรับแชท' })).toHaveTextContent('เมย์รับแชทถัดไป');
     const rows = within(rail).getAllByRole('listitem');
-    expect(rows[1]).toHaveTextContent('ต้น(คุณ)');
+    // ตัวเองต่อท้ายด้วยจุดกลาง ไม่ซ้อนวงเล็บหลัง "(ชื่อเล่น)"
+    expect(rows[1]).toHaveTextContent('ต้น · คุณ');
+    expect(rows[1]).not.toHaveTextContent('(คุณ)');
     fireEvent.click(within(rail).getByRole('button', { name: 'เข้าคิวรับแชท' }));
     expect(mocks.mutate).toHaveBeenCalledWith(true);
   });

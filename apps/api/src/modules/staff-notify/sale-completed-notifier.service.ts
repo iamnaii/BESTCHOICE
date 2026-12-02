@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { shopSaleCard, shopSaleVoidedCard } from '../line-oa/flex-messages/shop-group.flex';
 import type { ShopSaleSnapshot } from './shop-sale-event';
 import { StaffNotifyService } from './staff-notify.service';
+import { staffDisplayName } from '@installment/shared';
 
 const methods: Record<SaleType, string> = { CASH: 'ขายสด', INSTALLMENT: 'ผ่อนร้าน', EXTERNAL_FINANCE: 'ไฟแนนซ์นอก' };
 
@@ -24,7 +25,7 @@ export class SaleCompletedNotifier {
       // Keep the pre-existing sale.completed alert independent from SHOP routing and recovery.
       const sale = await this.prisma.sale.findUnique({ where: { id: saleId }, select: {
         id: true, deletedAt: true, saleNumber: true, branchId: true, netAmount: true,
-        branch: { select: { name: true } }, salesperson: { select: { name: true } },
+        branch: { select: { name: true } }, salesperson: { select: { name: true, nickname: true } },
         product: { select: { brand: true, model: true, storage: true } },
       } });
       if (!sale || sale.deletedAt) return;
@@ -32,7 +33,7 @@ export class SaleCompletedNotifier {
       const amount = Number(sale.netAmount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       await this.staffNotify.notify('sale.completed', {
         title: `ขายสดสำเร็จ ${sale.saleNumber}`,
-        lines: [`สาขา ${sale.branch.name}`, `${product} · ${amount} บาท`, `โดย ${sale.salesperson.name}`],
+        lines: [`สาขา ${sale.branch.name}`, `${product} · ${amount} บาท`, `โดย ${staffDisplayName(sale.salesperson)}`],
         link: '/sales', branchId: sale.branchId, dedupeKey: sale.id,
       });
       await this.deliverSale(saleId);

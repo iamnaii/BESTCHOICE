@@ -83,7 +83,7 @@ describe('accounting permission settings', () => {
             ]),
           },
         }),
-        select: { id: true, name: true, role: true },
+        select: { id: true, name: true, nickname: true, role: true },
       }),
     );
   });

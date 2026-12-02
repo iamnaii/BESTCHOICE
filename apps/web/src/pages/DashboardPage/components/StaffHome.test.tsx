@@ -9,7 +9,14 @@ import { homeActionsForRole } from '@/config/work-navigation';
 const { openSearch } = vi.hoisted(() => ({ openSearch: vi.fn() }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
-    user: { id: 'staff-1', name: 'พนักงานทดสอบ', role: 'SALES', branchName: 'สาขาทดสอบ' },
+    user: {
+      id: 'staff-1',
+      name: 'พนักงานทดสอบ',
+      nickname: 'ต้น',
+      displayName: 'พนักงานทดสอบ (ต้น)',
+      role: 'SALES',
+      branchName: 'สาขาทดสอบ',
+    },
   }),
 }));
 vi.mock('@/lib/api', () => ({ default: { get: vi.fn() } }));
@@ -43,6 +50,8 @@ describe('staff start screen', () => {
     renderHome();
     expect(await screen.findByRole('heading', { name: 'เริ่มงานวันนี้' })).toBeInTheDocument();
     expect(screen.getByText(/สาขาทดสอบ/)).toBeInTheDocument();
+    // คำทักทายใช้ชื่อบนจอของผู้ใช้ที่ล็อกอิน (AuthContext displayName)
+    expect(screen.getByText(/สวัสดี พนักงานทดสอบ \(ต้น\) · สาขาทดสอบ/)).toBeInTheDocument();
     for (const [name, href] of [
       ['ขายสินค้า', '/pos'],
       ['ทำสัญญาผ่อน', '/contracts/create'],

@@ -10,7 +10,7 @@ export interface RoomNote {
   content: string;
   createdAt: string;
   pinnedAt?: string | null;
-  staff?: { id: string; name: string; avatarUrl?: string | null } | null;
+  staff?: { id: string; name: string; nickname?: string | null; avatarUrl?: string | null } | null;
   staffId?: string;
   mentions?: { userId: string; user: { id: string; name: string; nickname?: string | null } }[];
 }

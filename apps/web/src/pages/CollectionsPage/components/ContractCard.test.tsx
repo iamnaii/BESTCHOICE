@@ -94,9 +94,24 @@ describe('<ContractCard />', () => {
   });
 
   it('shows assignee name when assignedTo is set', () => {
-    const c: ContractRow = { ...base, assignedTo: { id: 'u1', name: 'นางสาวแนน' } };
+    const c: ContractRow = { ...base, assignedTo: { id: 'u1', name: 'นางสาวแนน', nickname: 'แนน' } };
     render(<ContractCard contract={c} onLogContact={vi.fn()} />);
-    expect(screen.getByText('นางสาวแนน')).toBeInTheDocument();
+    expect(screen.getByText('นางสาวแนน (แนน)')).toBeInTheDocument();
+  });
+
+  it('ชื่อผู้ดูแลยาวถูกตัดก่อน (min-w-0 truncate + title) · เบอร์โทรไม่หด (shrink-0 ไม่ truncate)', () => {
+    const c: ContractRow = {
+      ...base,
+      assignedTo: { id: 'u1', name: 'ปวีณารัตน์ สุขสวัสดิ์วงศ์ใหญ่', nickname: 'แนน' },
+    };
+    render(<ContractCard contract={c} onLogContact={vi.fn()} />);
+    const name = screen.getByText('ปวีณารัตน์ สุขสวัสดิ์วงศ์ใหญ่ (แนน)');
+    expect(name).toHaveClass('min-w-0', 'truncate');
+    expect(name.closest('[title]')).toHaveAttribute('title', 'ปวีณารัตน์ สุขสวัสดิ์วงศ์ใหญ่ (แนน)');
+    expect(name.closest('[title]')).not.toHaveClass('shrink-0');
+    const phone = screen.getByText('0812345678', { selector: 'span' });
+    expect(phone).toHaveClass('shrink-0');
+    expect(phone).not.toHaveClass('truncate');
   });
 
   it('shows "ล็อคเครื่อง" chip when deviceLocked is true', () => {

@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
+import { staffDisplayName } from '@installment/shared';
 import { reportDayEnd, reportDayStart } from '../../../utils/date.util';
 import {
   ADVANCE_SURPLUS_RECEIPT_TYPE,
@@ -130,9 +131,9 @@ export class ReceiptQueryService {
     });
     const ids = [...new Set(receipts.map((r) => r.issuedById).filter(Boolean))];
     const users = ids.length
-      ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })
+      ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, nickname: true } })
       : [];
-    const nameById = new Map(users.map((u) => [u.id, u.name]));
+    const nameById = new Map(users.map((u) => [u.id, staffDisplayName(u)]));
     const withFees = await attachReceiptFeeBreakdowns(this.prisma, receipts.map((r) => ({
       ...r, issuedByName: nameById.get(r.issuedById) ?? null,
     })));
@@ -198,7 +199,7 @@ export class ReceiptQueryService {
 
     const issuer = await this.prisma.user.findUnique({
       where: { id: receipt.issuedById },
-      select: { name: true, role: true },
+      select: { name: true, nickname: true, role: true },
     });
 
     // Look up the underlying installment to derive partial-payment context

@@ -73,11 +73,11 @@ export class FinanceReceivableService {
               financeAmount: true, downPaymentAmount: true, createdAt: true,
               customer: { select: { id: true, name: true, phone: true } },
               product: { select: { id: true, name: true, brand: true } },
-              salesperson: { select: { id: true, name: true } },
+              salesperson: { select: { id: true, name: true, nickname: true } },
             },
           },
           branch: { select: { id: true, name: true } },
-          recordedBy: { select: { id: true, name: true } },
+          recordedBy: { select: { id: true, name: true, nickname: true } },
         },
         orderBy: { expectedDate: 'asc' },
         skip: (safePage - 1) * safeLimit,
@@ -97,11 +97,11 @@ export class FinanceReceivableService {
           include: {
             customer: { select: { id: true, name: true, phone: true } },
             product: { select: { id: true, name: true, brand: true } },
-            salesperson: { select: { id: true, name: true } },
+            salesperson: { select: { id: true, name: true, nickname: true } },
           },
         },
         branch: { select: { id: true, name: true } },
-        recordedBy: { select: { id: true, name: true } },
+        recordedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
     if (!record) throw new NotFoundException('ไม่พบรายการเงินรับจากไฟแนนซ์');

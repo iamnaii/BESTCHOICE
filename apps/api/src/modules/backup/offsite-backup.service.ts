@@ -617,7 +617,7 @@ export class OffsiteBackupService {
       orderBy: { startedAt: 'desc' },
       take: limit,
       include: {
-        triggeredByUser: { select: { id: true, name: true, email: true } },
+        triggeredByUser: { select: { id: true, name: true, nickname: true, email: true } },
       },
     });
     return rows.map((r) => ({
@@ -630,7 +630,7 @@ export class OffsiteBackupService {
       errorMessage: r.errorMessage,
       triggeredBy: r.triggeredBy,
       triggeredByUser: r.triggeredByUser
-        ? { id: r.triggeredByUser.id, name: r.triggeredByUser.name }
+        ? { id: r.triggeredByUser.id, name: r.triggeredByUser.name, nickname: r.triggeredByUser.nickname }
         : null,
       destBucket: r.destBucket,
     }));

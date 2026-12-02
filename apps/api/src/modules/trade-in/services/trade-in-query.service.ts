@@ -97,8 +97,8 @@ export class TradeInQueryService {
           product: { select: { id: true, name: true, status: true } },
           customer: { select: { id: true, name: true, phone: true } },
           branch: { select: { id: true, name: true } },
-          appraisedBy: { select: { id: true, name: true } },
-          idCardVerifiedBy: { select: { id: true, name: true } },
+          appraisedBy: { select: { id: true, name: true, nickname: true } },
+          idCardVerifiedBy: { select: { id: true, name: true, nickname: true } },
         },
       }),
       this.prisma.tradeIn.count({ where }),
@@ -115,8 +115,8 @@ export class TradeInQueryService {
         customer: { select: { id: true, name: true, phone: true, nationalId: true, addressIdCard: true } },
         product: { select: { id: true, name: true, brand: true, model: true, status: true } },
         branch: { select: { id: true, name: true } },
-        appraisedBy: { select: { id: true, name: true } },
-        idCardVerifiedBy: { select: { id: true, name: true } },
+        appraisedBy: { select: { id: true, name: true, nickname: true } },
+        idCardVerifiedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
     if (!tradeIn || tradeIn.deletedAt) {

@@ -1,4 +1,4 @@
-import type { JourneySummary } from '@installment/shared';
+import { staffDisplayName, type JourneySummary } from '@installment/shared';
 import { customerCreditStatusMap } from '@/lib/status-badges';
 import { SOURCE_LABELS } from '@/pages/CustomersPage/components/sourceLabels';
 import { formatDateShort } from '@/utils/formatters';
@@ -110,7 +110,7 @@ export function kpiTiles(
   return [
     { key: 'source', label: 'ที่มา', value: SOURCE_LABELS[c.source] ?? c.source, sub: c.chatPlaceholder ? 'ยังไม่มีเบอร์' : '', tone: 'default' },
     { key: 'lastContact', label: 'ติดต่อล่าสุด', value: dateOrDash(c.lastContactAt), sub: '', tone: 'default' },
-    { key: 'owner', label: 'ผู้ดูแล', value: c.assignedTo?.name ?? 'ยังไม่มีผู้ดูแล', sub: '', tone: 'default' },
+    { key: 'owner', label: 'ผู้ดูแล', value: staffDisplayName(c.assignedTo) || 'ยังไม่มีผู้ดูแล', sub: '', tone: 'default' },
     {
       key: 'credit',
       label: 'เครดิต',

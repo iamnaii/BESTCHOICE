@@ -25,7 +25,7 @@ export interface CreditApprovalSnapshot extends Omit<CreditApprovalPayload, 'con
   usedByContractId: string | null;
   supersededAt: string | null;
   createdAt: string;
-  approvedBy?: { id: string; name: string };
+  approvedBy?: { id: string; name: string; nickname?: string | null };
 }
 
 interface Preview {

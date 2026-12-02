@@ -1,8 +1,10 @@
+import { staffDisplayName } from '@installment/shared';
 import { ROLE_LABELS } from '@/constants/user-roles';
 
 interface PermissionUser<P extends string> {
   id: string;
   name: string;
+  nickname?: string | null;
   role: string;
   permissions: P[];
 }
@@ -41,7 +43,7 @@ export function UserPermissionTable<P extends string>({
           {users.map((row) => (
             <tr key={row.id} className="border-t">
               <th scope="row" className="p-3 text-left font-normal">
-                <p className="font-medium">{row.name}</p>
+                <p className="font-medium leading-snug">{staffDisplayName(row)}</p>
                 <p className="text-xs text-muted-foreground">{ROLE_LABELS[row.role] ?? row.role}</p>
               </th>
               {permissions.map((permission) => (
@@ -49,7 +51,7 @@ export function UserPermissionTable<P extends string>({
                   <input
                     type="checkbox"
                     className="h-4 w-4 accent-primary disabled:cursor-not-allowed"
-                    aria-label={`${row.name}: ${labels[permission]}`}
+                    aria-label={`${staffDisplayName(row)}: ${labels[permission]}`}
                     checked={row.role === 'OWNER' || row.permissions.includes(permission)}
                     disabled={row.role === 'OWNER' || saving || !!isDisabled?.(row, permission)}
                     onChange={(event) => onToggle(row.id, permission, event.target.checked)}

@@ -13,7 +13,7 @@ type Tx = Prisma.TransactionClient;
 type Commitment = { id: string; contractNumber: string; monthlyPayment: number };
 export const approvalHistoryInclude = {
   where: { deletedAt: null }, orderBy: { createdAt: 'desc' as const }, take: 1,
-  include: { approvedBy: { select: { id: true, name: true } } },
+  include: { approvedBy: { select: { id: true, name: true, nickname: true } } },
 };
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 

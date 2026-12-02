@@ -44,6 +44,11 @@ describe('journeyEventSubtitle', () => {
     expect(journeyEventSubtitle({ subtitle: 'CT-2569-0042', actor: { type: 'STAFF', name: 'แนน' } })).toBe('CT-2569-0042 · แนน');
   });
 
+  it('พนักงานมีชื่อเล่น → "ชื่อ นามสกุล (ชื่อเล่น)" · ชื่อที่ server จัดแล้วไม่ต่อซ้ำ', () => {
+    expect(journeyActorLabel({ type: 'STAFF', name: 'แนน ทดสอบ', nickname: 'แนน' })).toBe('แนน ทดสอบ (แนน)');
+    expect(journeyActorLabel({ type: 'STAFF', name: 'แนน ทดสอบ (แนน)' })).toBe('แนน ทดสอบ (แนน)');
+  });
+
   it('ผู้ทำไม่มีชื่อ → ป้ายตามประเภท · ไม่มีทั้งรายละเอียดและผู้ทำ → ว่าง', () => {
     expect(journeyActorLabel({ type: 'STAFF' })).toBe('ร้าน (ไม่ทราบชื่อ)');
     expect(journeyActorLabel({ type: 'BOT' })).toBe('บอท');

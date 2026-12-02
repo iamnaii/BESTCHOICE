@@ -515,9 +515,9 @@ export class RefundsService {
         where,
         include: {
           payment: { select: { id: true, installmentNo: true, amountPaid: true } },
-          requestedBy: { select: { id: true, name: true } },
-          approvedBy: { select: { id: true, name: true } },
-          rejectedBy: { select: { id: true, name: true } },
+          requestedBy: { select: { id: true, name: true, nickname: true } },
+          approvedBy: { select: { id: true, name: true, nickname: true } },
+          rejectedBy: { select: { id: true, name: true, nickname: true } },
         },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
@@ -535,9 +535,9 @@ export class RefundsService {
       where: { id },
       include: {
         payment: true,
-        requestedBy: { select: { id: true, name: true } },
-        approvedBy: { select: { id: true, name: true } },
-        rejectedBy: { select: { id: true, name: true } },
+        requestedBy: { select: { id: true, name: true, nickname: true } },
+        approvedBy: { select: { id: true, name: true, nickname: true } },
+        rejectedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
     if (!refund || refund.deletedAt) throw new NotFoundException('ไม่พบคำขอคืนเงิน');

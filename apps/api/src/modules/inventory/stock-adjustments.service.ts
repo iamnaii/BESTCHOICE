@@ -34,6 +34,7 @@ import { BookedInventory, resolveBookedInventory } from './booked-inventory.util
 import { CreateStockAdjustmentDto } from './dto/create-stock-adjustment.dto';
 import { RejectStockAdjustmentDto } from './dto/reject-stock-adjustment.dto';
 import { StockAdjustmentNumberService } from './stock-adjustment-number.service';
+import { staffDisplayName } from '@installment/shared';
 
 /**
  * ก้อน 3 — คำขอตัดสินค้า (2026-10-05). Spec: `~/Desktop/App/output/plans/2026-10-05-k3-stock-writeoff.md`
@@ -213,10 +214,10 @@ const ADJ_INCLUDE = {
     },
   },
   branch: { select: { id: true, name: true } },
-  adjustedBy: { select: { id: true, name: true } },
-  approvedBy: { select: { id: true, name: true } },
-  rejectedBy: { select: { id: true, name: true } },
-  canceledBy: { select: { id: true, name: true } },
+  adjustedBy: { select: { id: true, name: true, nickname: true } },
+  approvedBy: { select: { id: true, name: true, nickname: true } },
+  rejectedBy: { select: { id: true, name: true, nickname: true } },
+  canceledBy: { select: { id: true, name: true, nickname: true } },
 } satisfies Prisma.StockAdjustmentInclude;
 
 export type StockAdjustmentView = Prisma.StockAdjustmentGetPayload<{ include: typeof ADJ_INCLUDE }>;
@@ -558,7 +559,7 @@ export class StockAdjustmentsService {
               orderBy: { createdAt: 'asc' },
               select: { id: true },
             }),
-            tx.user.findUnique({ where: { id: actor.id }, select: { name: true } }),
+            tx.user.findUnique({ where: { id: actor.id }, select: { name: true, nickname: true } }),
           ]);
           const deviceLabel = `${product.brand} ${product.model}${product.imeiSerial ? ` · ${product.imeiSerial}` : ''}`;
           // ไม่พิมพ์ต้นทุนใน Todo — /todos อ่านได้ทุก role รวม SALES (I2); เจ้าของเห็นต้นทุนในกล่องพิจารณาอยู่แล้ว
@@ -566,7 +567,7 @@ export class StockAdjustmentsService {
             data: {
               title: `คำขอตัดสินค้า ${requestNumber} · ${REASON_LABEL[reason]} · ${deviceLabel} (${product.branch.name})`,
               description:
-                `ผู้ขอ ${requester?.name ?? 'ไม่ทราบชื่อ'} · สถานะเดิม ${product.status}` +
+                `ผู้ขอ ${staffDisplayName(requester) || 'ไม่ทราบชื่อ'} · สถานะเดิม ${product.status}` +
                 (dto.notes ? `\nหมายเหตุ: ${dto.notes}` : '') +
                 (holdsProduct ? '\nเครื่องถูกพักขายจนกว่าจะพิจารณา' : '') +
                 '\nเปิดเมนู คลังสินค้า › ตัดสินค้า เพื่ออนุมัติหรือไม่อนุมัติ',

@@ -28,7 +28,7 @@ export class BranchesService {
       where: { id },
       include: {
         users: {
-          select: { id: true, name: true, email: true, role: true, isActive: true },
+          select: { id: true, name: true, nickname: true, email: true, role: true, isActive: true },
         },
         _count: { select: { products: true, contracts: true } },
       },

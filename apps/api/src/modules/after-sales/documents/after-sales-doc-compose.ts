@@ -21,9 +21,15 @@ export interface DocSource {
   caseNumber: string;
   branchName: string;
   receivedAt: Date;
+  /** ช่อง "พนักงาน" / ท้ายเอกสาร — ชื่อ นามสกุล (ชื่อเล่น) */
   receivedByName: string;
+  /** ใต้เส้นลายเซ็น — ชื่อจริงตามบัตร ไม่มีชื่อเล่น (คำตัดสินเจ้าของ: ลายเซ็นใช้ชื่อจริง) */
+  receivedBySignName: string;
   printedAt: Date;
+  /** ช่อง "พนักงาน" / ท้ายเอกสาร — ชื่อ นามสกุล (ชื่อเล่น) */
   printedByName: string;
+  /** ใต้เส้นลายเซ็น — ชื่อจริงตามบัตร ไม่มีชื่อเล่น */
+  printedBySignName: string;
   customerName: string;
   customerPhone: string | null;
   lineLinked: boolean;
@@ -317,7 +323,7 @@ export function composeReceiptDoc(s: DocSource): AfterSalesDoc {
       { role: 'ลูกค้า (ผู้ฝาก)', name: s.customerName, sub: BLANK_DATE },
       {
         role: 'พนักงาน',
-        name: s.receivedByName,
+        name: s.receivedBySignName,
         sub: `${s.branchName} · ${formatThaiDateText(s.receivedAt)}`,
       },
     ],
@@ -521,7 +527,7 @@ export function composeHandoverDoc(s: DocSource): AfterSalesDoc {
       { role: 'ลูกค้า (ผู้รับมอบ)', name: s.customerName, sub: BLANK_DATE },
       {
         role: 'พนักงานผู้ส่งมอบ',
-        name: s.printedByName,
+        name: s.printedBySignName,
         sub: `${s.branchName} · ${formatThaiDateText(handedOverAt)}`,
       },
     ],
@@ -621,7 +627,7 @@ export function composeReturnDoc(s: DocSource): AfterSalesDoc {
       { role: 'ลูกค้า (ผู้ส่งคืน)', name: s.customerName, sub: BLANK_DATE },
       {
         role: 'พนักงานผู้รับคืน',
-        name: s.printedByName,
+        name: s.printedBySignName,
         sub: `${s.branchName} · ${formatThaiDateText(returnedAt)}`,
       },
     ],
@@ -730,7 +736,7 @@ export function composeReplacementHandoverDoc(s: DocSource): AfterSalesDoc {
       { role: 'ลูกค้า (ผู้รับมอบ)', name: s.customerName, sub: BLANK_DATE },
       {
         role: 'พนักงานผู้ส่งมอบ',
-        name: s.printedByName,
+        name: s.printedBySignName,
         sub: `${s.branchName} · ${formatThaiDateText(handedOverAt)}`,
       },
     ],

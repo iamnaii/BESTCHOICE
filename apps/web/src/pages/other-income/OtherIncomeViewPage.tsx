@@ -30,7 +30,7 @@ import type { IcabAuditEvent } from '@/components/accounting';
 import { otherIncomeApi } from '@/lib/otherIncome';
 import type { OtherIncome, OtherIncomeStatus } from '@/lib/otherIncome.types';
 import { useAuth } from '@/contexts/AuthContext';
-import { canApproveAccountingDoc } from '@installment/shared';
+import { canApproveAccountingDoc, staffDisplayName } from '@installment/shared';
 import { formatThaiDateLong, formatThaiDateShort } from '@/lib/date';
 
 // ------------------------------------------------------------------
@@ -163,7 +163,7 @@ function buildJeFromDoc(doc: OtherIncome): JeLine[] {
  * the reverse mutation), so the timeline can render the "เหตุผล: ..." note.
  */
 function mapAuditEvents(
-  entries: { id: string; action: string; createdAt: string; user: { id: string; name: string } | null; newValue?: unknown }[],
+  entries: { id: string; action: string; createdAt: string; user: { id: string; name: string; nickname?: string | null } | null; newValue?: unknown }[],
 ): IcabAuditEvent[] {
   return entries.map((e) => {
     const nv = (e.newValue && typeof e.newValue === 'object'
@@ -187,7 +187,7 @@ function mapAuditEvents(
     return {
       event: e.action === 'OI_APPROVAL_REQUESTED' ? 'SUBMITTED_FOR_APPROVAL' : e.action.replace(/^OI_/, ''),
       userId: e.user?.id ?? 'unknown',
-      userName: e.user?.name ?? 'ระบบ',
+      userName: staffDisplayName(e.user) || 'ระบบ',
       timestamp: e.createdAt,
       reason,
     };
@@ -768,7 +768,7 @@ export default function OtherIncomeViewPage() {
                               แก้ไขรายการบัญชีแล้ว
                             </span>
                             <span className="text-xs text-muted-foreground">
-                              {log.user?.name ?? '—'} ·{' '}
+                              {staffDisplayName(log.user) || '—'} ·{' '}
                               {new Date(log.createdAt).toLocaleString('th-TH')}
                             </span>
                           </div>
@@ -804,7 +804,7 @@ export default function OtherIncomeViewPage() {
                           <span className="text-muted-foreground">{fmtDate(log.createdAt)}</span>
                           {log.user && (
                             <span>
-                              โดย <strong>{log.user.name}</strong>
+                              โดย <strong>{staffDisplayName(log.user)}</strong>
                             </span>
                           )}
                         </div>
@@ -833,11 +833,11 @@ export default function OtherIncomeViewPage() {
           }
           docSubtitle={doc.paymentAccountCode ? `บัญชี ${doc.paymentAccountCode}` : undefined}
           auditLog={mapAuditEvents(auditQuery.data ?? [])}
-          recorderName={doc.createdBy?.name}
+          recorderName={staffDisplayName(doc.createdBy) || null}
           currentUser={{
             id: user.id,
             role: user.role,
-            name: user.name,
+            name: user.displayName,
             canReverseOverride: user.canReverseOverride,
           }}
           makerCheckerEnabled={makerCheckerEnabled}

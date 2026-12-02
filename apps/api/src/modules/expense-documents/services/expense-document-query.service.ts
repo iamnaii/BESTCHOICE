@@ -131,7 +131,7 @@ export class ExpenseDocumentQueryService {
         include: {
           expenseDetail: { include: { lines: { orderBy: { lineNo: 'asc' } } } },
           branch: { select: { id: true, name: true } },
-          createdBy: { select: { id: true, name: true } },
+          createdBy: { select: { id: true, name: true, nickname: true } },
         },
         orderBy: { documentDate: 'desc' },
         skip: (page - 1) * limit,
@@ -579,7 +579,7 @@ export class ExpenseDocumentQueryService {
       orderBy: { createdAt: 'desc' },
       take: 50,
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: { select: { id: true, name: true, nickname: true, email: true } },
       },
     });
   }
@@ -620,8 +620,8 @@ export class ExpenseDocumentQueryService {
         expenseDetail: { include: { lines: { orderBy: { lineNo: 'asc' } } } },
         adjustments: { orderBy: { lineNo: 'asc' } },
         branch: { select: { id: true, name: true } },
-        createdBy: { select: { id: true, name: true } },
-        approvedBy: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true, nickname: true } },
+        approvedBy: { select: { id: true, name: true, nickname: true } },
         // Conditional includes by documentType — Prisma allows boolean here
         // and noop when the relation row doesn't exist for the type.
         creditNote: docType.documentType === 'CREDIT_NOTE',

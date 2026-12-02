@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { calculateDaysElapsed } from '../../../utils/date.util';
 import { storageGb } from '../../../utils/device-query-normalize.util';
+import { colorDisplayName } from '@installment/shared';
 
 type AgingProduct = {
   name: string;
@@ -48,9 +49,10 @@ export function stockAgeBuckets(products: AgingProduct[], now: Date) {
     const title = product.name || [product.brand, product.model].filter(Boolean).join(' ');
     const name = [
       title,
-      ...[product.storage, product.color].filter(
-        (part) => part && !title.toLowerCase().includes(part.toLowerCase()),
-      ),
+      ...[product.storage, product.color]
+        .filter((part): part is string => !!part && !title.toLowerCase().includes(part.toLowerCase()))
+        // สีบนป้าย = "Sierra Blue (สีฟ้า)" (colorDisplayName) · ตรวจซ้ำกับชื่อด้วยค่าดิบ
+        .map((part) => (part === product.color ? (colorDisplayName(part) ?? part) : part)),
     ].join(' ');
     const key = JSON.stringify([product.category, name]);
     const entry = bucket.groups.get(key) ?? { name, category: product.category, quantity: 0 };

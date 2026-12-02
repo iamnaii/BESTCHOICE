@@ -1,6 +1,7 @@
 import { currentJourney, journeyIds } from '../../employee-access/access-party-journey-context';
 import type { JourneyEvent } from '@installment/shared';
 import { finalizeSource, staffActor, type JourneySource } from './journey-window';
+import { STAFF_REF_SELECT } from '../../../common/helpers/staff-ref-select';
 
 /** ชุดเดียวกับ apps/web/src/pages/insurance/components/RepairStatusBadge.tsx:11-18 */
 const REPAIR_STATUS_LABELS: Record<string, string> = {
@@ -15,7 +16,7 @@ const REPAIR_STATUS_LABELS: Record<string, string> = {
 /** ไม่คัด defectDescription / notes / IMEI / serial */
 export const serviceSource: JourneySource = async (prisma, customerIds, window) => {
   currentJourney(prisma);
-  const who = { select: { id: true, name: true } };
+  const who = { select: STAFF_REF_SELECT };
   const tickets = await prisma.repairTicket.findMany({
     where: { ...journeyIds('repairTicket'), customerId: { in: customerIds }, deletedAt: null },
     select: {

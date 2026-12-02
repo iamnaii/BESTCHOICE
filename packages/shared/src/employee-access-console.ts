@@ -37,7 +37,7 @@ export interface EmployeeAccessHistoryAssignments {
 interface EmployeeAccessHistoryHeader {
   id: string;
   createdAt: string;
-  actor: { id: string; name: string } | null;
+  actor: { id: string; name: string; nickname?: string | null } | null;
   entityId: string;
 }
 

@@ -4,6 +4,7 @@ import {
   resolveBlacklistLevel,
   type BlacklistReason,
   type CustomerBlacklistResult,
+  staffDisplayName,
 } from '@installment/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { normalizeThaiPhone } from '../../utils/thai-phone.util';
@@ -46,7 +47,7 @@ const CONTRACT_SELECT = {
 } satisfies Prisma.ContractSelect;
 type ContractRow = Prisma.ContractGetPayload<{ select: typeof CONTRACT_SELECT }>;
 
-type TagRow = Prisma.CustomerTagGetPayload<{ include: { appliedBy: { select: { name: true } } } }>;
+type TagRow = Prisma.CustomerTagGetPayload<{ include: { appliedBy: { select: { name: true, nickname: true } } } }>;
 
 interface PhoneProfile {
   primary: Set<string>;
@@ -80,7 +81,7 @@ export class CustomerBlacklistService {
       }),
       db.customerTag.findMany({
         where: { customerId: { in: ids }, tag: 'BLACKLIST', deletedAt: null },
-        include: { appliedBy: { select: { name: true } } }, orderBy: { createdAt: 'desc' },
+        include: { appliedBy: { select: { name: true, nickname: true } } }, orderBy: { createdAt: 'desc' },
       }),
       db.customer.findMany({
         where: { OR: [
@@ -139,7 +140,7 @@ export class CustomerBlacklistService {
   private tagReasons(rows: TagRow[]): BlacklistReason[] {
     const tag = rows[0];
     if (!tag) return [];
-    const by = tag.appliedBy?.name ?? 'ระบบ';
+    const by = staffDisplayName(tag.appliedBy) || 'ระบบ';
     const tail = tag.reason ? `: ${tag.reason}` : '';
     return [{ code: 'MANUAL_TAG', level: 'HARD', message: `ติด tag blacklist โดย ${by} ${fmtDateShort(tag.createdAt)}${tail}` }];
   }

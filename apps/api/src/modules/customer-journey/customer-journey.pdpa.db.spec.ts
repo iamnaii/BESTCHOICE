@@ -131,7 +131,7 @@ describe('CustomerJourneyService.list (real DB) — PDPA · สิทธิ์ �
     for (const secret of [phone, nationalId, address, 'สมหมาย', 'ห้องที่คนอื่นดูแล']) expect(json).not.toContain(secret);
     for (const event of result.events) {
       expect(Object.keys(event).filter((k) => !EVENT_KEYS.includes(k))).toEqual([]);
-      expect(Object.keys(event.actor ?? {}).filter((k) => !['type', 'id', 'name'].includes(k))).toEqual([]);
+      expect(Object.keys(event.actor ?? {}).filter((k) => !['type', 'id', 'name', 'nickname'].includes(k))).toEqual([]);
     }
   });
 

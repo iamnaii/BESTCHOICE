@@ -1,4 +1,5 @@
 import CustomerAppointments from '@/components/appointments/CustomerAppointments';
+import { staffDisplayName } from '@installment/shared';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import CloudCreditPicker from './CloudCreditPicker';
 import ChatServiceRequestSection from './ChatServiceRequestSection';
@@ -768,7 +769,7 @@ export default function RoomDossier({ onClose, room, customerId, activeRoomId, o
 
             {!!work.settings.data?.flags.chat_mentions_enabled && <Group label="งานที่ฝากทีม">
               <Button variant="outline" size="sm" onClick={() => setHandoffOpen(true)}>ส่งงานให้ทีม</Button>
-              {roomTodos.filter(t => t.workKind === 'CHAT_HANDOFF').map(t => <button key={t.id} className="mt-2 block w-full rounded-md border p-3 text-left text-sm leading-snug hover:bg-accent" onClick={() => setHandoffTask(t.id)}>{t.title}<span className="mt-1 block text-xs text-muted-foreground">ผู้รับงาน: {t.assignee?.nickname || t.assignee?.name || 'ไม่ระบุ'}</span></button>)}
+              {roomTodos.filter(t => t.workKind === 'CHAT_HANDOFF').map(t => <button key={t.id} className="mt-2 block w-full rounded-md border p-3 text-left text-sm leading-snug hover:bg-accent" onClick={() => setHandoffTask(t.id)}>{t.title}<span className="mt-1 block text-xs text-muted-foreground">ผู้รับงาน: {staffDisplayName(t.assignee) || 'ไม่ระบุ'}</span></button>)}
             </Group>}
 
             <Group label="สินค้าที่กำลังคุย">

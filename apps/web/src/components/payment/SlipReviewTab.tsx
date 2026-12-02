@@ -12,6 +12,7 @@ import { formatDateTime, formatDateShort } from '@/utils/formatters';
 import { toast } from 'sonner';
 import ThaiDateInput from '@/components/ui/ThaiDateInput';
 import { formControlClass } from '@/components/ui/form-styles';
+import { staffDisplayName } from '@installment/shared';
 
 interface PaymentEvidence {
   id: string;
@@ -27,7 +28,7 @@ interface PaymentEvidence {
     contractNumber: string;
     customer: { name: string; phone: string };
   };
-  reviewedBy: { name: string } | null;
+  reviewedBy: { name: string; nickname?: string | null } | null;
 }
 
 interface SuggestedMatch {
@@ -214,7 +215,7 @@ export default function SlipReviewTab() {
           { header: 'ชื่อลูกค้า', key: 'customerName', width: 25 },
           { header: 'จำนวนเงิน', key: 'amount', width: 14 },
           { header: 'สถานะ', key: 'status', width: 12 },
-          { header: 'ผู้ตรวจ', key: 'reviewer', width: 20 },
+          { header: 'ผู้ตรวจ', key: 'reviewer', width: 24 },
           { header: 'วันที่ส่ง', key: 'createdAt', width: 18 },
           { header: 'วันที่ตรวจ', key: 'reviewedAt', width: 18 },
           { header: 'หมายเหตุ', key: 'note', width: 30 },
@@ -224,7 +225,7 @@ export default function SlipReviewTab() {
           customerName: ev.contract.customer.name,
           amount: ev.amount ? Number(ev.amount) : '-',
           status: statusLabels[ev.status] || ev.status,
-          reviewer: ev.reviewedBy?.name || '-',
+          reviewer: staffDisplayName(ev.reviewedBy) || '-',
           createdAt: formatDateTime(ev.createdAt),
           reviewedAt: ev.reviewedAt ? formatDateTime(ev.reviewedAt) : '-',
           note: ev.reviewNote || '-',
@@ -667,7 +668,7 @@ export default function SlipReviewTab() {
               {selectedEvidence.status !== 'PENDING_REVIEW' && (
                 <div>
                   <p className="text-sm text-muted-foreground">
-                    ตรวจสอบโดย: {selectedEvidence.reviewedBy?.name || '-'}
+                    ตรวจสอบโดย: {staffDisplayName(selectedEvidence.reviewedBy) || '-'}
                   </p>
                   {selectedEvidence.reviewNote && (
                     <p className="text-sm text-muted-foreground mt-1">

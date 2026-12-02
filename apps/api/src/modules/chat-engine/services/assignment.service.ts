@@ -358,7 +358,7 @@ export class AssignmentService {
    *  Distinct from getStaffRoomCounts (which only returns staff that already hold
    *  rooms and is shaped for the auto-assign load balancer). */
   async getAssignableStaff(): Promise<
-    { id: string; name: string; email: string; activeCount: number }[]
+    { id: string; name: string; nickname: string | null; email: string; activeCount: number }[]
   > {
     const [staff, counts] = await Promise.all([
       this.prisma.user.findMany({
@@ -367,7 +367,7 @@ export class AssignmentService {
           isActive: true,
           role: { in: [...CHAT_ELIGIBLE_ROLES] },
         },
-        select: { id: true, name: true, email: true },
+        select: { id: true, name: true, nickname: true, email: true },
         orderBy: { name: 'asc' },
       }),
       this.getStaffRoomCounts(),
@@ -376,6 +376,7 @@ export class AssignmentService {
     return staff.map((s) => ({
       id: s.id,
       name: s.name,
+      nickname: s.nickname,
       email: s.email,
       activeCount: countMap.get(s.id) ?? 0,
     }));

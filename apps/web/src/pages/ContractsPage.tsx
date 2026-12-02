@@ -2,7 +2,7 @@ import { Search as InlineSearchIcon } from '@/lib/icons';
 import { NativeSelect } from '@/components/ui/native-select';
 import { formControlClass } from '@/components/ui/form-styles';
 import { useId as useFieldId } from 'react';
-import type { SignatureRequirements } from '@installment/shared';
+import { staffDisplayName, type SignatureRequirements } from '@installment/shared';
 import { PaginationBar } from '@/components/ui/PaginationBar';
 import { createExportGuard, ExportError, fetchExportSnapshot, type ExportSnapshot } from '@/lib/fetch-export-pages';
 import { formatThaiDateTime, toBangkokDateString } from '@/lib/date';
@@ -43,7 +43,7 @@ interface Contract {
   customer: { id: string; name: string; phone: string };
   product: { id: string; name: string; brand: string; model: string; category: string };
   branch: { id: string; name: string };
-  salesperson: { id: string; name: string };
+  salesperson: { id: string; name: string; nickname?: string | null };
   reviewedBy: { id: string; name: string } | null;
   signatures: { signerType: string }[];
   signatureRequirements?: SignatureRequirements;
@@ -196,7 +196,7 @@ export default function ContractsPage() {
         { header: 'ค่างวด', key: 'monthlyPayment', width: 15 },
         { header: 'สถานะ', key: 'status', width: 15 },
         { header: 'สาขา', key: 'branch', width: 15 },
-        { header: 'พนักงาน', key: 'salesperson', width: 15 },
+        { header: 'พนักงาน', key: 'salesperson', width: 24 },
         { header: 'วันที่สร้าง', key: 'createdAt', width: 15 },
         { header: 'ข้อมูล ณ (เวลาไทย)', key: 'fetchedAt', width: 24 },
       ],
@@ -210,7 +210,7 @@ export default function ContractsPage() {
         monthlyPayment: Number(c.monthlyPayment).toLocaleString(),
         status: getStatusBadgeProps(c.status, contractStatusMap).label,
         branch: c.branch.name,
-        salesperson: c.salesperson.name,
+        salesperson: staffDisplayName(c.salesperson),
         createdAt: formatDateShort(c.createdAt),
       })),
       sheetName: 'สัญญา',
@@ -269,7 +269,7 @@ export default function ContractsPage() {
       className: '[overflow-wrap:anywhere]',
       render: (c: Contract) => <div className="space-y-1 text-xs text-muted-foreground">
         <div><span className="whitespace-nowrap">สร้าง {formatDateShort(c.createdAt)}</span> · {c._count.contractDocuments} ไฟล์</div>
-        <div>พนักงาน {c.salesperson.name}</div>
+        <div className="leading-snug">พนักงาน {staffDisplayName(c.salesperson)}</div>
       </div>,
     },
   ], []);

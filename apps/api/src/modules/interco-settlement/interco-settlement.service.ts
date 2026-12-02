@@ -799,8 +799,8 @@ export class IntercoSettlementService {
       this.prisma.interCoSettlementBatch.findMany({
         where,
         include: {
-          maker: { select: { id: true, name: true } },
-          approver: { select: { id: true, name: true } },
+          maker: { select: { id: true, name: true, nickname: true } },
+          approver: { select: { id: true, name: true, nickname: true } },
           _count: { select: { items: true } },
         },
         orderBy: { createdAt: 'desc' },
@@ -818,8 +818,8 @@ export class IntercoSettlementService {
     const batch = await this.prisma.interCoSettlementBatch.findUnique({
       where: { id },
       include: {
-        maker: { select: { id: true, name: true } },
-        approver: { select: { id: true, name: true } },
+        maker: { select: { id: true, name: true, nickname: true } },
+        approver: { select: { id: true, name: true, nickname: true } },
         items: {
           where: { deletedAt: null },
           include: {

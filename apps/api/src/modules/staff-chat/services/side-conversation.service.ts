@@ -25,7 +25,7 @@ export class SideConversationService {
       },
       include: {
         staff: {
-          select: { id: true, name: true, role: true },
+          select: { id: true, name: true, nickname: true, role: true },
         },
       },
     });
@@ -43,7 +43,7 @@ export class SideConversationService {
       orderBy: { createdAt: 'asc' },
       include: {
         staff: {
-          select: { id: true, name: true, role: true },
+          select: { id: true, name: true, nickname: true, role: true },
         },
       },
     });

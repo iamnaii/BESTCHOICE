@@ -12,7 +12,7 @@ export async function directDefectHistory(
     entityId: string | null;
     entity?: string;
     newValue: Prisma.JsonValue;
-    user: { id: string; name: string } | null;
+    user: { id: string; name: string; nickname?: string | null } | null;
   },
 ) {
   if (
@@ -53,7 +53,7 @@ export async function directDefectHistory(
     createdAt: row.createdAt,
     entity: 'contract',
     entityId: replacement.id,
-    user: row.user ? { id: row.user.id, name: row.user.name } : null,
+    user: row.user ? { id: row.user.id, name: row.user.name, nickname: row.user.nickname ?? null } : null,
     coverage: 'VISIBLE_CURRENT_CORRELATED' as const,
     newValue: {
       oldContractId: original.id,

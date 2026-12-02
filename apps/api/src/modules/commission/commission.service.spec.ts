@@ -428,7 +428,7 @@ describe('CommissionService', () => {
         },
       });
       expect(include.salesperson).toEqual({
-        select: { id: true, name: true, employeeProfile: { select: { resignedDate: true } } },
+        select: { id: true, name: true, nickname: true, employeeProfile: { select: { resignedDate: true } } },
       });
     });
 
@@ -451,7 +451,7 @@ describe('CommissionService', () => {
       expect(c.salespersonResigned).toBe(false);
       // ไม่ส่งของดิบออก — รายการ/วันลาออกเป็นข้อมูลภายใน
       expect(c).not.toHaveProperty('payrollItems');
-      expect(c.salesperson).toEqual({ id: 'sp1', name: 'สมศรี มีสุข' });
+      expect(c.salesperson).toEqual({ id: 'sp1', name: 'สมศรี มีสุข', nickname: null });
     });
 
     it('clawbackOutstanding = clawbackAmount − Σ live CLAWBACK items (any document status), 2 dp', async () => {

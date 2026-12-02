@@ -10,6 +10,7 @@
 // name equals `value`.
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { staffDisplayName } from '@installment/shared';
 import { Check } from '@/lib/icons';
 import { Badge } from '@/components/ui/badge';
 import { Combobox, type ComboOption } from '@/components/ui/combobox';
@@ -36,10 +37,9 @@ function EmployeeRow({ employee, selected }: { employee: PickableEmployee; selec
         aria-hidden="true"
         className={cn('mr-2 size-4 shrink-0 text-primary!', selected ? 'opacity-100' : 'opacity-0')}
       />
-      <span className="flex-1 truncate leading-snug">{employee.name}</span>
-      {employee.nickname && (
-        <span className="ml-2 shrink-0 text-xs text-muted-foreground">{employee.nickname}</span>
-      )}
+      <span className="flex-1 truncate leading-snug" title={staffDisplayName(employee)}>
+        {staffDisplayName(employee)}
+      </span>
       {employee.employeeId && (
         <Badge variant="secondary" className="ml-2 text-2xs">
           {employee.employeeId}
@@ -68,7 +68,9 @@ export default function EmployeeCombobox({
   });
   const employees = query.data ?? [];
 
-  // value = display name: the option value is the employee name, so the tick compares names.
+  // value = label = the employee's legal name (saved as PayrollLine.employeeName — payroll is a
+  // legal document), so the tick compares names and the closed trigger shows the legal name.
+  // "ชื่อ นามสกุล (ชื่อเล่น)" is rendered only in the dropdown rows (EmployeeRow).
   const options: ComboOption<PickableEmployee>[] = employees.map((e) => ({
     value: e.name,
     label: e.name,

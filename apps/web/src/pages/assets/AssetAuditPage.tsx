@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { History, ChevronDown, ChevronRight } from '@/lib/icons';
@@ -136,7 +137,7 @@ export default function AssetAuditPage() {
                           {ACTION_LABEL[log.action] ?? log.action}
                         </Badge>
                         <span className="text-sm text-muted-foreground">{formatDateTime(log.createdAt)}</span>
-                        <span className="text-sm">— {log.user.name}</span>
+                        <span className="text-sm leading-snug">— {staffDisplayName(log.user)}</span>
                       </div>
                     </div>
                   </button>

@@ -122,7 +122,7 @@ describe('Inbox filter — owner combobox (R2-4a)', () => {
     await user.click(screen.getByRole('button', { name: 'ตัวกรองแชท' }));
     const owner = screen.getByRole('combobox', { name: 'ผู้ดูแล' });
 
-    await pickComboOption(user, 'ผู้ดูแล', 'พนักงานทดสอบ (คุณ)');
+    await pickComboOption(user, 'ผู้ดูแล', 'พนักงานทดสอบ · คุณ');
     expect(owner).toHaveTextContent(/^คุณ$/);
 
     await pickComboOption(user, 'ผู้ดูแล', 'ยังไม่มีผู้ดูแล');

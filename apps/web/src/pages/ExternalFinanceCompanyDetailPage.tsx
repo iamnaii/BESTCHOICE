@@ -14,6 +14,7 @@ import {
   FinanceCompanyContact,
 } from '@/lib/api/finance-contacts';
 import { formatDateShortThai } from '@/utils/formatters';
+import { staffDisplayName } from '@installment/shared';
 import QueryBoundary from '@/components/QueryBoundary';
 
 interface CompanyMaster {
@@ -265,7 +266,7 @@ interface ContactLogRow {
   contactedAt: string;
   result: string;
   notes: string | null;
-  contactedBy: { name: string };
+  contactedBy: { name: string; nickname?: string | null };
 }
 
 function AllContactLogsTab({ companyId }: { companyId: string }) {
@@ -285,7 +286,7 @@ function AllContactLogsTab({ companyId }: { companyId: string }) {
         {(logs.data?.data ?? []).map((l: ContactLogRow) => (
           <li key={l.id} className="p-3 border border-border rounded-lg text-sm">
             <div className="flex gap-2">
-              <span className="font-medium">{l.contactedBy.name}</span>
+              <span className="font-medium leading-snug">{staffDisplayName(l.contactedBy)}</span>
               <span className="text-muted-foreground">{formatDateShortThai(l.contactedAt)}</span>
               <Badge variant="secondary">{l.result}</Badge>
             </div>

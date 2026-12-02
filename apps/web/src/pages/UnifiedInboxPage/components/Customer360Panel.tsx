@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { useRef, useState, useEffect } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
@@ -51,7 +52,7 @@ interface ChatSessionItem {
 
 interface CallLogItem {
   id: string;
-  caller?: { name: string };
+  caller?: { name: string; nickname?: string | null };
   calledAt: string;
   notes?: string;
 }
@@ -574,7 +575,7 @@ export default function Customer360Panel({ customerId, activeRoomId, onSelectRoo
               {(summary.callLogs as CallLogItem[]).map((log) => (
                 <div key={log.id} className="text-xs">
                   <div className="flex justify-between">
-                    <span className="text-foreground/80">{log.caller?.name ?? 'ระบบ'}</span>
+                    <span className="text-foreground/80">{staffDisplayName(log.caller) || 'ระบบ'}</span>
                     <span className="text-[10px] text-muted-foreground">
                       {format(new Date(log.calledAt), 'dd/MM HH:mm')}
                     </span>

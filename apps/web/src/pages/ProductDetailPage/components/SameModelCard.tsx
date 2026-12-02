@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { colorDisplayName } from '@installment/shared';
 import { Link } from 'react-router';
 import api from '@/lib/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -68,7 +69,7 @@ export default function SameModelCard({ productId, model, storage }: Props) {
                   className="flex items-center justify-between gap-3 py-2 px-3 rounded-lg hover:bg-muted/50 min-h-11"
                 >
                   <span className="text-sm text-foreground leading-snug">
-                    {[p.color, p.storage].filter(Boolean).join(' · ') || 'ไม่ระบุสี'}
+                    {[colorDisplayName(p.color), p.storage].filter(Boolean).join(' · ') || 'ไม่ระบุสี'}
                     <span className="block text-xs text-muted-foreground">{p.branch?.name}</span>
                   </span>
                   <span className="flex items-center gap-2 shrink-0">

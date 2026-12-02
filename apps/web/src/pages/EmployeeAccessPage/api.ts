@@ -28,6 +28,7 @@ export interface AccessPosition {
 interface StaffAccount {
   id: string;
   name: string;
+  nickname?: string | null;
   email: string;
   role: string;
   branchId: string | null;

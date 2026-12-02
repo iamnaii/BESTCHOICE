@@ -33,6 +33,7 @@ export interface TrashListQuery {
 export interface TrashDeletedBy {
   id: string;
   name: string;
+  nickname: string | null;
   /** ผู้ใช้ระบบ (cron/งานอัตโนมัติ) — ของที่ระบบลบเองกู้ไม่ได้ (สเปก §13.3) */
   system: boolean;
 }
@@ -86,7 +87,7 @@ interface AuditHit {
   entityId: string;
   createdAt: Date;
   newValue: unknown;
-  user: { id: string; name: string; isSystemUser: boolean } | null;
+  user: { id: string; name: string; nickname: string | null; isSystemUser: boolean } | null;
 }
 
 /** ผลหา "ใครลบ" ต่อแถว + เหตุผลที่กู้ไม่ได้จากแถว audit (ระบบลบเอง / ร่างบิลประจำถูกแทน) */
@@ -177,7 +178,7 @@ export class TrashService {
         action: { in: DELETE_AUDIT_ACTIONS },
         OR: [...byEntry.entries()].map(([entry, ids]) => ({ entity: { in: entry.auditEntities }, entityId: { in: ids } })),
       },
-      select: { entityId: true, createdAt: true, newValue: true, user: { select: { id: true, name: true, isSystemUser: true } } },
+      select: { entityId: true, createdAt: true, newValue: true, user: { select: { id: true, name: true, nickname: true, isSystemUser: true } } },
     })) as AuditHit[];
     for (const { entry, row } of items) {
       const auditId = auditIdOf(entry, row);
@@ -190,7 +191,9 @@ export class TrashService {
         if (!best || distance < Math.abs(new Date(best.createdAt).getTime() - deletedAt)) best = hit;
       }
       result.set(`${entry.type}:${row.id}`, {
-        deletedBy: best?.user ? { id: best.user.id, name: best.user.name, system: !!best.user.isSystemUser } : null,
+        deletedBy: best?.user
+          ? { id: best.user.id, name: best.user.name, nickname: best.user.nickname, system: !!best.user.isSystemUser }
+          : null,
         block: best ? (entry.auditBlocks?.({ newValue: best.newValue }) ?? null) : null,
       });
     }

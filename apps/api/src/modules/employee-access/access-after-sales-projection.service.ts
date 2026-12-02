@@ -86,7 +86,7 @@ export class AccessAfterSalesProjectionService {
               repairSupplier: { select: { id: true, name: true } },
               statusLogs: {
                 orderBy: { createdAt: 'asc' },
-                include: { changedBy: { select: { name: true } } },
+                include: { changedBy: { select: { name: true, nickname: true } } },
               },
             },
           })
@@ -128,7 +128,7 @@ export class AccessAfterSalesProjectionService {
     });
     const receivedBy = await tx.user.findUnique({
       where: { id: row.receivedById },
-      select: { id: true, name: true },
+      select: { id: true, name: true, nickname: true },
     });
     const snapshot = row.warrantySnapshot;
     const warrantySnapshot =

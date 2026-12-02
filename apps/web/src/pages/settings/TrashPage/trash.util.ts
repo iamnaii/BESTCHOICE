@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import type { TrashRow } from '@/hooks/useTrash';
 
 /** "เมื่อวาน" / "3 วันก่อน" — ตามวันปฏิทินไทย โดยประมาณ (ไม่ต้องตรงนาที) */
@@ -14,7 +15,7 @@ export function relativeThai(iso: string, now: Date = new Date()): string {
 export function deletedByLabel(row: Pick<TrashRow, 'deletedBy'>): string {
   if (!row.deletedBy) return 'ไม่ทราบ (ระบบ/สคริปต์)';
   if (row.deletedBy.system) return 'ระบบ';
-  return row.deletedBy.name;
+  return staffDisplayName(row.deletedBy);
 }
 
 /** ข้อความในกล่องยืนยัน — บอกสิ่งที่จะเกิด ไม่ใช่กล่องเตือนสีแดง */

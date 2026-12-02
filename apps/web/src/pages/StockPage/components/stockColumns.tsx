@@ -1,5 +1,5 @@
 import { ArrowUpRight, ChevronRight, Pencil } from '@/lib/icons';
-import type { StockInventoryScope } from '@installment/shared';
+import { colorDisplayName, type StockInventoryScope } from '@installment/shared';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { Column } from '@/components/ui/DataTable';
@@ -173,7 +173,7 @@ export function buildStockColumns({
     );
   }
   add(
-    { key: 'color', label: 'สี', sortable: true, hideable: false, render: (p) => p.color || '—' },
+    { key: 'color', label: 'สี', sortable: true, hideable: false, render: (p) => colorDisplayName(p.color) || '—' },
     8,
   );
   if (!accessory) {

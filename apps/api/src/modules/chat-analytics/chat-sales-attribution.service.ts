@@ -8,6 +8,7 @@ import {
   type ChatAnalyticsSales,
   type ChatAnalyticsFunnel,
   type ChatFunnelCustomer,
+  staffDisplayName,
 } from '@installment/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { assertExportRowCount, EXPORT_ROW_LIMIT } from '../../common/helpers/export-snapshot';
@@ -82,6 +83,7 @@ export class ChatSalesAttributionService {
       customerName: string | null;
       salespersonId: string | null;
       salespersonName: string | null;
+      salespersonNickname: string | null;
       contractId: string | null;
       amount: Prisma.Decimal;
       createdAt: Date;
@@ -90,7 +92,7 @@ export class ChatSalesAttributionService {
     const rows = await tx.$queryRaw<
       Row[]
     >`${evidence} SELECT s.id,s.number,s.type,s.canonical_id AS "canonicalId",c.name AS "customerName",
-  CASE WHEN u.is_system_user=FALSE THEN s.salesperson_id END AS "salespersonId",CASE WHEN u.is_system_user=FALSE THEN u.name END AS "salespersonName",s.contract_id AS "contractId",s.amount,s.created_at AS "createdAt",s.first_at AS "firstInboundAt"
+  CASE WHEN u.is_system_user=FALSE THEN s.salesperson_id END AS "salespersonId",CASE WHEN u.is_system_user=FALSE THEN u.name END AS "salespersonName",CASE WHEN u.is_system_user=FALSE THEN u.nickname END AS "salespersonNickname",s.contract_id AS "contractId",s.amount,s.created_at AS "createdAt",s.first_at AS "firstInboundAt"
   FROM attributed_sales s LEFT JOIN customers c ON c.id=s.canonical_id LEFT JOIN users u ON u.id=s.salesperson_id WHERE ${matchedSaleSql} ORDER BY s.created_at DESC,s.id LIMIT ${limit} OFFSET ${(page - 1) * limit}`;
     const data: ChatLinkedSale[] = rows.map((r) => ({
       id: r.id,
@@ -100,7 +102,8 @@ export class ChatSalesAttributionService {
       customerId: r.canonicalId,
       customerName: r.customerName,
       salespersonId: r.salespersonId,
-      salespersonName: r.salespersonName,
+      salespersonName:
+        staffDisplayName({ name: r.salespersonName, nickname: r.salespersonNickname }) || null,
       amount: r.amount.toFixed(2),
       createdAt: r.createdAt.toISOString(),
       firstInboundAt: r.firstInboundAt?.toISOString() ?? null,

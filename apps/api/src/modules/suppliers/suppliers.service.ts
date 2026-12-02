@@ -243,7 +243,7 @@ export class SuppliersService {
           paidAmount: true,
           notes: true,
           createdAt: true,
-          createdBy: { select: { id: true, name: true } },
+          createdBy: { select: { id: true, name: true, nickname: true } },
           items: true,
           _count: { select: { products: productScope ? { where: productScope } : true } },
         },

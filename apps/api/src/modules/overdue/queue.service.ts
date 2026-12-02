@@ -37,7 +37,7 @@ const queueContractInclude = {
     },
   },
   branch: { select: { id: true, name: true } },
-  assignedTo: { select: { id: true, name: true } },
+  assignedTo: { select: { id: true, name: true, nickname: true } },
   payments: {
     where: { status: { in: ['PENDING', 'OVERDUE', 'PARTIALLY_PAID'] } },
     orderBy: { dueDate: 'asc' },

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { Eye, EyeOff, KeyRound } from '@/lib/icons';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { inputClass, labelClass, MIN_PASSWORD_LENGTH } from '../types';
 
 interface ResetPasswordDialogProps {
   /** ผู้ใช้ที่กำลังจะถูกรีเซ็ต — `null` = ปิด dialog */
-  user: { id: string; name: string; email: string } | null;
+  user: { id: string; name: string; nickname?: string | null; email: string } | null;
   /** กำลังรีเซ็ตบัญชีของตัวเอง — คำเตือนต้องบอกว่า "คุณ" จะหลุดจากระบบ ไม่ใช่คนอื่น */
   isSelf?: boolean;
   isPending: boolean;
@@ -42,7 +43,7 @@ export default function ResetPasswordDialog({
       onOpenChange={(open) => !open && onClose()}
       title="รีเซ็ตรหัสผ่าน"
       description={
-        user ? `ตั้งรหัสผ่านใหม่ให้ "${user.name}" (${user.email})` : ''
+        user ? `ตั้งรหัสผ่านใหม่ให้ "${staffDisplayName(user)}" (${user.email})` : ''
       }
       confirmLabel="ตั้งรหัสผ่านใหม่"
       confirmDisabled={!canSubmit || isPending}

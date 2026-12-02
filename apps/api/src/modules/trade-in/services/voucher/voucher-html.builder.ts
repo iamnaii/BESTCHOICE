@@ -1,9 +1,22 @@
-import { paperSpacingScript, PAPER_SPACING_CSS } from '@installment/shared';
+import { paperSpacingScript, PAPER_SPACING_CSS, colorDisplayName } from '@installment/shared';
 import { TRANSACTION_PAGE_CSS, DOCUMENT_WEB_FONT_FACES, transactionDocumentCss } from '@installment/shared';
 import { thaiBahtText } from '../../../../utils/thai-baht-text.util';
 import { LEGACY_TRADE_IN_DECLARATION } from '@installment/shared';
 import * as fs from 'fs';
 import * as path from 'path';
+
+/**
+ * สีบนใบสำคัญ — ชื่อสีอังกฤษที่รู้จัก = "Sierra Blue (สีฟ้า)" (colorDisplayName · คำตัดสินเจ้าของ 2 ธ.ค. 2569) ·
+ * ค่าภาษาไทยคงรูปเดิม "สีดำ" · ชื่ออังกฤษที่ไม่รู้จัก = "สี Foo"
+ */
+function voucherColorLabel(color: string | null): string | null {
+  const value = color?.trim();
+  if (!value) return null;
+  const label = colorDisplayName(value);
+  if (label && label !== value) return label;
+  if (/[\u0E00-\u0E7F]/.test(value)) return value.startsWith('สี') ? value : `สี${value}`;
+  return `สี ${value}`;
+}
 
 /**
  * VoucherHtmlBuilder — pure presentation layer for the Trade-In payment voucher.
@@ -65,7 +78,7 @@ export class VoucherHtmlBuilder {
     serialNumberMissingReason?: string | null;
   }): string {
     const main = [t.deviceBrand, t.deviceModel, t.deviceStorage].filter(Boolean).join(' ');
-    return [main, t.deviceColor ? `สี${t.deviceColor}` : null,
+    return [main, voucherColorLabel(t.deviceColor),
       `IMEI: ${t.imei || (t.imeiMissingReason ? `ไม่มี — ${t.imeiMissingReason}` : 'ไม่ระบุ')}`,
       `Serial Number: ${t.serialNumber || (t.serialNumberMissingReason ? `ไม่มี — ${t.serialNumberMissingReason}` : 'ไม่ระบุ')}`,
     ].filter(Boolean).join('\n');

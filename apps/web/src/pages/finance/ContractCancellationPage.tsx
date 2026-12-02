@@ -20,6 +20,7 @@ import {
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { formatDateMedium, formatNumberDecimal } from '@/utils/formatters';
+import { staffDisplayName } from '@installment/shared';
 
 interface PendingCancellation {
   id: string;
@@ -48,6 +49,7 @@ interface PendingCancellation {
   requestedBy: {
     id: string;
     name: string;
+    nickname?: string | null;
   };
 }
 
@@ -212,7 +214,7 @@ export default function ContractCancellationPage() {
                             {item.contract.customer.phone || '—'}
                           </div>
                         </td>
-                        <td className="p-3 text-muted-foreground">{item.requestedBy.name}</td>
+                        <td className="p-3 leading-snug text-muted-foreground">{staffDisplayName(item.requestedBy)}</td>
                         <td className="p-3 max-w-[240px]">
                           <span className="line-clamp-2 leading-snug">{item.reason}</span>
                         </td>

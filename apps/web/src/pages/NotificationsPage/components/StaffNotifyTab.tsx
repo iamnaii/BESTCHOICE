@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { CircleAlert, CircleCheck, Loader2, TriangleAlert } from '@/lib/icons';
 import { getErrorMessage } from '@/lib/api';
+import { staffDisplayName } from '@installment/shared';
 import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import FlexBubblePreview from '@/pages/UnifiedInboxPage/components/FlexBubblePreview';
 import QueryBoundary from '@/components/QueryBoundary';
@@ -133,7 +134,7 @@ export default function StaffNotifyTab() {
                       {data.unlinkedUsers.map((u) => (
                         <li key={u.id}>
                           <Link to={`/users/${u.id}`} className="text-primary underline-offset-2 hover:underline">
-                            {u.name} ({staffRoleLabel(u.role)}{u.branchName ? ` ${u.branchName}` : ''})
+                            {staffDisplayName(u)} · {staffRoleLabel(u.role)}{u.branchName ? ` ${u.branchName}` : ''}
                           </Link>
                         </li>
                       ))}

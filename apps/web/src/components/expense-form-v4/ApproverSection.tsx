@@ -6,8 +6,8 @@ export function ApproverSection() {
     <div className="grid gap-4 sm:grid-cols-2">
       <div>
         <p className="text-xs font-medium mb-1">ผู้บันทึก</p>
-        <p className="px-3 py-2 border border-border rounded-lg text-sm bg-muted/50">
-          {user?.name ?? '—'}
+        <p className="px-3 py-2 border border-border rounded-lg text-sm leading-snug bg-muted/50">
+          {user?.displayName || '—'}
         </p>
       </div>
       <div>

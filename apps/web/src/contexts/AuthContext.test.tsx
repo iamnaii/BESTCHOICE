@@ -36,6 +36,7 @@ function Harness() {
       <div data-testid="auth">{isAuthenticated ? 'yes' : 'no'}</div>
       <div data-testid="user">{user ? `${user.id}:${user.role}` : 'none'}</div>
       <div data-testid="can-reverse">{user ? String(user.canReverseOverride) : 'none'}</div>
+      <div data-testid="display-name">{user ? user.displayName : 'none'}</div>
       <button
         type="button"
         onClick={() => {
@@ -216,6 +217,64 @@ describe('<AuthProvider />', () => {
       });
       expect(apiPostMock).toHaveBeenCalledTimes(2);
       expect(setAccessTokenMock).toHaveBeenCalledWith('retry-token');
+    });
+  });
+
+  describe('displayName — ชื่อบนจอ "ชื่อ นามสกุล (ชื่อเล่น)"', () => {
+    it('/auth/me มีชื่อเล่น → displayName ต่อชื่อเล่นในวงเล็บ (name คงเป็นชื่อจริง)', async () => {
+      getAccessTokenMock.mockReturnValue('token-abc');
+      apiGetMock.mockResolvedValueOnce({
+        data: {
+          id: 'user-n1',
+          email: 'n1@example.com',
+          name: 'สมหญิง ทดลองดี',
+          nickname: 'แนน',
+          role: 'SALES',
+          branchId: 'branch-1',
+          branch: { name: 'Main' },
+        },
+      });
+
+      renderHarness();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('display-name')).toHaveTextContent('สมหญิง ทดลองดี (แนน)');
+      });
+    });
+
+    it('/auth/me ไม่มีชื่อเล่น → displayName = ชื่ออย่างเดียว', async () => {
+      getAccessTokenMock.mockReturnValue('token-abc');
+      apiGetMock.mockResolvedValueOnce({
+        data: { id: 'user-n2', email: 'n2@example.com', name: 'สมชาย ตัวอย่าง', nickname: null, role: 'SALES', branchId: null },
+      });
+
+      renderHarness();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('display-name')).toHaveTextContent(/^สมชาย ตัวอย่าง$/);
+      });
+    });
+
+    it('login คืน user.nickname → displayName มีชื่อเล่น', async () => {
+      getAccessTokenMock.mockReturnValue(null);
+      apiGetMock.mockRejectedValueOnce({ response: { status: 401 } });
+      apiPostMock.mockResolvedValueOnce({ data: {} }); // logout จาก 401 ตอนเปิดหน้า
+      apiPostMock.mockResolvedValueOnce({
+        data: {
+          state: 'AUTHENTICATED',
+          accessToken: 'tok',
+          user: { id: 'user-n3', email: 'n3@example.com', name: 'มานี ใจงาม', nickname: 'มิ้น', role: 'SALES', branchId: 'b' },
+        },
+      });
+
+      renderHarness();
+      await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('done'));
+
+      await userEvent.click(screen.getByText('login'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('display-name')).toHaveTextContent('มานี ใจงาม (มิ้น)');
+      });
     });
   });
 

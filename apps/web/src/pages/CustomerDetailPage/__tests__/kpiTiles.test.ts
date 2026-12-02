@@ -113,12 +113,12 @@ describe('kpiTiles', () => {
   it('ผู้สนใจ: 4 ช่อง ที่มา · ติดต่อล่าสุด · ผู้ดูแล · เครดิต', () => {
     const tiles = kpiTiles(detail({
       phone: null, chatPlaceholder: true, source: 'FACEBOOK', creditCheckStatus: 'FULL_CHECK_PASSED',
-      lastContactAt: LAST_CONTACT, assignedTo: { id: 'u2', name: 'แนน' },
+      lastContactAt: LAST_CONTACT, assignedTo: { id: 'u2', name: 'แนน ทดสอบ', nickname: 'แนน' },
     }), null);
     expect(tiles.map((t) => t.key)).toEqual(['source', 'lastContact', 'owner', 'credit']);
     expect(tiles[0]).toMatchObject({ label: 'ที่มา', value: 'แชท Facebook', sub: 'ยังไม่มีเบอร์' });
     expect(tiles[1]).toMatchObject({ label: 'ติดต่อล่าสุด', value: formatDateShort(LAST_CONTACT) });
-    expect(tiles[2]).toMatchObject({ label: 'ผู้ดูแล', value: 'แนน' });
+    expect(tiles[2]).toMatchObject({ label: 'ผู้ดูแล', value: 'แนน ทดสอบ (แนน)' });
     expect(tiles[3]).toMatchObject({ label: 'เครดิต', value: 'ผ่านเต็ม', tone: 'success' });
   });
 

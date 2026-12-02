@@ -74,7 +74,7 @@ export class FacebookCommentWorkService {
             take: query.limit,
             orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
             include: {
-              assignee: { select: { id: true, name: true } },
+              assignee: { select: { id: true, name: true, nickname: true } },
               records: {
                 take: 1,
                 orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -111,7 +111,7 @@ export class FacebookCommentWorkService {
         thread.assigneeId
           ? tx.user.findUnique({
               where: { id: thread.assigneeId },
-              select: { id: true, name: true, isActive: true },
+              select: { id: true, name: true, nickname: true, isActive: true },
             })
           : null,
         tx.facebookCommentReply.findMany({
@@ -119,7 +119,7 @@ export class FacebookCommentWorkService {
           orderBy: [{ attemptedAt: 'desc' }, { id: 'asc' }],
           take: 50,
           skip: (recordPage - 1) * 50,
-          include: { author: { select: { id: true, name: true } } },
+          include: { author: { select: { id: true, name: true, nickname: true } } },
         }),
         tx.facebookCommentReply.count({ where: { threadId: id } }),
       ]);
@@ -160,10 +160,10 @@ export class FacebookCommentWorkService {
           deletedAt: null,
           role: { in: [...WORK_ROLES] },
         },
-        select: { id: true, name: true, role: true, branchId: true, accessibleCompanies: true },
+        select: { id: true, name: true, nickname: true, role: true, branchId: true, accessibleCompanies: true },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
-      const result: { id: string; name: string; role: string }[] = [];
+      const result: { id: string; name: string; nickname: string | null; role: string }[] = [];
       for (const person of staff) {
         try {
           if (
@@ -171,7 +171,7 @@ export class FacebookCommentWorkService {
               where: { AND: [commentWorkWhere(person, scope), { id: thread.id }] },
             })
           )
-            result.push({ id: person.id, name: person.name, role: person.role });
+            result.push({ id: person.id, name: person.name, nickname: person.nickname, role: person.role });
         } catch (e) {
           if (!(e instanceof ForbiddenException)) throw e;
         }

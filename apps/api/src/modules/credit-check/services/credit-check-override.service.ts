@@ -87,9 +87,9 @@ export class CreditCheckOverrideService {
         },
         include: {
           customer: { select: { id: true, name: true, phone: true, salary: true, occupation: true } },
-          checkedBy: { select: { id: true, name: true } },
+          checkedBy: { select: { id: true, name: true, nickname: true } },
           approvals: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' }, take: 1,
-            include: { approvedBy: { select: { id: true, name: true } } } },
+            include: { approvedBy: { select: { id: true, name: true, nickname: true } } } },
         },
       });
       // Match findLatestByCustomer: a FULL check takes precedence over PRE.

@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import ScreenTable from '@/components/ui/ScreenTable';
 import { Layers } from '@/lib/icons';
 import QueryBoundary from '@/components/QueryBoundary';
@@ -138,9 +139,9 @@ export function BatchesTab({
                             {BATCH_STATUS_LABEL[b.status]}
                           </Badge>
                         </td>
-                        <td className="p-3 text-xs">{b.maker.name}</td>
-                        <td className="p-3 text-xs text-muted-foreground">
-                          {b.approver?.name ?? '-'}
+                        <td className="p-3 text-xs leading-snug">{staffDisplayName(b.maker)}</td>
+                        <td className="p-3 text-xs leading-snug text-muted-foreground">
+                          {staffDisplayName(b.approver) || '-'}
                         </td>
                       </tr>
                     ))

@@ -1,4 +1,5 @@
 import { NativeSelect } from '@/components/ui/native-select';
+import { staffDisplayName } from '@installment/shared';
 import { useId, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -39,7 +40,7 @@ export default function ChatServiceRequestDialog({
     queryFn: () =>
       api
         .get<
-          { id: string; name: string; detail?: string }[]
+          { id: string; name: string; nickname?: string | null; detail?: string }[]
         >(`/staff-chat/rooms/${roomId}/eligible-staff`, { params: work.scope })
         .then((r) => r.data),
   });
@@ -88,7 +89,7 @@ export default function ChatServiceRequestDialog({
     ? []
     : (staff.data ?? []).map((s) => ({
         value: s.id,
-        label: s.detail ? `${s.name} ${s.detail}` : s.name,
+        label: s.detail ? `${staffDisplayName(s)} ${s.detail}` : staffDisplayName(s),
       }));
   return (
     <Dialog open onOpenChange={(o) => !o && !create.isPending && onClose()}>

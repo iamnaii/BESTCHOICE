@@ -23,7 +23,7 @@ const status = (over: Partial<CashCloseStatusResponse> = {}): CashCloseStatusRes
   date: '2026-09-20', asOf: '2026-09-20T13:00:00.000Z', branchId: 'br-1', branchName: 'สาขาตัวอย่าง',
   round: { periodStart: null, floatAmount: 2000, cashIn: 16500, cashOut: 5790, expectedAmount: 12710, movementCount: 9 },
   closes: [], awaitingConfirm: [], permissions: { canCount: true, canConfirm: false, viewerId: 'u-sales' },
-  readiness: { hasDrawerAccount: true, floatAmount: 2000, counters: [{ id: 'u-bm', name: 'วิภา', role: 'BRANCH_MANAGER' }, { id: 'u-sales', name: 'ธนา', role: 'SALES' }] },
+  readiness: { hasDrawerAccount: true, floatAmount: 2000, counters: [{ id: 'u-bm', name: 'วิภา', nickname: 'ต้น', role: 'BRANCH_MANAGER' }, { id: 'u-sales', name: 'ธนา', role: 'SALES' }] },
   holdings: [], ...over,
 });
 
@@ -113,7 +113,8 @@ describe('CashCloseCard — กล่องสถานะเดียว: ป�
     renderCard(status({ permissions: owner }));
     expect(await screen.findByRole('heading', { name: 'รอพนักงานส่งยอด' })).toBeInTheDocument();
     expect(screen.getByText('12,710.00 ฿')).toBeInTheDocument();
-    expect(screen.getByText('ผู้ส่งยอดของสาขานี้: วิภา (ผู้จัดการสาขา) · ธนา (พนักงานขาย)')).toBeInTheDocument();
+    // ชื่อ (ชื่อเล่น) · บทบาท — บทบาทคั่นด้วยจุดกลาง ไม่ซ้อนวงเล็บชุดที่สอง · คนคั่นด้วยจุลภาค
+    expect(screen.getByText('ผู้ส่งยอดของสาขานี้: วิภา (ต้น) · ผู้จัดการสาขา, ธนา · พนักงานขาย')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'ส่งยอดรายวัน' })).not.toBeInTheDocument();
     expect(screen.getByText('ส่งยอด — รอพนักงาน')).toBeInTheDocument();
     expect(screen.getByText('ยืนยันรับเงิน — ขั้นของคุณ')).toBeInTheDocument();
@@ -237,7 +238,7 @@ describe('CashCloseCard — กล่องสถานะเดียว: ป�
     renderCard(status({ permissions: owner, readiness: { hasDrawerAccount: false, floatAmount: 0, counters: [{ id: 'u-bm', name: 'วิภา', role: 'BRANCH_MANAGER' }] } }));
     expect(await screen.findByText('สาขานี้ยังปิดยอดไม่ได้ — เหลือ 1 อย่างที่ต้องตั้งก่อน')).toBeInTheDocument();
     expect(screen.getByText('ยังไม่ได้ตั้งลิ้นชักเงินสดของสาขา')).toBeInTheDocument();
-    expect(screen.getByText('มีคนที่ส่งยอดได้ 1 คน: วิภา (ผู้จัดการสาขา)')).toBeInTheDocument();
+    expect(screen.getByText('มีคนที่ส่งยอดได้ 1 คน: วิภา · ผู้จัดการสาขา')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'ไปตั้งค่าสาขา' })[0]).toHaveAttribute('href', '/branches');
     expect(screen.getByRole('link', { name: 'เพิ่มพนักงาน' })).toHaveAttribute('href', '/users/new');
     expect(screen.queryByRole('button', { name: 'ส่งยอดรายวัน' })).not.toBeInTheDocument();

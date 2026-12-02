@@ -140,6 +140,7 @@ describe('UsersService.listReverseOverrides', () => {
           id: true,
           email: true,
           name: true,
+          nickname: true,
           role: true,
           canReverseOverride: true,
         },

@@ -1,4 +1,5 @@
 import { NativeSelect } from '@/components/ui/native-select';
+import { staffDisplayName } from '@installment/shared';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -45,7 +46,7 @@ export default function ChatServiceRequestCard({ requestId }: { requestId: strin
     queryFn: () =>
       api
         .get<
-          { id: string; name: string; detail?: string }[]
+          { id: string; name: string; nickname?: string | null; detail?: string }[]
         >(`/staff-chat/rooms/${request.data!.roomId}/eligible-staff`, { params: work.scope })
         .then((r) => r.data),
     enabled: editing && !!request.data && !request.isError,
@@ -115,12 +116,15 @@ export default function ChatServiceRequestCard({ requestId }: { requestId: strin
   // The current assignee stays the first row, as in the native list: picking it again means
   // "keep" — the PATCH sends assigneeId only when it differs from row.todo.assigneeId.
   const assigneeOptions: ComboOption[] = [
-    { value: row.todo.assigneeId || '', label: row.todo.assignee?.name || 'ไม่ระบุ' },
+    { value: row.todo.assigneeId || '', label: staffDisplayName(row.todo.assignee) || 'ไม่ระบุ' },
     ...(staff.isError
       ? []
       : (staff.data ?? [])
           .filter((s) => s.id !== row.todo.assigneeId)
-          .map((s) => ({ value: s.id, label: s.detail ? `${s.name} ${s.detail}` : s.name }))),
+          .map((s) => ({
+            value: s.id,
+            label: s.detail ? `${staffDisplayName(s)} ${s.detail}` : staffDisplayName(s),
+          }))),
   ];
   return (
     <section
@@ -150,7 +154,7 @@ export default function ChatServiceRequestCard({ requestId }: { requestId: strin
       )}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
         <dt>ผู้ติดตาม</dt>
-        <dd>{row.todo.assignee?.name || 'ไม่ระบุ'}</dd>
+        <dd>{staffDisplayName(row.todo.assignee) || 'ไม่ระบุ'}</dd>
         <dt>นัดติดตาม</dt>
         <dd>{row.todo.dueDate ? workDate(row.todo.dueDate) : 'ยังไม่ตั้งนัด'}</dd>
         <dt>สถานะรับเรื่อง</dt>

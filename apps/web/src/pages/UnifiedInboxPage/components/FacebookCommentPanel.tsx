@@ -1,4 +1,5 @@
 import FacebookCommentLink from './FacebookCommentLink';
+import { staffDisplayName } from '@installment/shared';
 import { useId, useRef, useState } from 'react';
 import { ExternalLink, Globe, Loader2 } from '@/lib/icons';
 import api, { getErrorMessage } from '@/lib/api';
@@ -92,7 +93,7 @@ export default function FacebookCommentPanel({ threadId }: { threadId: string })
     { value: '', label: 'ยังไม่มีผู้รับผิดชอบ' },
     ...(staff.data ?? []).map((s) => ({
       value: s.id,
-      label: `${s.name} · ${s.role} · ${s.id.slice(-6)}`,
+      label: `${staffDisplayName(s)} · ${s.role} · ${s.id.slice(-6)}`,
     })),
   ];
   const formerAssignee: ComboOption | null =
@@ -239,7 +240,7 @@ export default function FacebookCommentPanel({ threadId }: { threadId: string })
         {row.replies.map((r) => (
           <article key={r.id} className="min-w-0 rounded-lg border bg-primary/5 p-3">
             <p className="mb-1 font-medium">
-              {r.author?.name || 'พนักงาน'} · {replyStates[r.status]}
+              {staffDisplayName(r.author) || 'พนักงาน'} · {replyStates[r.status]}
             </p>
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{r.text}</p>
           </article>

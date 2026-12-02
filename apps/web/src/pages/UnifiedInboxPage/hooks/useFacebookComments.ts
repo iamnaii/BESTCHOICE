@@ -6,7 +6,7 @@ export interface CommentReply {
   text: string;
   status: 'PENDING' | 'CONFIRMED' | 'FAILED' | 'UNKNOWN';
   externalId: string | null;
-  author?: { name: string };
+  author?: { name: string; nickname?: string | null };
 }
 export interface CommentThread {
   id: string;
@@ -53,7 +53,7 @@ export function useFacebookComments(threadId: string, page = 1) {
     queryFn: () =>
       api
         .get<
-          { id: string; name: string; role: string }[]
+          { id: string; name: string; nickname?: string | null; role: string }[]
         >(`/staff-chat/facebook-comments/${threadId}/eligible-staff`, { params: scope })
         .then((r) => r.data),
     retry: false,

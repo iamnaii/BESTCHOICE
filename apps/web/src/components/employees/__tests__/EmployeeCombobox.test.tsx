@@ -57,9 +57,11 @@ describe('EmployeeCombobox', () => {
 
     await user.click(screen.getByRole('combobox'));
     await user.type(screen.getByPlaceholderText(/ค้นหาพนักงาน/), 'สมชาย');
-    await waitFor(() => expect(screen.getByText('สมชาย ใจดี')).toBeInTheDocument());
-    await user.click(screen.getByText('สมชาย ใจดี'));
+    await waitFor(() => expect(screen.getByText('สมชาย ใจดี (ชาย)')).toBeInTheDocument());
+    await user.click(screen.getByText('สมชาย ใจดี (ชาย)'));
+    // ค่าที่ส่งกลับ (ไปบันทึกเป็น employeeName) ยังเป็นชื่อจริงดิบ — ชื่อเล่นอยู่แค่บนจอ
     expect(onSelect).toHaveBeenCalledWith(EMP);
+    expect(onSelect.mock.calls[0][0].name).toBe('สมชาย ใจดี');
   });
 
   it('shows a registry hint when no employee matches — and NO create action', async () => {
@@ -141,14 +143,18 @@ describe('EmployeeCombobox — characterization (R2-3b)', () => {
     for (const r of screen.getAllByRole('option')) expect(checkOf(r)).toHaveClass('opacity-0');
   });
 
-  it('a row shows the nickname and the employee code', async () => {
-    pickable.mockResolvedValue([EMP]);
+  it('a row shows "ชื่อ นามสกุล (ชื่อเล่น)" and the employee code', async () => {
+    pickable.mockResolvedValue([EMP, EMP2]);
     const user = userEvent.setup();
     wrap(<EmployeeCombobox value="" onSelect={vi.fn()} />);
     await user.click(trigger());
     const row = await screen.findByRole('option', { name: /^สมชาย ใจดี/ });
-    expect(within(row).getByText('ชาย')).toBeInTheDocument();
+    expect(within(row).getByText('สมชาย ใจดี (ชาย)')).toBeInTheDocument();
     expect(within(row).getByText('EMP-001')).toBeInTheDocument();
+    // ไม่มีชื่อเล่น → ชื่ออย่างเดียว ไม่มีวงเล็บว่าง
+    const noNick = screen.getByRole('option', { name: /^สมหญิง ดีใจ/ });
+    expect(within(noNick).getByText('สมหญิง ดีใจ')).toBeInTheDocument();
+    expect(noNick).not.toHaveTextContent('(');
   });
 
   it('empty search with no employees says "พิมพ์เพื่อค้นหาพนักงาน"', async () => {

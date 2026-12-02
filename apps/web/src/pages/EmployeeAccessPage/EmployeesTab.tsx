@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PERMISSION_CATALOG, type AccessSnapshot, type PermissionKey } from '@installment/shared';
+import { PERMISSION_CATALOG, type AccessSnapshot, type PermissionKey, staffDisplayName } from '@installment/shared';
 import QueryBoundary from '@/components/QueryBoundary';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -113,7 +113,9 @@ export function EmployeesTab() {
                     className="grid min-h-16 w-full cursor-pointer gap-1 px-4 py-3 text-start leading-snug hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-primary/10"
                   >
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="min-w-0 break-words font-medium">{employee.name}</span>
+                      <span className="min-w-0 break-words font-medium">
+                        {staffDisplayName(employee)}
+                      </span>
                       <Badge variant={employee.accessManaged && employee.isActive ? 'success' : 'secondary'}>
                         {employeeStatus(employee)}
                       </Badge>
@@ -140,7 +142,9 @@ export function EmployeesTab() {
               <>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 space-y-1">
-                    <h2 className="break-words text-lg font-semibold">{selected.name}</h2>
+                    <h2 className="break-words text-lg font-semibold">
+                      {staffDisplayName(selected)}
+                    </h2>
                     <p className="text-sm text-muted-foreground">
                       {ROLE_LABELS[selected.role] ?? selected.role} · {branchName(selected.branchId)}
                     </p>

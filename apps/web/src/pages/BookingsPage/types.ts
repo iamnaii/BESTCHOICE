@@ -25,7 +25,7 @@ export interface BookingEvent {
   id: string;
   kind: string;
   at: string;
-  actor: { id: string; name: string } | null;
+  actor: { id: string; name: string; nickname?: string | null } | null;
   data: Record<string, unknown> | null;
 }
 
@@ -48,8 +48,8 @@ export interface Booking {
   unlockedAt?: string | null;
   customer: { id: string; name: string; phone?: string | null };
   branch: { id: string; name: string; shopCashAccountCode?: string | null };
-  createdBy: { id: string; name: string };
-  canceledBy?: { id: string; name: string } | null;
+  createdBy: { id: string; name: string; nickname?: string | null };
+  canceledBy?: { id: string; name: string; nickname?: string | null } | null;
   convertedToSale?: { id: string; saleNumber: string } | null;
   items: BookingItem[];
   createdAt: string;

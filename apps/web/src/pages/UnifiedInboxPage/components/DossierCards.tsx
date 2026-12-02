@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { useNavigate } from 'react-router';
 import { ChevronRight, AlertTriangle, Copy, Phone, Wrench } from '@/lib/icons';
 import { toast } from 'sonner';
@@ -46,7 +47,7 @@ export interface SummaryPayment {
 }
 export interface SummaryCallLog {
   id: string;
-  caller?: { name: string } | null;
+  caller?: { name: string; nickname?: string | null } | null;
   calledAt: string;
   result?: string | null;
   notes?: string | null;
@@ -194,7 +195,7 @@ export function CallLogList({ logs, onCall }: { logs: SummaryCallLog[]; onCall?:
               <p className="m-0 truncate text-[12.5px] font-bold">{title}</p>
               <p className="m-0 text-muted-foreground">
                 {new Date(l.calledAt).toLocaleString('th-TH', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                {l.caller?.name ? ` · ${l.caller.name}` : ''}
+                {l.caller?.name ? ` · ${staffDisplayName(l.caller)}` : ''}
                 {l.result && l.notes ? ` · ${l.notes}` : ''}
               </p>
             </div>

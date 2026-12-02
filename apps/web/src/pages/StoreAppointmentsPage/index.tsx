@@ -1,4 +1,5 @@
 import ConfirmationMessage from '@/components/appointments/ConfirmationMessage';
+import { staffDisplayName } from '@installment/shared';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -30,7 +31,7 @@ import Schedule from './Schedule';
 import AppointmentCalendar from './AppointmentCalendar';
 interface Options {
   branches: Branch[];
-  staff: { id: string; name: string; branchId: string }[];
+  staff: { id: string; name: string; nickname?: string | null; branchId: string }[];
   canManage: boolean;
 }
 export default function StoreAppointmentsPage() {
@@ -509,7 +510,7 @@ function AppointmentWorkspace() {
                         </span>
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        {a.branch.name} · {a.staff.name} · {a.reference}
+                        {a.branch.name} · {staffDisplayName(a.staff)} · {a.reference}
                       </p>
                       {a.assignmentIssue && (
                         <p className="text-sm text-destructive">
@@ -638,7 +639,7 @@ function AppointmentWorkspace() {
                                   .filter((s) => s.branchId === a.branch.id && s.id !== a.staff.id)
                                   .map((s) => (
                                     <option key={s.id} value={s.id}>
-                                      {s.name}
+                                      {staffDisplayName(s)}
                                     </option>
                                   ))}
                               </NativeSelect>

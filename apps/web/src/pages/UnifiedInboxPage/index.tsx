@@ -1,5 +1,5 @@
 import { getRequestCompany } from '@/lib/company-scope';
-import { hasCompanyAccess } from '@installment/shared';
+import { hasCompanyAccess, staffDisplayName } from '@installment/shared';
 import './inbox-workspace.css';
 import InboxWorkTools from './components/InboxWorkTools';
 import { useRoomNotes } from './hooks/useRoomNotes';
@@ -285,11 +285,14 @@ export default function UnifiedInboxPage() {
     return raw
       .map((u) => ({
         id: String(u.id),
-        // getAssignableStaff คืน {id, name, email, activeCount} — name ว่างให้ตกไปอีเมล
-        name: u.name || u.email || String(u.id),
+        // getAssignableStaff คืน {id, name, nickname, email, activeCount} — name ว่างให้ตกไปอีเมล
+        // ป้ายบนจอ "ชื่อ นามสกุล (ชื่อเล่น)" · เรียงตามชื่อจริงเหมือนเดิม
+        sortKey: u.name || u.email || String(u.id),
+        name: staffDisplayName(u) || u.email || String(u.id),
       }))
       .filter((u) => u.id && u.name)
-      .sort((a, b) => a.name.localeCompare(b.name, 'th'));
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey, 'th'))
+      .map(({ id, name }) => ({ id, name }));
   }, [staffQuery.data]);
 
   // AI settings — drives the AI status badge in ConversationItem.

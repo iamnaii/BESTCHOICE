@@ -16,6 +16,7 @@ import {
 interface ApprovalUser {
   id: string;
   name: string;
+  nickname?: string | null;
   role: string;
   permissions: AccountingPermission[];
 }

@@ -1,11 +1,6 @@
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  PERMISSION_CATALOG,
-  type AccessSnapshot,
-  type EmployeeAccessContext,
-  type PermissionKey,
-} from '@installment/shared';
+import { PERMISSION_CATALOG, type AccessSnapshot, type EmployeeAccessContext, type PermissionKey, staffDisplayName } from '@installment/shared';
 import { toast } from 'sonner';
 import QueryBoundary from '@/components/QueryBoundary';
 import { Button } from '@/components/ui/button';
@@ -218,7 +213,7 @@ export function AssignmentEditor({
       {reviewed !== null ? (
         <AccessReviewDialog
           key={JSON.stringify([proposalKey, summaryKey])}
-          description={`ตรวจสอบการมอบหมายของ ${employee.name} ก่อนบันทึก`}
+          description={`ตรวจสอบการมอบหมายของ ${staffDisplayName(employee)} ก่อนบันทึก`}
           acknowledgement={acknowledgement}
           confirmDisabled={proposalChanged || migration.isFetching || migration.isError || !freshPreview}
           pending={replace.isPending || verifyingOverrides}
@@ -299,7 +294,7 @@ export function AssignmentEditor({
           <DialogHeader>
             <DialogTitle>แก้ไขการมอบหมาย</DialogTitle>
             <DialogDescription className="leading-snug">
-              {employee.name} · แต่ละการมอบหมายมีตำแหน่ง ส่วนงาน และขอบเขตของตัวเอง
+              {staffDisplayName(employee)} · แต่ละการมอบหมายมีตำแหน่ง ส่วนงาน และขอบเขตของตัวเอง
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 text-sm leading-snug">

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import DossierDisclosure from './DossierDisclosure';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -43,7 +44,7 @@ export default function ChatServiceRequestSection({ roomId, compact = false }: {
           >
             <span className="block break-words font-medium">{r.symptom}</span>
             <span className="mt-1 block text-xs text-muted-foreground">
-              {r.todo.assignee?.name || 'ไม่ระบุผู้ติดตาม'} ·{' '}
+              {staffDisplayName(r.todo.assignee) || 'ไม่ระบุผู้ติดตาม'} ·{' '}
               {r.todo.dueDate ? workDate(r.todo.dueDate) : 'ยังไม่มีนัด'}
             </span>
             <span className="mt-1 block text-xs">

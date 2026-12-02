@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Clock, Users } from '@/lib/icons';
@@ -240,7 +241,7 @@ export default function AppointmentCalendar({
                   {thaiTime(a.startsAt)}–{thaiTime(a.endsAt)}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  ผู้รับนัด {a.staff.name} · {a.reference}
+                  ผู้รับนัด {staffDisplayName(a.staff)} · {a.reference}
                 </p>
                 {a.assignmentIssue && (
                   <p className="text-xs text-destructive">ต้องจัดพนักงานรับแทน</p>

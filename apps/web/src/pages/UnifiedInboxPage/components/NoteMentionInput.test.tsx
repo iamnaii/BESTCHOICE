@@ -111,3 +111,23 @@ it('clears the currently remounted editor when the same saved draft completes', 
   rerender(editor('B')); rerender(editor('A'));
   expect(screen.getByLabelText('พิมพ์โน้ตภายใน')).toHaveValue('');
 });
+describe('Internal note composer — ชื่อพนักงาน "ชื่อ นามสกุล (ชื่อเล่น)"', () => {
+  it('ตัวเลือกและผู้รับที่เลือกแล้วแสดงชื่อเต็ม + ชื่อเล่น · ค่าที่บันทึกยังเป็น id', async () => {
+    const save = vi.fn().mockResolvedValue(true);
+    render(
+      <NoteMentionComposer
+        people={[{ id: 'c', name: 'สมศรี มีสุข', nickname: 'ศรี', role: 'SALES', detail: 'ลาดพร้าว' }]}
+        onSave={save}
+        onRetry={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('พิมพ์โน้ตภายใน'), { target: { value: 'ฝากดูห้องนี้' } });
+    fireEvent.focus(screen.getByRole('combobox'));
+    fireEvent.click(screen.getByRole('option', { name: /^สมศรี มีสุข \(ศรี\)/ }));
+    expect(screen.getByRole('button', { name: 'ลบผู้รับ สมศรี มีสุข (ศรี) ลาดพร้าว' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'บันทึกโน้ต' }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ mentionedUserIds: ['c'] })),
+    );
+  });
+});

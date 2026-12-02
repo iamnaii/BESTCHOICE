@@ -1,4 +1,5 @@
 import { Combobox, type ComboOption } from '@/components/ui/combobox';
+import { staffDisplayName } from '@installment/shared';
 import { cn } from '@/lib/utils';
 import { bangkokInput, bangkokInstant } from '@/pages/UnifiedInboxPage/components/chat-work-time';
 import { getRequestCompany } from '@/lib/company-scope';
@@ -322,7 +323,7 @@ export function TodoForm({ open, onOpenChange, editing, staffUsers, defaults }: 
     { value: '', label: 'ไม่ระบุ' },
     ...assigneeList.map((u) => ({
       value: u.id,
-      label: u.nickname || u.name,
+      label: staffDisplayName(u),
       keywords: u.nickname ? [u.name] : undefined,
     })),
   ];
@@ -333,7 +334,7 @@ export function TodoForm({ open, onOpenChange, editing, staffUsers, defaults }: 
     editing?.assigneeId === form.assigneeId &&
     editing.assignee &&
     !assigneeList.some((u) => u.id === form.assigneeId)
-      ? { value: form.assigneeId, label: editing.assignee.nickname || editing.assignee.name }
+      ? { value: form.assigneeId, label: staffDisplayName(editing.assignee) }
       : null;
 
   return (
@@ -714,8 +715,8 @@ export function TodoForm({ open, onOpenChange, editing, staffUsers, defaults }: 
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-semibold text-foreground">
-                              {c.user?.nickname || c.user?.name}
+                            <span className="text-xs font-semibold leading-snug text-foreground">
+                              {staffDisplayName(c.user)}
                             </span>
                             <span className="text-[10px] text-muted-foreground">
                               {formatRelative(c.createdAt)}

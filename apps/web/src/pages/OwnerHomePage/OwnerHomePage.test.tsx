@@ -35,7 +35,7 @@ vi.mock('@/components/layout/LayoutContext', () => ({
 }));
 
 const asOf = '2026-12-01T17:30:00.000Z'; // 00:30 on 2 December in Bangkok
-// Proposed wording, pending owner OK — pinned so any change is deliberate.
+// Owner-approved wording (2 Dec 2026) — pinned so any change is deliberate.
 const LEGACY_FOOTNOTE =
   'ช่วงก่อน 1 ธ.ค. 2569 ใช้ยอดขาย กำไร และเครื่องรับเข้าจากระบบเก่า (Tooltify) — กำไรของระบบเก่าคือราคาขายลบต้นทุนตามที่ระบบเก่าบันทึก ไม่ใช่กำไรตามบัญชี';
 const RECEIVED_NOTE =

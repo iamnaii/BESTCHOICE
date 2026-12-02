@@ -94,7 +94,7 @@ export function visibleOwnerPeriods(fullPrior: boolean) {
 }
 
 // Tooltify history before the 1 Dec 2026 cutover (owner decision 2 Dec 2026 to include it).
-// Proposed wording, pending owner OK.
+// Owner-approved wording (2 Dec 2026).
 export const LEGACY_LABEL = 'ข้อมูลจากระบบเก่า';
 export const LEGACY_FOOTNOTE =
   'ช่วงก่อน 1 ธ.ค. 2569 ใช้ยอดขาย กำไร และเครื่องรับเข้าจากระบบเก่า (Tooltify) — กำไรของระบบเก่าคือราคาขายลบต้นทุนตามที่ระบบเก่าบันทึก ไม่ใช่กำไรตามบัญชี';

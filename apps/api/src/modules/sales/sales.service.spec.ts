@@ -356,14 +356,14 @@ describe('SalesService', () => {
       expect(firstProduct).toHaveProperty('costPrice');
     });
 
-    it('calculates totalProfit only for OWNER role (non-OWNER gets 0)', async () => {
+    it('calculates totalProfit only for OWNER role (non-OWNER gets null)', async () => {
       const ownerResult = await service.findAll({}, { id: 'owner-1', role: 'OWNER' });
       const salesResult = await service.findAll({}, { id: 'sales-1', role: 'SALES', branchId: 'branch-1' });
 
       // OWNER: profit = netAmount - costPrice per sale
       expect(typeof ownerResult.summary.totalProfit).toBe('number');
       // SALES: no profit exposure
-      expect(salesResult.summary.totalProfit).toBe(0);
+      expect(salesResult.summary.totalProfit).toBeNull();
     });
 
     it('includes a summary with cash/installment/finance counts', async () => {

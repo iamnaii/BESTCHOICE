@@ -12,7 +12,7 @@ import type { ShopHomeResponse } from '../types';
  */
 const state = vi.hoisted(() => ({ role: 'OWNER' }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'u-1', name: 'ผู้ใช้ทดสอบ', role: state.role, branchName: 'สำนักงานใหญ่' } }),
+  useAuth: () => ({ user: { id: 'u-1', name: 'ผู้ใช้ทดสอบ', role: state.role, branchId: 'b1', branchName: 'สำนักงานใหญ่' } }),
 }));
 vi.mock('@/lib/api', () => ({ default: { get: vi.fn() } }));
 vi.mock('@/hooks/useUiFlags', () => ({ useUiFlags: () => ({ cacheTtlDashboard: 60 }) }));

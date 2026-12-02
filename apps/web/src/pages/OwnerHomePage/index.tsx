@@ -25,6 +25,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import QueryBoundary from '@/components/QueryBoundary';
 import { DashboardSkeleton } from '@/components/ui/page-skeletons';
 import { thaiDateLong, thaiDateShort, timeHHMM } from '@/pages/ShopHomePage/format';
+import { EmployeeSales } from './EmployeeSales';
 import { OwnerComparison } from './OwnerComparison';
 import { ProfitComparison } from './ProfitComparison';
 import { IntakeList } from './IntakeList';
@@ -171,6 +172,7 @@ function Overview({
           open={() => setDetail('profit')}
         />
       )}
+      {shop && <EmployeeSales sales={sales} periods={home.devices?.periods} retry={retry} />}
       <section
         aria-label="ตัวเลขหลัก"
         className={

@@ -36,7 +36,7 @@ export class OwnerIntakeQuery extends OwnerCutoffQuery {
   @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) date?: string;
   @IsOptional() @IsIn(['PHONE', 'TABLET', 'UNKNOWN']) category?: string;
   @IsOptional() @IsString() @MaxLength(128) branchId?: string;
-  @IsOptional() @IsIn(['SUPPLIER', 'TRADE_IN', 'TRANSFER']) source?: string;
+  @IsOptional() @IsIn(['SUPPLIER', 'TRADE_IN', 'TRANSFER', 'DIRECT_STOCK']) source?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000000) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
 }

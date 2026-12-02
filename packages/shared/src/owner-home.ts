@@ -20,8 +20,20 @@ export interface OwnerBranchSales {
   known: number;
   bills: number;
 }
+export interface OwnerEmployeeSales {
+  id: string;
+  name: string;
+  amount: number;
+  units: number;
+}
+
 export interface OwnerHomeShop {
-  sales: OwnerSection<{ amount: number; units: number }>;
+  sales: OwnerSection<{
+    amount: number;
+    units: number;
+    employees: OwnerEmployeeSales[];
+    employeesByPeriod: Record<OwnerPeriod, OwnerEmployeeSales[]>;
+  }>;
   branches: OwnerSection<OwnerBranchSales[]>;
   cashVariance: OwnerSection<OwnerWorkItem>;
   poApproval: OwnerSection<OwnerWorkItem>;

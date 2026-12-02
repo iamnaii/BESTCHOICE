@@ -53,6 +53,12 @@ describe('เส้นทางภาพรวมเจ้าของ', () => {
       ).toBeInTheDocument();
     },
   );
+  it.each(['SALES', 'BRANCH_MANAGER', 'FINANCE_MANAGER', 'ACCOUNTANT'])('opens the shop overview for %s', async (role) => {
+    auth.role = role;
+    visit('/shop/overview?zone=shop');
+    expect(await screen.findByRole('heading', { name: 'หน้าหลักหน้าร้าน' })).toBeInTheDocument();
+  });
+
   it.each([
     ['/owner-home?zone=shop', 'ภาพรวมเจ้าของ'],
     ['/owner-home?zone=fin', 'ภาพรวมเจ้าของ'],

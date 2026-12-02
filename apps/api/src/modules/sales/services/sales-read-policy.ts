@@ -1,8 +1,15 @@
 import { currentDomainAccess } from '../../employee-access/access-execution-context';
 import { ForbiddenException } from '@nestjs/common';
 import { getBranchScope } from '../../auth/branch-access.util';
+import { bangkokDateRange, bangkokDateString } from '../../../utils/date.util';
 import { maskNationalId } from '../../../utils/pii.util';
 import type { SalesReadActor } from '../sales-read.types';
+
+export function saleHistoryDayWhere(actor: SalesReadActor) {
+  if (actor.role === 'OWNER') return {};
+  const day = bangkokDateString();
+  return { createdAt: bangkokDateRange(day, day) };
+}
 
 /** Common fields on Sale and User, so salesperson suggestions use the same scope. */
 export function salesBranchWhere(
@@ -24,7 +31,9 @@ export function projectSaleForActor<T extends {
   product: { costPrice?: unknown };
   customer: { id: string; nationalId?: string | null };
 }>(sale: T, actor: SalesReadActor) {
-  if (currentDomainAccess()) return { ...sale, costPriceSnapshot: sale.costSnapshot?.mainProductCost ?? null, customer: actor.role === 'SALES' && sale.customer.nationalId ? { ...sale.customer, nationalId: maskNationalId(sale.customer.nationalId) } : sale.customer };
+  if (actor.role === 'OWNER' && currentDomainAccess()) {
+    return { ...sale, costPriceSnapshot: sale.costSnapshot?.mainProductCost ?? null };
+  }
   const productWithoutCost = { ...sale.product };
   delete productWithoutCost.costPrice;
   const customer = actor.role === 'SALES' && sale.customer.nationalId
@@ -36,5 +45,5 @@ export function projectSaleForActor<T extends {
     receiptToken?: unknown;
     receiptTokenExpiresAt?: unknown;
   };
-  return { ...safeSale, ...(actor.role === 'OWNER' ? { costPriceSnapshot: costSnapshot?.mainProductCost ?? null } : {}), customer, product: actor.role === 'OWNER' ? sale.product : productWithoutCost };
+  return { ...safeSale, ...(actor.role === 'OWNER' ? { costPriceSnapshot: costSnapshot?.mainProductCost ?? null } : currentDomainAccess() ? { costPriceSnapshot: null } : {}), customer, product: actor.role === 'OWNER' ? sale.product : productWithoutCost };
 }

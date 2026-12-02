@@ -19,11 +19,11 @@ const TASK_STATUS: Record<TodoStatus, string> = {
 export const TODAY_TASKS_PATH = '/todos?view=today&assigneeId=me';
 
 /** การ์ด "งานของฉันวันนี้" — ใช้ร่วมกันระหว่างหน้าเริ่มงาน (StaffHome) และหน้าหลักหน้าร้าน (SALES) */
-export default function MyTodayTasksCard() {
+export default function MyTodayTasksCard({ branchId }: { branchId?: string } = {}) {
   const { user } = useAuth();
   const tasks = useQuery<TodosResponse>({
-    queryKey: ['todos', 'staff-home', user?.id],
-    queryFn: async () => (await api.get('/todos?view=today&assigneeId=me&limit=5')).data,
+    queryKey: ['todos', 'staff-home', user?.id, branchId],
+    queryFn: async () => (await api.get('/todos?view=today&assigneeId=me&limit=5' + (branchId ? '&branchId=' + encodeURIComponent(branchId) : ''))).data,
     enabled: !!user?.id,
     staleTime: 30_000,
   });

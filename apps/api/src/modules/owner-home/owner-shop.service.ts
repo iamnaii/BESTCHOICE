@@ -1,12 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { OwnerBranchSales, OwnerHomeShop, OwnerWorkItem } from '@installment/shared';
+import type {
+  OwnerBranchSales,
+  OwnerEmployeeSales,
+  OwnerPeriod,
+  OwnerHomeShop,
+  OwnerWorkItem,
+} from '@installment/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { bangkokDateString, bangkokStartOfDay } from '../../utils/date.util';
 import { purchaseOrderScopeWhere } from '../employee-access/access-procurement-scope';
 import { completedSaleSql } from '../sales/services/completed-sale-policy';
 import { SUPPLIER_PAYABLE_ACCOUNTS } from '../purchase-orders/services/supplier-payment.util';
-import { countDeviceEvents, type DevicePeriods } from './owner-device-periods';
+import {
+  countDeviceEvents,
+  ownerPeriods,
+  periodWindowsSql,
+  type DevicePeriods,
+} from './owner-device-periods';
 import { readSection } from './owner-section';
 
 const deviceInSale = Prisma.sql`(p.id = s.product_id OR p.id = ANY(s.bundle_product_ids))
@@ -21,6 +32,8 @@ function branchNames(rows: { branch: { name: string } | null }[]) {
 
 type Money = Prisma.Decimal;
 type SalesRow = {
+  byEmployee: boolean;
+  period: OwnerPeriod;
   id: string;
   name: string;
   sales: Money;
@@ -35,8 +48,8 @@ export class OwnerShopService {
   constructor(private readonly db: PrismaService) {}
 
   async read(actorId: string, bothCompanies: boolean, now: Date): Promise<OwnerHomeShop> {
-    const [branches, cashVariance, poApproval, stockApproval, payables] = await Promise.all([
-      readSection('ยอดขายตามสาขา', () => this.branchSales(now)),
+    const [salesReport, cashVariance, poApproval, stockApproval, payables] = await Promise.all([
+      readSection('ยอดขายตามสาขาและพนักงาน', () => this.salesByBranchAndEmployee(now)),
       readSection('ผลต่างเงินสด', () => this.cashVariance(now)),
       readSection('ใบสั่งซื้อรออนุมัติ', () => this.poApproval(actorId, bothCompanies, now)),
       readSection('ใบปรับสต๊อกรออนุมัติ', async () => {
@@ -59,18 +72,24 @@ export class OwnerShopService {
       }),
       readSection('เจ้าหนี้ครบกำหนด', () => this.payables(now)),
     ]);
+    const branches =
+      salesReport.status === 'ready'
+        ? { status: 'ready' as const, data: salesReport.data.branches }
+        : salesReport;
     const sales =
-      branches.status === 'ready'
+      salesReport.status === 'ready'
         ? {
             status: 'ready' as const,
             data: {
-              amount: branches.data
+              employees: salesReport.data.employeesByPeriod.today,
+              employeesByPeriod: salesReport.data.employeesByPeriod,
+              amount: salesReport.data.branches
                 .reduce((sum, row) => sum.plus(row.sales), new Prisma.Decimal(0))
                 .toNumber(),
-              units: branches.data.reduce((sum, row) => sum + row.units, 0),
+              units: salesReport.data.branches.reduce((sum, row) => sum + row.units, 0),
             },
           }
-        : branches;
+        : salesReport;
     return { sales, branches, cashVariance, poApproval, stockApproval, payables };
   }
 
@@ -91,35 +110,63 @@ export class OwnerShopService {
     );
   }
 
-  private async branchSales(now: Date): Promise<OwnerBranchSales[]> {
+  private async salesByBranchAndEmployee(now: Date) {
+    const periods = ownerPeriods(now);
     const rows = await this.db.$queryRaw<SalesRow[]>`
-      WITH eligible AS (
-        SELECT s.id, s.branch_id, s.net_amount, cost.main_product_cost,
+      WITH windows(period, lo, hi) AS (VALUES ${periodWindowsSql(periods)}), eligible AS MATERIALIZED (
+        SELECT s.id, s.created_at, s.branch_id, s.salesperson_id, s.net_amount, cost.main_product_cost,
           (SELECT count(*) FROM products p
            WHERE ${deviceInSale}) AS units
         FROM sales s
         LEFT JOIN contracts k ON k.id = s.contract_id
         LEFT JOIN sale_cost_snapshots cost ON cost.sale_id = s.id
-        WHERE s.deleted_at IS NULL AND s.created_at >= ${bangkokStartOfDay(now).toISOString()}::timestamp
+        WHERE s.deleted_at IS NULL AND s.created_at >= ${periods.previousMonth.start.toISOString()}::timestamp
           AND s.created_at <= ${now.toISOString()}::timestamp AND ${completedSaleSql}
       )
-      SELECT b.id, b.name, COALESCE(SUM(e.net_amount),0) AS sales,
+      SELECT w.period, GROUPING(b.id) = 1 AS "byEmployee",
+        CASE WHEN GROUPING(b.id) = 0 THEN b.id ELSE u.id END AS id,
+        CASE WHEN GROUPING(b.id) = 0 THEN b.name
+          WHEN u.is_system_user THEN 'บัญชีระบบ · ' || u.name ELSE u.name END AS name,
+        COALESCE(SUM(e.net_amount),0) AS sales,
         COALESCE(SUM(e.units),0)::bigint AS units, COUNT(e.id) AS bills,
         COUNT(e.main_product_cost) AS known, SUM(e.net_amount-e.main_product_cost) AS profit
       FROM branches b JOIN company_info c ON c.id = b.company_id
-      LEFT JOIN eligible e ON e.branch_id = b.id
+      CROSS JOIN windows w
+      LEFT JOIN eligible e ON e.branch_id = b.id AND e.created_at BETWEEN w.lo AND w.hi
+      LEFT JOIN users u ON u.id = e.salesperson_id
       WHERE c.company_code='SHOP' AND c.deleted_at IS NULL AND b.deleted_at IS NULL
         AND (b.is_active OR e.id IS NOT NULL)
-      GROUP BY b.id,b.name ORDER BY b.name,b.id`;
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      sales: Number(row.sales),
-      units: Number(row.units),
-      bills: Number(row.bills),
-      known: Number(row.known),
-      profit: row.profit === null ? null : Number(row.profit),
-    }));
+      GROUP BY w.period, GROUPING SETS ((b.id, b.name), (u.id, u.name, u.is_system_user))
+      HAVING (GROUPING(b.id) = 0 AND w.period = 'today') OR (GROUPING(b.id) = 1 AND COUNT(e.id) > 0)
+      ORDER BY "byEmployee", CASE WHEN GROUPING(b.id) = 1 THEN SUM(e.net_amount) END DESC,
+        CASE WHEN GROUPING(b.id) = 1 THEN SUM(e.units) END DESC, name, id`;
+    const branches: OwnerBranchSales[] = rows
+      .filter((row) => !row.byEmployee)
+      .map((row) => ({
+        id: row.id,
+        name: row.name,
+        sales: Number(row.sales),
+        units: Number(row.units),
+        bills: Number(row.bills),
+        known: Number(row.known),
+        profit: row.profit === null ? null : Number(row.profit),
+      }));
+    const employeesByPeriod: Record<OwnerPeriod, OwnerEmployeeSales[]> = {
+      today: [],
+      monthToDate: [],
+      previousToDate: [],
+      previousMonth: [],
+    };
+    for (const row of rows) {
+      if (row.byEmployee)
+        employeesByPeriod[row.period].push({
+          id: row.id,
+          name: row.name,
+          amount: Number(row.sales),
+          units: Number(row.units),
+        });
+    }
+    return { branches, employeesByPeriod };
   }
 
   private async cashVariance(now: Date): Promise<OwnerWorkItem> {

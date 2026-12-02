@@ -304,7 +304,7 @@ const storage = realStorage
         });
       },
     };
-let actor: { id: string; role: string; accessibleCompanies: string[] };
+let actor: { id: string; role: string; branchId?: string | null; accessibleCompanies: string[] };
 let info: Record<string, unknown>;
 const previewActors: Record<string, typeof actor> = {};
 let pdf: Buffer;
@@ -672,6 +672,13 @@ async function main() {
   await seedPreviewPortfolio(db, actor.id);
   await seedPreviewEmployeeAccess(db);
   await seedOwnerIntake(db, actor.id);
+  const shopBranch = await db.branch.findFirstOrThrow({ where: { name: 'LOCAL PREVIEW BRANCH', deletedAt: null } });
+  const staff = await db.user.upsert({
+    where: { email: 'preview-branch-manager@test.invalid' },
+    update: { branchId: shopBranch.id },
+    create: { email: 'preview-branch-manager@test.invalid', name: 'ผู้จัดการสาขาจำลอง', password: 'unused', role: 'BRANCH_MANAGER', branchId: shopBranch.id, accessibleCompanies: ['SHOP'] },
+  });
+  previewActors.branchManager = { id: staff.id, role: staff.role, branchId: staff.branchId, accessibleCompanies: staff.accessibleCompanies };
   const salesFixture = await seedPreviewSales(db, actor);
   await seedPreviewExternalFinanceSale(db, actor.id);
   await db.systemConfig.upsert({where:{key:'chat_analytics_v2_enabled'},create:{key:'chat_analytics_v2_enabled',value:'true'},update:{value:'true',deletedAt:null}});

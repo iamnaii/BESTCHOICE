@@ -41,6 +41,28 @@ const intake: OwnerHomeIntake = {
   asOf,
   date: '2026-12-02',
   counts: { total: 6, phones: 4, tablets: 1, unknown: 1 },
+  costSummary: {
+    totalCost: 600,
+    suppliers: [{ key: 'supplier:test', name: 'ร้านทดสอบ', quantity: 6, totalCost: 600 }],
+    variants: [
+      {
+        brand: 'ทดสอบ',
+        model: 'โทรศัพท์',
+        storage: '128GB',
+        color: 'ดำ',
+        quantity: 4,
+        totalCost: 400,
+      },
+      {
+        brand: 'ทดสอบ',
+        model: 'โทรศัพท์',
+        storage: '256GB',
+        color: 'ฟ้า',
+        quantity: 2,
+        totalCost: 200,
+      },
+    ],
+  },
   transfers: 1,
   branches: [{ id: 'west', name: 'สาขาตะวันตก' }],
   failedSources: [],
@@ -53,6 +75,11 @@ const intake: OwnerHomeIntake = {
     receivedAt: asOf,
     brand: 'ทดสอบ',
     model: 'โทรศัพท์',
+    storage: '128GB',
+    color: 'ดำ',
+    unitCost: 100,
+    supplierId: 'test',
+    supplierName: 'ร้านทดสอบ',
     identifierSuffix: String(1230 + i),
     category: 'PHONE',
     source: 'SUPPLIER',
@@ -77,7 +104,17 @@ const home: OwnerHomeResponse = {
   },
   intake: ok(intake),
   shop: ok({
-    sales: ok({ amount: 12000, units: 1 }),
+    sales: ok({
+      amount: 12000,
+      units: 1,
+      employees: [{ id: 'staff', name: 'พนักงานทดสอบ', amount: 12000, units: 1 }],
+      employeesByPeriod: {
+        today: [{ id: 'staff', name: 'พนักงานทดสอบ', amount: 12000, units: 1 }],
+        monthToDate: [{ id: 'staff', name: 'พนักงานทดสอบ', amount: 84000, units: 7 }],
+        previousToDate: [],
+        previousMonth: [{ id: 'staff', name: 'พนักงานทดสอบ', amount: 93000, units: 25 }],
+      },
+    }),
     cashVariance: emptyQueue,
     poApproval: emptyQueue,
     stockApproval: emptyQueue,
@@ -134,6 +171,19 @@ describe('ภาพรวมเจ้าของ', () => {
     expect(screen.getByText('ไม่มีงานค้าง')).toBeInTheDocument();
     expect(screen.getByText('รอตรวจใบเสร็จ')).toBeInTheDocument();
     expect(screen.getByText('รอตรวจยอดระหว่าง SHOP กับ FINANCE')).toBeInTheDocument();
+    const staff = within(screen.getByRole('table', { name: 'ยอดขายรายพนักงาน' }));
+    const today = within(staff.getByRole('rowgroup', { name: 'วันนี้' }));
+    expect(today.getByRole('row', { name: 'พนักงานทดสอบ 1 12,000' })).toBeVisible();
+    for (const [period, total] of [
+      ['วันนี้', 'รวม 1 12,000'],
+      ['เดือนนี้ถึงวันนี้', 'รวม 7 84,000'],
+      ['ช่วงเดียวกันเดือนก่อน', 'ไม่มีรายการขาย 0 0'],
+      ['เดือนที่แล้วเต็มเดือน', 'รวม 25 93,000'],
+    ]) {
+      const group = within(staff.getByRole('rowgroup', { name: period }));
+      expect(group.getAllByRole('row')[0]).toHaveAccessibleName(expect.stringContaining(total));
+    }
+    expect(staff.queryByRole('combobox')).not.toBeInTheDocument();
     const sale = new URL(
       screen.getByRole('link', { name: /ยอดขาย SHOP วันนี้/ }).getAttribute('href')!,
       'http://local',
@@ -147,6 +197,20 @@ describe('ภาพรวมเจ้าของ', () => {
     });
     expect(screen.getAllByRole('link', { name: /^GR-/ })).toHaveLength(5);
     expect(screen.queryByText('GR-5')).not.toBeInTheDocument();
+    const devices = within(screen.getByRole('table', { name: 'รายการรายเครื่อง' }));
+    expect(devices.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'รุ่น',
+      'ความจุ',
+      'สี',
+      'สาขาที่รับ',
+      'ผู้จัดจำหน่าย',
+      'ต้นทุน',
+    ]);
+    expect(devices.getAllByRole('rowheader')).toHaveLength(5);
+    const device = within(devices.getByRole('link', { name: 'GR-0' }).closest('tr')!);
+    expect(device.getByText('ทดสอบ โทรศัพท์')).toBeVisible();
+    expect(device.getByText('ร้านทดสอบ')).toBeVisible();
+    expect(device.getByText('100 บาท')).toBeVisible();
     const more = new URL(
       screen.getByRole('link', { name: 'ดูทั้งหมด' }).getAttribute('href')!,
       'http://local',
@@ -249,6 +313,9 @@ describe('ภาพรวมเจ้าของ', () => {
       });
     show(<OwnerHomePage />);
     await screen.findByText('รวม 6 เครื่อง');
+    const suppliers = screen.getByRole('table', { name: 'ต้นทุนแยกตามผู้จัดจำหน่าย' });
+    expect(within(suppliers).getByRole('row', { name: 'ร้านทดสอบ 6 600 บาท' })).toBeVisible();
+    expect(screen.getByText('ต้นทุนรวม 600 บาท')).toBeVisible();
     expect(mocks.get).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'ยอดธนาคารตามบัญชี' }));
     const modal = within(await screen.findByRole('dialog'));

@@ -34,12 +34,14 @@ export class CommissionController {
     @Query('status') status?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('branchId') branchId?: string,
   ) {
     // SALES role can only see their own commissions
     const effectiveSalespersonId = user.role === 'SALES' ? user.id : salespersonId;
 
     return this.commissionService.findAll({
       salespersonId: effectiveSalespersonId,
+      branchId,
       period,
       status,
       page: page ? parseInt(page, 10) : undefined,

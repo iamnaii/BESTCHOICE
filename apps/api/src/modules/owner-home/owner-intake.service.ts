@@ -7,6 +7,7 @@ import {
   type OwnerIntakeSource,
 } from '@installment/shared';
 import { Prisma, ProductCategory } from '@prisma/client';
+import { compareIntakeRows, intakeCostSummary } from './owner-intake-summary';
 import { countDeviceEvents, periodEntries, type DevicePeriods } from './owner-device-periods';
 import { PrismaService } from '../../prisma/prisma.service';
 import { bangkokDateRange, bangkokDateString } from '../../utils/date.util';
@@ -29,7 +30,7 @@ const intakeBranch = {
 };
 const branchesSelect = { id: true, name: true } as const;
 const deviceCategories: ProductCategory[] = ['PHONE_NEW', 'PHONE_USED', 'TABLET'];
-const sources: OwnerIntakeSource[] = ['SUPPLIER', 'TRADE_IN', 'TRANSFER'];
+const sources: OwnerIntakeSource[] = ['SUPPLIER', 'TRADE_IN', 'TRANSFER', 'DIRECT_STOCK'];
 const categories: OwnerIntakeCategory[] = ['PHONE', 'TABLET', 'UNKNOWN'];
 
 function positiveInt(value: number | undefined, fallback: number, max: number) {
@@ -74,7 +75,7 @@ function supplierDeviceRows(day: Day, branchIds: string[], companyWide: boolean)
   const ids = Prisma.join(branchIds);
   return Prisma.sql`
       WITH receipts AS (
-        SELECT gr.id, gr.gr_number, gr.po_id, gr.created_at, po.access_branch_id, po.access_company_code,
+        SELECT gr.id, gr.gr_number, gr.po_id, gr.created_at, po.access_branch_id, po.access_company_code, po.supplier_id,
           COALESCE(gr.received_branch_id, legacy.branch_id) AS origin
         FROM goods_receivings gr JOIN purchase_orders po ON po.id = gr.po_id
         LEFT JOIN LATERAL (
@@ -93,10 +94,13 @@ function supplierDeviceRows(day: Day, branchIds: string[], companyWide: boolean)
         gr.gr_number AS "documentNumber", gr.created_at AS "receivedAt",
         COALESCE(NULLIF(pi.brand, ''), p.brand) AS brand, COALESCE(NULLIF(pi.model, ''), p.model) AS model,
         COALESCE(NULLIF(pi.category, ''), p.category::text) AS category,
+        COALESCE(NULLIF(pi.storage, ''), p.storage) AS storage, COALESCE(NULLIF(pi.color, ''), p.color) AS color,
+        COALESCE(gi.received_cost, p.cost_price)::float8 AS "unitCost", s.id AS "supplierId", s.name AS "supplierName",
         RIGHT(COALESCE(NULLIF(gi.imei_serial, ''), NULLIF(gi.serial_number, '')), 4) AS "identifierSuffix",
         gr.origin AS "branchId", b.name AS "branchName"
       FROM receipts gr JOIN goods_receiving_items gi ON gi.receiving_id = gr.id
       JOIN po_items pi ON pi.id = gi.po_item_id JOIN products p ON p.id = gi.product_id
+      LEFT JOIN suppliers s ON s.id = gr.supplier_id
       LEFT JOIN branches b ON b.id = gr.origin
       WHERE gi.status = 'PASS' AND gi.deleted_at IS NULL AND pi.deleted_at IS NULL
         AND COALESCE(NULLIF(pi.category, ''), p.category::text) IN ('PHONE_NEW','PHONE_USED','TABLET')
@@ -104,6 +108,31 @@ function supplierDeviceRows(day: Day, branchIds: string[], companyWide: boolean)
           (gr.access_branch_id IN (${ids}) OR p.branch_id IN (${ids})
            OR (${companyWide} AND gr.access_company_code = 'SHOP'))))
     `;
+}
+
+// A register entry supplies the receipt only when the product has no purchasing or trade-in
+// document. Check links across all dates, including voided documents, to avoid reviving them.
+function directStockRows(day: Day, branchIds: string[]) {
+  return Prisma.sql`
+    SELECT p.id AS "productId", p.stock_in_date AS "receivedAt", p.category, p.brand, p.model, p.storage, p.color,
+      p.cost_price::float8 AS "unitCost", s.id AS "supplierId", s.name AS "supplierName",
+      RIGHT(COALESCE(NULLIF(p.imei_serial, ''), NULLIF(p.serial_number, '')), 4) AS "identifierSuffix",
+      b.id AS "branchId", b.name AS "branchName"
+    FROM products p
+    LEFT JOIN suppliers s ON s.id = p.supplier_id
+    LEFT JOIN LATERAL (
+      SELECT t.from_branch_id FROM stock_transfers t
+      WHERE t.product_id = p.id AND t.deleted_at IS NULL AND t.status = 'CONFIRMED'
+        AND t.confirmed_at >= p.stock_in_date
+      ORDER BY t.confirmed_at, t.created_at, t.id LIMIT 1
+    ) first_move ON true
+    JOIN branches b ON b.id = COALESCE(first_move.from_branch_id, p.branch_id)
+    WHERE b.id IN (${Prisma.join(branchIds)}) AND p.deleted_at IS NULL
+      AND p.stock_in_date BETWEEN ${day.gte.toISOString()}::timestamp AND ${day.lte.toISOString()}::timestamp
+      AND p.category IN ('PHONE_NEW','PHONE_USED','TABLET') AND p.po_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM goods_receiving_items gi WHERE gi.product_id = p.id)
+      AND NOT EXISTS (SELECT 1 FROM trade_ins ti WHERE ti.product_id = p.id)
+  `;
 }
 
 @Injectable()
@@ -156,6 +185,7 @@ export class OwnerIntakeService {
             this.supplierUnits(day, ids, !allowedBranchIds && !filters.branchId),
             this.tradeUnits(day, ids),
             this.transferUnits(day, ids),
+            this.directStockUnits(day, ids),
           ]);
     const failedSources: OwnerIntakeSource[] = [];
     const units = new Map<string, OwnerIntakeRow>();
@@ -175,9 +205,7 @@ export class OwnerIntakeService {
         (!filters.source || filters.source === 'TRANSFER' || row.source === filters.source),
     );
     const transferRows = selected.filter((row) => row.source === 'TRANSFER');
-    const list = (filters.source === 'TRANSFER' ? transferRows : external).sort(
-      (a, b) => b.receivedAt.localeCompare(a.receivedAt) || a.id.localeCompare(b.id),
-    );
+    const list = (filters.source === 'TRANSFER' ? transferRows : external).sort(compareIntakeRows);
     return {
       asOf: day.lte.toISOString(),
       date,
@@ -194,6 +222,7 @@ export class OwnerIntakeService {
             unknown: external.filter((row) => row.category === 'UNKNOWN').length,
           },
       transfers: failedSources.includes('TRANSFER') ? null : transferRows.length,
+      costSummary: failedSources.length ? null : intakeCostSummary(list),
       totalRows: list.length,
       rows: list.slice((page - 1) * limit, page * limit),
     };
@@ -213,6 +242,8 @@ export class OwnerIntakeService {
           Prisma.sql`
       SELECT DISTINCT "receivedAt" AS at, CASE WHEN "branchId" IS NOT NULL THEN 1 END AS units,
         "documentId", "productId" FROM (${supplierDeviceRows(span, ids, true)}) receipts
+      UNION ALL
+      SELECT "receivedAt", 1, NULL, "productId" FROM (${directStockRows(span, ids)}) direct_stock
     `,
         );
         for (const [key, { start, end }] of periodEntries(periods)) {
@@ -225,6 +256,35 @@ export class OwnerIntakeService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 15000 },
     );
+  }
+
+  private async directStockUnits(day: Day, branchIds: string[]): Promise<SourceRead> {
+    type DirectStockRow = Pick<
+      OwnerIntakeRow,
+      | 'productId'
+      | 'brand'
+      | 'model'
+      | 'identifierSuffix'
+      | 'branchId'
+      | 'branchName'
+      | 'storage'
+      | 'color'
+      | 'unitCost'
+      | 'supplierId'
+      | 'supplierName'
+    > & { receivedAt: Date; category: ProductCategory };
+    const records = await this.db.$queryRaw<DirectStockRow[]>(directStockRows(day, branchIds));
+    return {
+      rows: records.map((row) => ({
+        ...row,
+        id: `DIRECT_STOCK:${row.productId}`,
+        source: 'DIRECT_STOCK',
+        receivedAt: row.receivedAt.toISOString(),
+        category: deviceCategory(row.category),
+        documentNumber: 'ดูทะเบียนเครื่อง',
+        href: `/products/${encodeURIComponent(row.productId)}?zone=shop`,
+      })),
+    };
   }
 
   private async supplierUnits(
@@ -241,6 +301,11 @@ export class OwnerIntakeService {
         receivedAt: Date;
         brand: string;
         model: string;
+        storage: string | null;
+        color: string | null;
+        unitCost: number;
+        supplierId: string | null;
+        supplierName: string | null;
         category: ProductCategory;
         identifierSuffix: string | null;
         branchId: string | null;
@@ -250,7 +315,7 @@ export class OwnerIntakeService {
       WITH visible_units AS (${supplierDeviceRows(day, branchIds, companyWide)})
       SELECT * FROM visible_units WHERE "branchId" IS NOT NULL
       UNION ALL
-      SELECT NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+      SELECT NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
       WHERE EXISTS (SELECT 1 FROM visible_units WHERE "branchId" IS NULL)
     `);
     return {
@@ -264,6 +329,11 @@ export class OwnerIntakeService {
                 productId: row.productId,
                 brand: row.brand,
                 model: row.model,
+                storage: row.storage,
+                color: row.color,
+                unitCost: row.unitCost,
+                supplierId: row.supplierId,
+                supplierName: row.supplierName,
                 identifierSuffix: row.identifierSuffix,
                 receivedAt: row.receivedAt.toISOString(),
                 category: deviceCategory(row.category),
@@ -285,6 +355,10 @@ export class OwnerIntakeService {
         id: true,
         productId: true,
         voucherNumber: true,
+        deviceStorage: true,
+        deviceColor: true,
+        agreedPrice: true,
+        product: { select: { costPrice: true, color: true, storage: true } },
         deviceBrand: true,
         deviceModel: true,
         imei: true,
@@ -303,6 +377,11 @@ export class OwnerIntakeService {
         category: tradeCategory(r),
         brand: r.deviceBrand,
         model: r.deviceModel,
+        storage: r.deviceStorage || r.product!.storage,
+        color: r.deviceColor || r.product!.color,
+        unitCost: Number(r.agreedPrice ?? r.product!.costPrice),
+        supplierId: null,
+        supplierName: null,
         identifierSuffix: (r.imei || r.serialNumber)?.slice(-4) ?? null,
         branchId: r.branch!.id,
         branchName: r.branch!.name,
@@ -333,6 +412,10 @@ export class OwnerIntakeService {
           select: {
             brand: true,
             model: true,
+            storage: true,
+            color: true,
+            costPrice: true,
+            supplier: { select: { id: true, name: true } },
             category: true,
             imeiSerial: true,
             serialNumber: true,
@@ -358,6 +441,11 @@ export class OwnerIntakeService {
             receivedAt: r.confirmedAt!.toISOString(),
             brand: product.brand,
             model: product.model,
+            storage: product.storage,
+            color: product.color,
+            unitCost: Number(product.costPrice),
+            supplierId: product.supplier?.id ?? null,
+            supplierName: product.supplier?.name ?? null,
             identifierSuffix: (product.imeiSerial || product.serialNumber)?.slice(-4) ?? null,
             category: product.tradeIns[0]
               ? tradeCategory(product.tradeIns[0])

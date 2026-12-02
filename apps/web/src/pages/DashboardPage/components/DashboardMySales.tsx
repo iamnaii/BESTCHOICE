@@ -15,16 +15,16 @@ interface CommissionSummary {
   paidCount: number;
 }
 
-export default function DashboardMySales() {
+export default function DashboardMySales({ branchId }: { branchId?: string } = {}) {
   const { user } = useAuth();
 
   const { data, isLoading, isError, error, refetch } = useQuery<CommissionSummary>({
-    queryKey: ['dashboard-my-sales', user?.id],
+    queryKey: ['dashboard-my-sales', user?.id, branchId],
     enabled: Boolean(user?.id),
     queryFn: async () => {
       const { startDate, endDate } = getReportDateRange('this_month');
       const { data } = await api.get(
-        `/commissions?salespersonId=me&startDate=${startDate}&endDate=${endDate}`,
+        `/commissions?salespersonId=me&startDate=${startDate}&endDate=${endDate}` + (branchId ? `&branchId=${encodeURIComponent(branchId)}&period=${startDate.slice(0, 7)}` : ''),
       );
       // Compute summary from response
       const commissions = data.data || data || [];

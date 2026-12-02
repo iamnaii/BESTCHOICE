@@ -7,7 +7,7 @@ import { COLORS, wrapFlexMessage, type FlexBubble, type FlexMessagePayload } fro
 import type { SalesReadActor } from '../sales-read.types';
 import { INSTALLMENT_RECEIPT_MSG } from './sale-receipt-pdf.service';
 import { SaleReceiptTokenService } from './sale-receipt-token.service';
-import { salesBranchWhere } from './sales-read-policy';
+import { saleHistoryDayWhere, salesBranchWhere } from './sales-read-policy';
 
 export type SaleReceiptLineResult = { delivered: true } | { delivered: false; reason: 'NO_LINE_LINK' | 'PUSH_FAILED' };
 
@@ -73,7 +73,7 @@ export class SaleReceiptLineService {
 
   async send(saleId: string, actor: SalesReadActor): Promise<SaleReceiptLineResult> {
     const sale = await this.prisma.sale.findFirst({
-      where: { AND: [{ id: saleId }, salesBranchWhere(actor)] },
+      where: { ...saleHistoryDayWhere(actor), AND: [{ id: saleId }, salesBranchWhere(actor)] },
       select: {
         id: true,
         saleNumber: true,

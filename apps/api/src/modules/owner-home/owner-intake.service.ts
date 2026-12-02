@@ -11,6 +11,8 @@ import { compareIntakeRows, intakeCostSummary } from './owner-intake-summary';
 import { countDeviceEvents, periodEntries, type DevicePeriods } from './owner-device-periods';
 import { PrismaService } from '../../prisma/prisma.service';
 import { bangkokDateRange, bangkokDateString } from '../../utils/date.util';
+import { currentDomainAccess } from '../employee-access/access-execution-context';
+import { readTooltifyIntakeHistory } from '../products/services/tooltify-intake-history';
 
 interface IntakeFilters {
   category?: string;
@@ -56,11 +58,15 @@ function tradeCategory(trade: TradeDevice) {
   );
 }
 
-function receivedTrades(day: Day, branchIds: string[]): Prisma.TradeInWhereInput {
+function receivedTrades(
+  day: Day,
+  branchIds: string[],
+  replaced: string[] = [],
+): Prisma.TradeInWhereInput {
   return {
     status: { in: ['ACCEPTED', 'COMPLETED'] },
     deletedAt: null,
-    productId: { not: null },
+    productId: { not: null, ...(replaced.length && { notIn: replaced }) },
     product: { category: { in: deviceCategories } },
     branchId: { in: branchIds },
     idCardVerifiedAt: day,
@@ -133,6 +139,23 @@ function directStockRows(day: Day, branchIds: string[]) {
       AND NOT EXISTS (SELECT 1 FROM goods_receiving_items gi WHERE gi.product_id = p.id)
       AND NOT EXISTS (SELECT 1 FROM trade_ins ti WHERE ti.product_id = p.id)
   `;
+}
+
+/** Tooltify DEVICE receipts in the span and the native device rows they replace (stock graph rule). */
+async function deviceIntakeHistory(db: Prisma.TransactionClient, span: Day) {
+  const products = await db.product.findMany({
+    where: {
+      category: { in: deviceCategories },
+      OR: [{ stockInDate: span }, { stockInDate: null, createdAt: span }],
+    },
+    select: { id: true, stockInDate: true, createdAt: true, deletedAt: true },
+  });
+  return readTooltifyIntakeHistory(db, {
+    start: span.gte,
+    asOf: span.lte,
+    kind: 'DEVICE',
+    products,
+  });
 }
 
 @Injectable()
@@ -236,37 +259,56 @@ export class OwnerIntakeService {
       this.tradeUnits(day, branchIds),
       this.directStockUnits(day, branchIds),
     ]);
-    return { rows: sources.flatMap(source => source.rows), incomplete: sources.some(source => source.incomplete) };
+    return {
+      rows: sources.flatMap((source) => source.rows),
+      incomplete: sources.some((source) => source.incomplete),
+    };
   }
 
-  async receivedDevices(periods: DevicePeriods) {
+  /**
+   * `history` (owner allowed to read Tooltify history): add verified Tooltify DEVICE receipts and
+   * drop the native rows they replace, by the stock graph's rule (`readTooltifyIntakeHistory`).
+   */
+  async receivedDevices(periods: DevicePeriods, history = false) {
     // All overlapping windows must see the same accepted receipts and trades.
-    return this.db.$transaction(
-      async (db) => {
-        const branches = await db.branch.findMany({ where: intakeBranch, select: { id: true } });
-        const ids = branches.map((branch) => branch.id);
-        if (!ids.length) return { today: 0, monthToDate: 0, previousToDate: 0, previousMonth: 0 };
-        const span = { gte: periods.previousMonth.start, lte: periods.today.end };
-        const counts = await countDeviceEvents(
-          db,
-          periods,
-          Prisma.sql`
+    const read = async (db: Prisma.TransactionClient) => {
+      const branches = await db.branch.findMany({ where: intakeBranch, select: { id: true } });
+      const ids = branches.map((branch) => branch.id);
+      if (!ids.length) return { today: 0, monthToDate: 0, previousToDate: 0, previousMonth: 0 };
+      const span = { gte: periods.previousMonth.start, lte: periods.today.end };
+      const tooltify = history
+        ? await deviceIntakeHistory(db, span)
+        : { suppressed: new Set<string>(), imported: [] as { receivedAt: Date }[] };
+      const replaced = [...tooltify.suppressed];
+      const counts = await countDeviceEvents(
+        db,
+        periods,
+        Prisma.sql`
       SELECT DISTINCT "receivedAt" AS at, CASE WHEN "branchId" IS NOT NULL THEN 1 END AS units,
         "documentId", "productId" FROM (${supplierDeviceRows(span, ids, true)}) receipts
+      WHERE NOT ("productId" = ANY(${replaced}::text[]))
       UNION ALL
       SELECT "receivedAt", 1, NULL, "productId" FROM (${directStockRows(span, ids)}) direct_stock
+      WHERE NOT ("productId" = ANY(${replaced}::text[]))
     `,
-        );
-        for (const [key, { start, end }] of periodEntries(periods)) {
-          if (counts[key] === null) continue;
-          counts[key] += await db.tradeIn.count({
-            where: receivedTrades({ gte: start, lte: end }, ids),
-          });
-        }
-        return counts;
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 15000 },
-    );
+      );
+      for (const [key, { start, end }] of periodEntries(periods)) {
+        if (counts[key] === null) continue;
+        counts[key] +=
+          (await db.tradeIn.count({
+            where: receivedTrades({ gte: start, lte: end }, ids, replaced),
+          })) +
+          tooltify.imported.filter((r) => r.receivedAt >= start && r.receivedAt <= end).length;
+      }
+      return counts;
+    };
+    const ctx = history ? currentDomainAccess() : undefined;
+    return ctx
+      ? read(ctx.client)
+      : this.db.$transaction(read, {
+          isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+          timeout: 15000,
+        });
   }
 
   private async directStockUnits(day: Day, branchIds: string[]): Promise<SourceRead> {

@@ -1,4 +1,5 @@
 import {
+  CallHandler,
   ExecutionContext,
   INestApplication,
   UnauthorizedException,
@@ -6,14 +7,67 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { Prisma } from '@prisma/client';
+import { Observable } from 'rxjs';
 import request from 'supertest';
 import { PrismaService } from '../../prisma/prisma.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import {
+  domainAccessExecution,
+  type DomainAccessExecution,
+} from '../employee-access/access-execution-context';
 import { AccessPolicyService } from '../employee-access/access-policy';
 import { OwnerHomeController } from './owner-home.controller';
 import { OwnerIntakeService } from './owner-intake.service';
+import { OwnerLegacyService } from './owner-legacy.service';
+import type { LegacyHistory } from './owner-legacy-history';
 import { OwnerMoneyService } from './owner-money.service';
 import { OwnerShopService } from './owner-shop.service';
+
+const none = () => ({
+  units: 0,
+  sales: new Prisma.Decimal(0),
+  profit: new Prisma.Decimal(0),
+  employees: [],
+});
+const novemberHistory: LegacyHistory = {
+  today: none(),
+  monthToDate: none(),
+  previousToDate: none(),
+  previousMonth: {
+    units: 3,
+    sales: new Prisma.Decimal(39800),
+    profit: new Prisma.Decimal(2550),
+    employees: [{ id: 'tooltify:สมชาย', name: 'สมชาย', amount: 39800, units: 3 }],
+  },
+};
+// Simulates a managed request that runs inside an employee-access domain execution.
+const domainContext = {
+  intercept(context: ExecutionContext, next: CallHandler) {
+    const req = context.switchToHttp().getRequest();
+    const company = req.headers['test-domain'];
+    if (!company) return next.handle();
+    const store = {
+      snapshot: {
+        userId: 'user',
+        managed: true,
+        isOwner: req.headers['test-domain-owner'] === 'yes',
+        grants: [],
+      },
+      scope: {
+        userId: 'user',
+        permission: 'owner-overview.read',
+        company,
+        tuples: [{ userId: 'user', scope: 'COMPANY', branchIds: [] }],
+      },
+      client: {},
+      scopeReads: false,
+    } as unknown as DomainAccessExecution;
+    return new Observable((subscriber) =>
+      domainAccessExecution.run(store, () => next.handle().subscribe(subscriber)),
+    );
+  },
+};
 
 describe('Owner overview HTTP permissions', () => {
   let app: INestApplication;
@@ -31,6 +85,10 @@ describe('Owner overview HTTP permissions', () => {
     banks: jest.fn(async () => ({})),
     finance: jest.fn(async () => ({})),
   };
+  const legacy = {
+    periods: jest.fn(async (): Promise<LegacyHistory | null> => null),
+    monthlyProfit: jest.fn(async () => new Map<string, Prisma.Decimal>()),
+  };
   const policy = new AccessPolicyService(new Reflector());
 
   beforeAll(async () => {
@@ -40,6 +98,7 @@ describe('Owner overview HTTP permissions', () => {
         { provide: OwnerIntakeService, useValue: units },
         { provide: OwnerShopService, useValue: shop },
         { provide: OwnerMoneyService, useValue: money },
+        { provide: OwnerLegacyService, useValue: legacy },
         { provide: PrismaService, useValue: {} },
       ],
     })
@@ -67,6 +126,7 @@ describe('Owner overview HTTP permissions', () => {
       .compile();
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
+    app.useGlobalInterceptors(domainContext);
     await app.init();
   });
   afterAll(async () => {
@@ -159,5 +219,71 @@ describe('Owner overview HTTP permissions', () => {
     );
     expect(res.body.intake.status).toBe('ready');
     await get('/owner-home/intake?limit=10000').expect(400);
+  });
+  it('includes Tooltify history for an OWNER on the legacy access path', async () => {
+    shop.soldDevices.mockResolvedValueOnce({
+      today: 0,
+      monthToDate: 0,
+      previousToDate: 0,
+      previousMonth: 0,
+    } as never);
+    legacy.periods.mockResolvedValueOnce(novemberHistory);
+    const month = { month: '2026-12', partial: true, perCompany: { SHOP: 1, FINANCE: 2 } };
+    money.profit.mockResolvedValueOnce({ current: month, trend: [month] } as never);
+    const res = await request(app.getHttpServer())
+      .get('/owner-home')
+      .set('test-role', 'OWNER')
+      .expect(200);
+    expect(units.receivedDevices).toHaveBeenCalledWith(expect.any(Object), true);
+    expect(legacy.periods).toHaveBeenCalledTimes(1);
+    expect(res.body.devices.sold.data.previousMonth).toBe(3);
+    expect(res.body.legacyHistory).toEqual({ periods: ['previousMonth'] });
+    await request(app.getHttpServer())
+      .get('/owner-home/profit')
+      .set('test-role', 'OWNER')
+      .expect(200);
+    expect(legacy.monthlyProfit).toHaveBeenCalledTimes(1);
+  });
+  it('excludes Tooltify history in a managed context without imported-sales.read', async () => {
+    for (const [company, owner] of [
+      ['SHOP', 'no'],
+      ['FINANCE', 'yes'],
+    ]) {
+      const res = await request(app.getHttpServer())
+        .get('/owner-home')
+        .set('test-role', 'OWNER')
+        .set('test-domain', company)
+        .set('test-domain-owner', owner)
+        .expect(200);
+      expect(res.body).not.toHaveProperty('legacyHistory');
+      await request(app.getHttpServer())
+        .get('/owner-home/profit')
+        .set('test-role', 'OWNER')
+        .set('test-domain', company)
+        .set('test-domain-owner', owner)
+        .expect(200);
+    }
+    expect(legacy.periods).not.toHaveBeenCalled();
+    expect(legacy.monthlyProfit).not.toHaveBeenCalled();
+    expect(units.receivedDevices).toHaveBeenCalledWith(expect.any(Object), false);
+    expect(units.receivedDevices).not.toHaveBeenCalledWith(expect.any(Object), true);
+  });
+  it('includes Tooltify history in a managed owner context with SHOP history access', async () => {
+    await request(app.getHttpServer())
+      .get('/owner-home')
+      .set('test-role', 'OWNER')
+      .set('test-domain', 'SHOP')
+      .set('test-domain-owner', 'yes')
+      .expect(200);
+    expect(legacy.periods).toHaveBeenCalledTimes(1);
+    expect(units.receivedDevices).toHaveBeenCalledWith(expect.any(Object), true);
+  });
+  it('never reads Tooltify history for a FINANCE-only owner', async () => {
+    await request(app.getHttpServer())
+      .get('/owner-home/profit')
+      .set('test-role', 'OWNER')
+      .set('test-companies', 'FINANCE')
+      .expect(200);
+    expect(legacy.monthlyProfit).not.toHaveBeenCalled();
   });
 });

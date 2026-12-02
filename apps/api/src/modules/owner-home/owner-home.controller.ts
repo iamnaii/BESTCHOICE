@@ -19,7 +19,9 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { OwnerShopService } from './owner-shop.service';
 import { OwnerMoneyService } from './owner-money.service';
 import { OwnerIntakeService } from './owner-intake.service';
-import { ownerPeriods } from './owner-device-periods';
+import { OwnerLegacyService, ownerHistoryAllowed } from './owner-legacy.service';
+import { mergeLegacyHistory, withLegacyProfit } from './owner-legacy-history';
+import { ownerPeriods, ownerProfitMonths } from './owner-device-periods';
 import { readSection } from './owner-section';
 
 type OwnerActor = { id: string; role: string; accessibleCompanies: readonly string[] };
@@ -63,6 +65,7 @@ export class OwnerHomeController {
     private readonly shop: OwnerShopService,
     private readonly money: OwnerMoneyService,
     private readonly units: OwnerIntakeService,
+    private readonly legacy: OwnerLegacyService,
   ) {}
 
   @Get()
@@ -73,39 +76,45 @@ export class OwnerHomeController {
     const hasShop = companies.includes('SHOP');
     const hasFinance = companies.includes('FINANCE');
     const periods = ownerPeriods(now);
-    const [shop, intake, sold, received, finance, financeWork, profit] = await Promise.all([
+    // Tooltify history (sales before the 1 Dec 2026 cutover) is SHOP history.
+    const history = hasShop && ownerHistoryAllowed(user.role);
+    const [shop, intake, sold, received, finance, financeWork, profit, legacy] = await Promise.all([
       hasShop ? readSection('SHOP', () => this.shop.read(user.id, hasFinance, now)) : undefined,
       hasShop ? readSection('เครื่องรับเข้า', () => this.units.read(now)) : undefined,
       hasShop ? readSection('จำนวนเครื่องขาย', () => this.shop.soldDevices(periods)) : undefined,
       hasShop
-        ? readSection('จำนวนเครื่องรับเข้า', () => this.units.receivedDevices(periods))
+        ? readSection('จำนวนเครื่องรับเข้า', () => this.units.receivedDevices(periods, history))
         : undefined,
       hasFinance ? readSection('FINANCE', () => this.money.finance(now)) : undefined,
       hasFinance ? readSection('นัดชำระ', () => this.shop.financeWork(now)) : undefined,
       readSection('ผลประกอบการ', () => this.money.profit(now, companies, 1)),
+      history ? readSection('ยอดขายระบบเก่า', () => this.legacy.periods(periods)) : undefined,
     ]);
-    return {
-      asOf: now.toISOString(),
-      companies,
-      ...(sold &&
-        received && {
-          devices: {
-            periods: {
-              today: isoRange(periods.today),
-              monthToDate: isoRange(periods.monthToDate),
-              previousToDate: isoRange(periods.previousToDate),
-              previousMonth: isoRange(periods.previousMonth),
+    return mergeLegacyHistory(
+      {
+        asOf: now.toISOString(),
+        companies,
+        ...(sold &&
+          received && {
+            devices: {
+              periods: {
+                today: isoRange(periods.today),
+                monthToDate: isoRange(periods.monthToDate),
+                previousToDate: isoRange(periods.previousToDate),
+                previousMonth: isoRange(periods.previousMonth),
+              },
+              sold,
+              received,
             },
-            sold,
-            received,
-          },
-        }),
-      ...(shop && { shop }),
-      ...(intake && { intake }),
-      ...(finance && { finance }),
-      ...(financeWork && { financeWork }),
-      profit,
-    };
+          }),
+        ...(shop && { shop }),
+        ...(intake && { intake }),
+        ...(finance && { finance }),
+        ...(financeWork && { financeWork }),
+        profit,
+      },
+      legacy,
+    );
   }
 
   @Get('banks')
@@ -119,7 +128,15 @@ export class OwnerHomeController {
   @Header('Cache-Control', 'private, no-store')
   profit(@CurrentUser() user: OwnerActor, @Query() query: OwnerCutoffQuery) {
     const companies = ownerCompanies(user);
-    return readSection('แนวโน้มกำไร', () => this.money.profit(cutoff(query), companies, 6));
+    const at = cutoff(query);
+    const history = companies.includes('SHOP') && ownerHistoryAllowed(user.role);
+    return readSection('แนวโน้มกำไร', async () => {
+      const [report, monthly] = await Promise.all([
+        this.money.profit(at, companies, 6),
+        history ? this.legacy.monthlyProfit(ownerProfitMonths(at, 6)) : undefined,
+      ]);
+      return monthly ? withLegacyProfit(report, monthly) : report;
+    });
   }
 
   @Get('intake')

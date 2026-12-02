@@ -60,4 +60,6 @@ export interface OwnerHomeResponse {
   finance?: OwnerSection<OwnerHomeFinance>;
   profit: OwnerSection<OwnerHomeProfit>;
   intake?: OwnerSection<OwnerHomeIntake>;
+  /** Periods whose figures include Tooltify sales history (sales before the 1 Dec 2026 cutover). */
+  legacyHistory?: { periods: OwnerPeriod[] };
 }

@@ -9,10 +9,10 @@ import type {
   OwnerProfitWindow,
 } from '@installment/shared';
 import { PrismaService } from '../../prisma/prisma.service';
-import { bangkokCalendarParts, bangkokDateString, bangkokMidnight } from '../../utils/date.util';
+import { bangkokDateString } from '../../utils/date.util';
 import { GeneralLedgerReportService } from '../accounting/general-ledger-report.service';
 import { CompanyResolverService } from '../journal/company-resolver.service';
-import { ownerPeriods } from './owner-device-periods';
+import { ownerPeriods, ownerProfitMonths, profitChange } from './owner-device-periods';
 import { installmentCash, installmentPortfolio } from './owner-money-receivables';
 import { outstandingDifferences, reconcilePeriod } from './owner-money-reconciliation';
 
@@ -52,17 +52,9 @@ export class OwnerMoneyService {
     companies: readonly string[],
     months: 1 | 6 = 6,
   ): Promise<OwnerHomeProfit> {
-    const { year, month } = bangkokCalendarParts(now);
     // The summary also needs last month's closing balance. The detail still loads six months.
     const monthCount = months === 1 ? 2 : months;
-    const monthly = Array.from({ length: monthCount }, (_, index) => {
-      const start = bangkokMidnight(year, month - monthCount + 1 + index, 1);
-      const end =
-        index === monthCount - 1
-          ? now
-          : new Date(bangkokMidnight(year, month - monthCount + 2 + index, 1).getTime() - 1);
-      return { start, end };
-    });
+    const monthly = ownerProfitMonths(now, monthCount).map(({ start, end }) => ({ start, end }));
     const currentIndex = monthCount - 1;
     const ranges = [...monthly];
     // On the first of the month, today and month-to-date are the same read.
@@ -201,20 +193,12 @@ export class OwnerMoneyService {
       }
       const monthToDate = window(currentIndex);
       const previousToDate = window(comparison.previousToDate);
-      const delta =
-        monthToDate.amount == null || previousToDate.amount == null
-          ? null
-          : new Prisma.Decimal(monthToDate.amount).minus(previousToDate.amount);
       result.comparison = {
         today: window(comparison.today),
         monthToDate,
         previousMonth: window(currentIndex - 1),
         previousToDate,
-        changeAmount: delta?.toNumber() ?? null,
-        changePercent:
-          delta && previousToDate.amount != null && previousToDate.amount > 0
-            ? delta.times(100).div(previousToDate.amount).toDecimalPlaces(2).toNumber()
-            : null,
+        ...profitChange(monthToDate.amount, previousToDate.amount),
       };
     }
     return result;

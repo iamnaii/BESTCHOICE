@@ -45,7 +45,7 @@ const deviceReturn = () => ({
   lineNotifyStatus: 'SENT',
   lineNotifiedAt: '2026-09-19T03:01:00.000Z',
   receivingBranch: { id: 'b1', name: 'ลาดพร้าว' },
-  receivedBy: { id: 'u-bm', name: 'ผจก.ลาดพร้าว' },
+  receivedBy: { id: 'u-bm', name: 'ผจก.ลาดพร้าว', nickname: 'ต้น' },
   contract: {
     id: 'c-1',
     contractNumber: 'TEST-1',
@@ -266,6 +266,7 @@ describe('RepossessionOverlay — โหมดยืนยันใบรับ�
     expect(screen.getByText(/ตารางรับซื้อ 6,500\.00 ฿ · ต่างจากตาราง \+8%/)).toBeInTheDocument();
     expect(screen.getByText('ส่งไลน์แล้ว')).toBeInTheDocument();
     expect(screen.getByText('จอมีรอย')).toBeInTheDocument();
+    expect(screen.getByText('ผจก.ลาดพร้าว (ต้น)')).toBeInTheDocument();
     await waitFor(() =>
       expect(apiGet).toHaveBeenCalledWith(
         '/repossessions/preview/c-1?deviceReturnId=dr-1&discountPct=50',

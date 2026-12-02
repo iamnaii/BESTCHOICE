@@ -22,6 +22,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Badge } from '@/components/ui/badge';
 import { Effect, Row, Section } from '@/components/device-returns/FormSection';
 import { RejectDeviceReturnDialog } from '@/components/device-returns/RejectDeviceReturnDialog';
+import { staffDisplayName } from '@installment/shared';
 import {
   bkkToday,
   computeDeviationPct,
@@ -394,7 +395,7 @@ export function RepossessionOverlay({
               </div>
               <div>
                 <span className="text-muted-foreground">ผู้ตรวจ/ตีราคา: </span>
-                <span className="font-medium">{deviceReturn.receivedBy.name}</span>
+                <span className="font-medium">{staffDisplayName(deviceReturn.receivedBy)}</span>
               </div>
               <div>
                 <span className="text-muted-foreground">เหตุผล: </span>

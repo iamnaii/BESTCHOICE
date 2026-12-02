@@ -32,6 +32,7 @@ import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import api, { getErrorMessage } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { staffDisplayName } from '@installment/shared';
 import { formatNumberDecimal } from '@/utils/formatters';
 import { ContractInfoPanel, CaseBadge, type DetectedCase } from './PaymentContractSummary';
 import { JePreviewPanel, type JePreview } from './PaymentJournalPreview';
@@ -1272,7 +1273,7 @@ export function RecordPaymentWizard({
                     <div>
                       <span className="text-muted-foreground leading-snug">ผู้บันทึก</span>
                       <div className="font-medium text-foreground leading-snug">
-                        {user?.name ?? '—'}
+                        {staffDisplayName(user) || '—'}
                       </div>
                     </div>
                     <div>

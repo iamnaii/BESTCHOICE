@@ -122,7 +122,8 @@ export function MovementsTable({ month, onMonthChange, page, loading }: Movement
                 <td className={cn('px-4 py-3 text-right font-mono tabular-nums', Number(row.inAmount) > 0 ? 'font-medium text-primary' : 'text-muted-foreground')}>{Number(row.inAmount) > 0 ? money(row.inAmount) : '—'}</td>
                 <td className={cn('px-4 py-3 text-right font-mono tabular-nums', Number(row.outAmount) > 0 ? '' : 'text-muted-foreground')}>{Number(row.outAmount) > 0 ? money(row.outAmount) : '—'}</td>
                 <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums">{money(row.balanceAfter)}</td>
-                <td className="whitespace-nowrap px-4 py-3">{row.createdByName ?? '—'}</td>
+                {/* createdByName = "ชื่อ นามสกุล (ชื่อเล่น)" จัดรูปจาก API แล้ว — ตัดบรรทัดได้ (คอลัมน์แคบ 110px) */}
+                <td className="px-4 py-3 leading-snug">{row.createdByName ?? '—'}</td>
               </tr>
             ))}
           </tbody>

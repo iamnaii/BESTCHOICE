@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import api, { getErrorMessage } from '@/lib/api';
 import ProspectPhoneLine from '@/components/customer/ProspectPhoneLine';
+import CopyButton from './CopyButton';
 import type { Customer } from '../types';
 
 const inputClass =
@@ -132,7 +133,10 @@ export default function CustomerSearch({
                   <ProspectPhoneLine
                     phone={selectedCustomer.phone}
                     chatPlaceholder={selectedCustomer.chatPlaceholder}
-                  />{' '}
+                  />
+                  {selectedCustomer.phone && (
+                    <CopyButton value={selectedCustomer.phone} label="คัดลอกเบอร์โทร" />
+                  )}{' '}
                   | สัญญา {selectedCustomer._count.contracts} รายการ
                 </div>
               </div>

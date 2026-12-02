@@ -197,6 +197,21 @@ describe('POS CustomerSearch — การ์ด "3. ลูกค้า" + ช�
     expect(screen.getByText('ช่องเครดิตเทิร์นทดสอบ')).toBeVisible();
   });
 
+  it('ลูกค้าที่เลือกมีปุ่มคัดลอกเบอร์โทร', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderWith(EXISTING);
+
+    fireEvent.click(screen.getByRole('button', { name: 'คัดลอกเบอร์โทร' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('0800000001'));
+    expect(mocks.toast.success).toHaveBeenCalledWith('คัดลอกแล้ว');
+  });
+
+  it('ผู้สนใจจากแชทที่ยังไม่มีเบอร์ → ไม่มีปุ่มคัดลอกเบอร์', () => {
+    renderWith({ ...EXISTING, phone: null, chatPlaceholder: true });
+    expect(screen.queryByRole('button', { name: 'คัดลอกเบอร์โทร' })).not.toBeInTheDocument();
+  });
+
   it('ยังไม่เลือกลูกค้า → ไม่แสดง children', () => {
     renderWith(null);
     expect(screen.queryByText('ช่องเครดิตเทิร์นทดสอบ')).not.toBeInTheDocument();

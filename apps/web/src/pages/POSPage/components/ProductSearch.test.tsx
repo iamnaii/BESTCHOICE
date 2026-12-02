@@ -319,6 +319,31 @@ describe('ProductSearch — แถวสินค้า: รุ่น · คว�
     expectNoExtras();
   });
 
+  it('แถวที่เลือกมีปุ่มคัดลอก IMEI — แถวในรายการไม่มี', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    listRows = [ROW_DEVICE];
+    renderSearch();
+
+    const row = await screen.findByRole('button', { name: /IMEI: TEST-IMEI/ });
+    expect(screen.queryByRole('button', { name: 'คัดลอก IMEI' })).not.toBeInTheDocument();
+    fireEvent.click(row);
+
+    fireEvent.click(screen.getByRole('button', { name: 'คัดลอก IMEI' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('TEST-IMEI'));
+  });
+
+  it('ไม่มี IMEI → ปุ่มคัดลอกรหัสสินค้าเดิม', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    listRows = [{ ...ROW_DEVICE, imeiSerial: null, legacyProductCode: 'OLD-001' }];
+    renderSearch();
+
+    fireEvent.click(await screen.findByRole('button', { name: /รหัส: OLD-001/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'คัดลอกรหัสสินค้า' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('OLD-001'));
+  });
+
   it('ไม่มี IMEI → ใช้รหัสสินค้าเดิม', async () => {
     listRows = [{ ...ROW_DEVICE, imeiSerial: null, legacyProductCode: 'OLD-001' }];
     renderSearch();

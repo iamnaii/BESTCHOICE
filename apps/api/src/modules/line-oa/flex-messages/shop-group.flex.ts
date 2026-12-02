@@ -4,11 +4,11 @@ const ink = '#172923';
 const secondary = '#485A54';
 const divider: FlexComponent = { type: 'separator', color: '#DCE5E1' };
 const themes = {
-  intake: { surface: '#E5F2F9', ink: '#123F5B', secondary: '#305B74' },
-  sale: { surface: '#105840', ink: '#FFFFFF', secondary: '#CDEBDD' },
-  voided: { surface: '#7D2430', ink: '#FFFFFF', secondary: '#FFE0DF' },
-  daily: { surface: '#23372F', ink: '#FFFFFF', secondary: '#CDEBDD' },
-};
+  intake: { size: 'giga', surface: '#E5F2F9', ink: '#123F5B', secondary: '#305B74' },
+  sale: { size: 'giga', surface: '#105840', ink: '#FFFFFF', secondary: '#CDEBDD' },
+  voided: { size: 'giga', surface: '#7D2430', ink: '#FFFFFF', secondary: '#FFE0DF' },
+  daily: { size: 'mega', surface: '#23372F', ink: '#FFFFFF', secondary: '#CDEBDD' },
+} as const;
 type CardTheme = (typeof themes)[keyof typeof themes];
 
 const money = (amount: number) =>
@@ -39,7 +39,7 @@ function card(heading: string, branch: string, theme: CardTheme, value: string, 
   const title = heading + ' · ' + branch;
   const altText = `${heading} · ${text(branch).text} · ${summary}`;
   return { title, lines, flex: wrapFlexMessage(altText, {
-    type: 'bubble', size: 'mega',
+    type: 'bubble', size: theme.size,
     header: { type: 'box', layout: 'vertical', backgroundColor: theme.surface, paddingAll: '18px', spacing: 'lg', contents: [
       { type: 'box', layout: 'horizontal', spacing: 'md', contents: [
         text('BESTCHOICE', { size: 'xs', weight: 'bold', flex: 0, color: theme.secondary }),

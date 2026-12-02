@@ -1,4 +1,5 @@
 import { currentActor, previewActors, previewLogin } from './preview-login';
+import { ProductEditTracker } from '../../src/modules/staff-notify/shop-product-edit-event';
 import { ProductsOnlineListingService } from '../../src/modules/products/products-online-listing.service';
 import { UpdateOnlineListingDto, PromoteListingPhotoDto } from '../../src/modules/products/dto/online-listing.dto';
 import { ShopCatalogService } from '../../src/modules/shop-catalog/shop-catalog.service';
@@ -244,7 +245,8 @@ const shopHome = previewShopHome(db);
 const previewNotificationStats = new NotificationStatsService(db, { checkSmsCredit: async () => ({ configured: false }) } as never);
 const ownerHome = new OwnerHomeController(new OwnerShopService(db), new OwnerMoneyService(db), new OwnerIntakeService(db));
 process.env.SHOP_BASE_URL = `http://localhost:${process.env.CREDIT_PREVIEW_PORT || 5187}`;
-const products = new ProductsService(db);
+const productEdits = new ProductEditTracker();
+const products = new ProductsService(db, productEdits);
 const stockOverview = new ProductsStockService(db);
 const importedSales = new ImportedSalesService(db);
 const poQuery = new PoQueryService(db);
@@ -422,10 +424,10 @@ class PreviewController {
     return products.update(id, dto, currentActor().id);
   }
   @Patch('products/:id/online-listing') onlineListing(@Param('id') id: string, @Body() dto: UpdateOnlineListingDto) {
-    return new ProductsOnlineListingService(db, storage as StorageService).updateOnlineListing(id, dto);
+    return new ProductsOnlineListingService(db, storage as StorageService, productEdits).updateOnlineListing(id, dto, currentActor().id);
   }
   @Post('products/:id/online-listing/photos') promoteListingPhoto(@Param('id') id: string, @Body() dto: PromoteListingPhotoDto) {
-    return new ProductsOnlineListingService(db, storage as StorageService).promotePhoto(id, dto);
+    return new ProductsOnlineListingService(db, storage as StorageService, productEdits).promotePhoto(id, dto, currentActor().id);
   }
   @Get('shop/products') async catalog(@Query() query: ListProductsDto) {
     const service = new ShopCatalogService(db);
@@ -748,7 +750,7 @@ async function main() {
       ChatHandoffService, NoteMentionService, { provide: StaffMessageService, useValue: Object.assign(Object.create(StaffMessageService.prototype), { prisma: db }) }, ChatSalesDispositionService, TodosService, ChatFollowUpService, ChatSalesContextService, JourneySummaryService, JourneyStateService, ChatWorkQueryService, ChatWorkSettingsService, StaffInboxService, ChatWorkAccessService,
       ...tradeInProviders(db, storageForPreview as StorageService),
       BranchReceivingService, ReorderPointsService, { provide: SuppliersService, useValue: new SuppliersService(db, new ContactResolverService(db)) },
-      ProductPhotosService, DocumentsService, ContractDocumentsService, ContractFileAccessGuard,
+      ProductPhotosService, ProductEditTracker, DocumentsService, ContractDocumentsService, ContractFileAccessGuard,
       AccessContractFilesBoundaries, AccessPartySourceService, AccessProcurementSourceService, AccessDocumentTemplateBoundaries, AccessResourceService, AccessSnapshotService,
       EmployeeAccessService, EmployeeAccessConsoleService,
       { provide: SettingsService, useValue: { findAll: () => db.systemConfig.findMany() } },

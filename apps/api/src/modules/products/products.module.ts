@@ -1,3 +1,4 @@
+import { ProductEditTracker } from '../staff-notify/shop-product-edit-event';
 import { Module } from '@nestjs/common';
 import { ProductsController } from './products.controller';
 import { ProductsService } from './products.service';
@@ -10,6 +11,7 @@ import { ProductScanService } from './services/product-scan.service';
 @Module({
   controllers: [ProductsController],
   providers: [
+    ProductEditTracker,
     ProductsService,
     ProductsPricingService,
     ProductsStockService,
@@ -18,6 +20,7 @@ import { ProductScanService } from './services/product-scan.service';
     ProductScanService,
   ],
   exports: [
+    ProductEditTracker,
     ProductsService,
     ProductsPricingService,
     ProductsStockService,

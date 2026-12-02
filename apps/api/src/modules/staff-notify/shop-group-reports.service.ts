@@ -1,3 +1,4 @@
+import { previousProductEditKey } from './shop-group-routing';
 import { shopIntakeCard, shopDailyCard } from '../line-oa/flex-messages/shop-group.flex';
 import { Injectable } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
@@ -180,7 +181,16 @@ export class ShopGroupReports {
         where: { id: job.id, status: 'PENDING', nextAttemptAt: job.nextAttemptAt }, data: { nextAttemptAt: lease },
       });
       if (!claim.count) continue;
-      const result = await this.staff.notify(job.event as 'shop.daily' | 'shop.intake', job.payload as unknown as StaffEventPayload);
+      const precedingKey = job.event === 'shop.product_edited' && previousProductEditKey(job.eventKey);
+      const pageState = precedingKey ? await this.previousEditPageState(job.branchId, precedingKey) : 'ready';
+      if (pageState !== 'ready') {
+        // Move the blocked page out of the due batch so unrelated edits can proceed.
+        await this.db.shopReportJob.updateMany({ where: { id: job.id, status: 'PENDING', nextAttemptAt: lease },
+          data: pageState === 'wait' ? { nextAttemptAt: new Date(now.getTime() + MINUTE) }
+            : { status: 'SKIPPED', detail: 'previous_page_undelivered' } });
+        continue;
+      }
+      const result = await this.staff.notify(job.event as 'shop.daily' | 'shop.intake' | 'shop.product_edited', job.payload as unknown as StaffEventPayload);
       const handedOff = result.recipients > 0 && result.sent + result.deduped + (result.queued ?? 0) + (result.closed ?? 0) === result.recipients;
       const detail = result.skipped ?? (handedOff ? null : result.quotaSkipped ? 'quota' : 'delivery_failed');
       const status = detail === 'disabled' ? 'SKIPPED' : detail ? 'PENDING' : 'DONE';
@@ -209,6 +219,20 @@ export class ShopGroupReports {
       )
       SELECT i.event, i.reference, i.branch_id AS "branchId", COALESCE(b.name, i.branch_id) AS "branchName", i.reason
       FROM issues i LEFT JOIN branches b ON b.id = i.branch_id
+  private async previousEditPageState(branchId: string, eventKey: string) {
+    const event = 'shop.product_edited';
+    const previous = await this.db.shopReportJob.findUnique({
+      where: { event_eventKey_branchId: { event, eventKey, branchId } }, select: { status: true },
+    });
+    if (previous?.status === 'PENDING') return 'wait';
+    if (previous?.status !== 'DONE') return 'stop';
+    const logs = await this.db.notificationLog.findMany({ where: {
+      channelKey: 'line-staff', relatedId: 'staff:' + event + ':' + eventKey, deletedAt: null,
+    }, select: { status: true } });
+    if (logs.some(log => ['RETRY_PENDING', 'DELAYED', 'SHOP_QUOTA_PENDING'].includes(log.status))) return 'wait';
+    return logs.some(log => log.status === 'SENT') ? 'ready' : 'stop';
+  }
+
       GROUP BY i.event, i.reference, i.branch_id, b.name, i.reason ORDER BY MAX(i.updated_at) DESC LIMIT 20`;
   }
 }

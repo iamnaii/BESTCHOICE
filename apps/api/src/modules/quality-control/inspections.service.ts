@@ -1,6 +1,7 @@
+import { ProductEditTracker, productEditWrite } from '../staff-notify/shop-product-edit-event';
 import { inspectionScopeWhere } from '../employee-access/access-query-scope';
 import { domainAccessClient, currentDomainAccess } from '../employee-access/access-execution-context';
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Optional, NotFoundException, BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -14,6 +15,7 @@ export class InspectionsService {
   private get prisma(): PrismaService { return domainAccessClient(this.basePrisma); }
   constructor(
     private readonly basePrisma: PrismaService,
+    @Optional() private readonly edits?: ProductEditTracker,
   ) {}
 
   // === Template Management ===
@@ -200,23 +202,20 @@ export class InspectionsService {
     return this.findOneInspection(id);
   }
 
-  async overrideGrade(id: string, dto: OverrideGradeDto) {
+  async overrideGrade(id: string, dto: OverrideGradeDto, actorId?: string) {
     const inspection = await this.findOneInspection(id);
     if (!inspection.isCompleted) throw new BadRequestException('กรุณาตรวจให้เสร็จก่อน');
 
-    await this.prisma.inspection.update({
-      where: { id },
-      data: { gradeOverride: dto.grade as 'A' | 'B' | 'C' | 'D', overrideReason: dto.reason },
-    });
-
-    // B0 §2.2: override เกิดหลัง complete เสมอ → ต้องเขียนทับเกรดเครื่องด้วย
-    // ไม่งั้นเครื่องค้างเกรด auto ที่ QC ตีกลับไปแล้ว
-    for (const product of inspection.products) {
-      await this.prisma.product.update({
-        where: { id: product.id },
-        data: { conditionGrade: dto.grade },
+    const productIds = inspection.products.map(product => product.id);
+    await productEditWrite(this.prisma, this.edits, actorId, productIds, ['conditionGrade'], async tx => {
+      await tx.inspection.update({
+        where: { id },
+        data: { gradeOverride: dto.grade as 'A' | 'B' | 'C' | 'D', overrideReason: dto.reason },
       });
-    }
+      for (const productId of productIds) {
+        await tx.product.update({ where: { id: productId }, data: { conditionGrade: dto.grade } });
+      }
+    });
 
     return this.findOneInspection(id);
   }

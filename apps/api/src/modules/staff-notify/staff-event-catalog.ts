@@ -1,3 +1,4 @@
+import { shopProductEditCards } from '../line-oa/flex-messages/shop-product-edit.flex';
 import { shopIntakeCard, shopSaleCard, shopSaleVoidedCard, shopDailyCard } from '../line-oa/flex-messages/shop-group.flex';
 
 /**
@@ -7,6 +8,7 @@ import { shopIntakeCard, shopSaleCard, shopSaleVoidedCard, shopDailyCard } from 
  */
 
 export type StaffEventKey =
+  | 'shop.product_edited'
   | 'shop.intake'
   | 'shop.sale'
   | 'shop.sale_voided'
@@ -263,6 +265,16 @@ export const STAFF_EVENT_CATALOG: readonly StaffEventCatalogItem[] = [
       title: 'งบรหัส SMS หน้าร้านใช้ไปแล้ว 80%',
       lines: ['วันนี้ส่งรหัสยืนยันตัวตนทางหน้าร้านไปแล้ว 80 จาก 100 ข้อความ'],
     },
+  },
+  {
+    key: 'shop.product_edited', group: 'งานหน้าร้าน', label: 'แก้ไขข้อมูลสินค้า',
+    description: 'เมื่อพนักงานแก้ข้อมูลหลังรับเข้าคลัง แสดงค่าเดิมและค่าใหม่',
+    defaults: rule([], { enabled: false, includeGroup: true }), dedupeWindowHours: 48,
+    sample: shopProductEditCards({ branch: 'ลพบุรี', model: 'iPhone 15 · สีดำ · 128 GB', imei: '000000000000001',
+      actor: 'เมย์', at: new Date('2026-12-03T14:32:00+07:00') }, [
+      { label: 'ต้นทุน', before: '฿14,500', after: '฿14,200' },
+      { label: 'ประกันร้าน (วัน)', before: '30', after: '90' },
+    ])[0],
   },
   {
     key: 'shop.intake', group: 'งานหน้าร้าน', label: 'รับเครื่องเข้า',

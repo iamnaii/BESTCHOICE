@@ -1,7 +1,8 @@
+import { ProductEditTracker, productEditWrite } from '../staff-notify/shop-product-edit-event';
 import { validateEvidencePhoto } from './evidence-photo.util';
 import { EVIDENCE_PHOTO_KEYS, PRODUCT_PHOTO_KEYS } from './photo-angles.util';
 import { domainAccessClient } from '../employee-access/access-execution-context';
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Optional, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { enterStockAuditData, hasSellingPrice } from '../products/product-enter-stock.util';
 import { ReceivingAcceptanceJournal } from '../purchase-orders/services/receiving-acceptance-journal';
@@ -37,7 +38,7 @@ const PHOTOS_DONE_ONLY = 'ยืนยันรูปครบแล้ว';
 @Injectable()
 export class ProductPhotosService {
   private get prisma(): PrismaService { return domainAccessClient(this.basePrisma); }
-  constructor(private readonly basePrisma: PrismaService) {}
+  constructor(private readonly basePrisma: PrismaService, @Optional() private readonly edits?: ProductEditTracker) {}
 
   async getPhotos(productId: string) {
     const product = await this.prisma.product.findUnique({
@@ -115,11 +116,11 @@ export class ProductPhotosService {
     if (EVIDENCE_PHOTO_KEYS.includes(angle as typeof EVIDENCE_PHOTO_KEYS[number])) validateEvidencePhoto(photo);
 
     // Use upsert to avoid race condition between concurrent uploads
-    const pp = await this.prisma.productPhoto.upsert({
+    const pp = await productEditWrite(this.prisma, this.edits, userId, [productId], ['photo:' + angle], tx => tx.productPhoto.upsert({
       where: { productId },
       create: { productId, [angle]: photo, uploadedById: userId },
       update: { [angle]: photo, uploadedById: userId, deletedAt: null },
-    });
+    }));
 
     return {
       productId,
@@ -130,7 +131,7 @@ export class ProductPhotosService {
     };
   }
 
-  async deletePhoto(productId: string, angle: string) {
+  async deletePhoto(productId: string, angle: string, actorId?: string) {
     // Validate product exists and is in editable status
     const product = await this.prisma.product.findUnique({
       where: { id: productId },
@@ -153,10 +154,10 @@ export class ProductPhotosService {
     const existing = await this.prisma.productPhoto.findUnique({ where: { productId } });
     if (!existing) throw new BadRequestException('ยังไม่มีรูปให้ลบ');
 
-    const updated = await this.prisma.productPhoto.update({
+    const updated = await productEditWrite(this.prisma, this.edits, actorId, [productId], ['photo:' + angle, 'photo:complete'], tx => tx.productPhoto.update({
       where: { productId },
       data: { [angle]: null, ...(ANGLES.includes(angle as Angle) ? { isCompleted: false } : {}) },
-    });
+    }));
 
     return {
       productId,
@@ -187,7 +188,7 @@ export class ProductPhotosService {
    * (invariant เดิมยังอยู่ครบ: ไม่มีเครื่องไหนเข้า `IN_STOCK` โดยไม่มีราคา)
    */
   async completePhotos(productId: string, userId?: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return productEditWrite(this.prisma, this.edits, userId, [productId], ['photo:complete'], async (tx) => {
       const product = await tx.product.findUnique({
         where: { id: productId },
         select: {
@@ -268,6 +269,6 @@ export class ProductPhotosService {
             ? PHOTOS_DONE_NEEDS_PRICE
             : PHOTOS_DONE_ONLY,
       };
-    });
+    }, true);
   }
 }

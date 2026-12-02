@@ -1,6 +1,7 @@
+import { ProductEditTracker, productEditWrite } from '../staff-notify/shop-product-edit-event';
 import { hydrateListingGalleries } from '../../utils/product-listing-gallery.util';
 import { domainAccessClient, currentDomainAccess } from '../employee-access/access-execution-context';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
@@ -21,7 +22,7 @@ const EXT_BY_MIME: Record<string, string> = { jpeg: 'jpg', png: 'png', webp: 'we
 @Injectable()
 export class ProductsOnlineListingService {
   private get prisma(): PrismaService { return domainAccessClient(this.basePrisma); }
-  constructor(private readonly basePrisma: PrismaService, private storage: StorageService) {}
+  constructor(private readonly basePrisma: PrismaService, private storage: StorageService, @Optional() private readonly edits?: ProductEditTracker) {}
 
   private async findProduct(id: string) {
     const product = await this.prisma.product.findFirst({ where: { id, deletedAt: null } });
@@ -29,7 +30,7 @@ export class ProductsOnlineListingService {
     return product;
   }
 
-  async updateOnlineListing(id: string, dto: UpdateOnlineListingDto) {
+  async updateOnlineListing(id: string, dto: UpdateOnlineListingDto, actorId?: string) {
     const product = await this.findProduct(id);
 
     if (dto.onlineCoverAngle) {
@@ -61,7 +62,7 @@ export class ProductsOnlineListingService {
     // readiness fragment (product-readiness.util) ไม่ใช่ที่นี่ ดังนั้นกดเปิดได้เสมอ
     // เครื่องที่เปิดไว้แต่ข้อมูลไม่ครบจะไม่ปรากฏบนเว็บอยู่ดี (GET /products/:id/readiness บอกเหตุผล)
 
-    return this.prisma.product.update({
+    return productEditWrite(this.prisma, this.edits, actorId, [id], Object.keys(dto), tx => tx.product.update({
       where: { id },
       data: {
         ...(dto.onlineCoverAngle !== undefined ? { onlineCoverAngle: dto.onlineCoverAngle } : {}),
@@ -72,10 +73,10 @@ export class ProductsOnlineListingService {
         ...(dto.isOnlineVisible !== undefined ? { isOnlineVisible: dto.isOnlineVisible } : {}),
         ...(dto.onlineDescription !== undefined ? { onlineDescription: dto.onlineDescription } : {}),
       },
-    });
+    }));
   }
 
-  async promotePhoto(id: string, dto: PromoteListingPhotoDto): Promise<{ gallery: string[] }> {
+  async promotePhoto(id: string, dto: PromoteListingPhotoDto, actorId?: string): Promise<{ gallery: string[] }> {
     const product = await this.findProduct(id);
     // Compatibility for older open tabs: angles already appear automatically.
     // Never copy them into the legacy fallback gallery, even on repeated calls.
@@ -114,11 +115,11 @@ export class ProductsOnlineListingService {
     // avoids a lost update if two promotePhoto calls race on the same
     // product (each would otherwise read the same base array and clobber
     // the other's append).
-    const updated = await this.prisma.product.update({
+    const updated = await productEditWrite(this.prisma, this.edits, actorId, [id], ['gallery'], tx => tx.product.update({
       where: { id },
       data: { gallery: { push: publicUrl } },
       select: { gallery: true },
-    });
+    }));
     return { gallery: updated.gallery };
   }
 
@@ -134,7 +135,7 @@ export class ProductsOnlineListingService {
    */
   async bulkSetVisibility(
     dto: BulkOnlineVisibilityDto,
-    user: { role?: string | null; branchId?: string | null } | undefined,
+    user: { id?: string; role?: string | null; branchId?: string | null } | undefined,
   ) {
     if (dto.scope === 'SELECTED' && (!dto.productIds || dto.productIds.length === 0)) {
       throw new BadRequestException('เลือกอย่างน้อย 1 เครื่อง หรือเปลี่ยนเป็นทั้งสต็อก');
@@ -186,10 +187,10 @@ export class ProductsOnlineListingService {
 
     const toChange = rows.filter((r) => r.isOnlineVisible !== dto.isOnlineVisible);
     if (toChange.length > 0) {
-      await this.prisma.product.updateMany({
+      await productEditWrite(this.prisma, this.edits, user?.id, toChange.map(row => row.id), ['isOnlineVisible'], tx => tx.product.updateMany({
         where: { id: { in: toChange.map((r) => r.id) } },
         data: { isOnlineVisible: dto.isOnlineVisible },
-      });
+      }));
     }
 
     // สรุปตามจริงว่าหลังกดแล้วจะเห็นบนเว็บกี่เครื่อง — ใช้ evaluateReadiness ตัว

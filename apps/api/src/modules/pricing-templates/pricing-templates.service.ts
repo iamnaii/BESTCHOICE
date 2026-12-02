@@ -1,9 +1,10 @@
+import { ProductEditTracker, productEditWrite } from '../staff-notify/shop-product-edit-event';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { currentDomainAccess } from '../employee-access/access-execution-context';
 import { writeSharedReference } from '../employee-access/access-shared-reference';
 import {
-  Injectable,
+  Injectable, Optional,
   NotFoundException,
   ConflictException,
   BadRequestException,
@@ -26,6 +27,7 @@ export class PricingTemplatesService {
   constructor(
     private readonly base: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly edits?: ProductEditTracker,
   ) {}
   private get prisma() {
     return currentDomainAccess()?.client ?? this.base;
@@ -141,7 +143,7 @@ export class PricingTemplatesService {
       for (let i = 0; i < fills.length; i += FINANCE_BACKFILL_CHUNK) {
         const chunk = fills.slice(i, i + FINANCE_BACKFILL_CHUNK);
         const chunkWritten: string[] = [];
-        await this.base.$transaction(async (tx) => {
+        await productEditWrite(this.base, this.edits, userId, chunk.map(fill => fill.id), ['financePrice'], async (tx) => {
           chunkWritten.length = 0; // กัน tx ถูกลองใหม่
           for (const fill of chunk) {
             const updated = await tx.product.updateMany({
@@ -152,7 +154,7 @@ export class PricingTemplatesService {
             await syncFinancePriceRow(tx, fill.id, fill.price);
             chunkWritten.push(fill.id);
           }
-        });
+        }, true);
         written.push(...chunkWritten); // นับเฉพาะชุดที่ commit แล้ว
       }
     } finally {

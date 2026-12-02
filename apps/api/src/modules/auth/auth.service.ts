@@ -224,6 +224,8 @@ export class AuthService {
         id: user.id,
         email: user.email,
         name: user.name,
+        // ชื่อเล่น — หน้าเว็บจัดชื่อบนจอด้วย staffDisplayName (2 ธ.ค. 2569) · ไม่อยู่ใน token
+        nickname: user.nickname ?? null,
         role: user.role,
         branchId: user.branchId,
         branchName: user.branch?.name || null,
@@ -333,7 +335,7 @@ export class AuthService {
       }),
     ]);
 
-    return { accessToken, refreshToken: newRawToken, user: { id: user.id, email: user.email, name: user.name, role: user.role, branchId: user.branchId, ...companyAccess, access: snapshot } };
+    return { accessToken, refreshToken: newRawToken, user: { id: user.id, email: user.email, name: user.name, nickname: user.nickname ?? null, role: user.role, branchId: user.branchId, ...companyAccess, access: snapshot } };
   }
 
   async logout(refreshToken: string, userId: string) {
@@ -350,6 +352,7 @@ export class AuthService {
         id: true,
         email: true,
         name: true,
+        nickname: true,
         role: true,
         branchId: true,
         deletedAt: true,
@@ -650,7 +653,7 @@ export class AuthService {
       // Migrate to DB-based token on next refresh
       const newRefreshToken = await this.createRefreshToken(user.id);
 
-      return { accessToken, refreshToken: newRefreshToken, user: { id: user.id, email: user.email, name: user.name, role: user.role, branchId: user.branchId, ...companyAccess, access: snapshot } };
+      return { accessToken, refreshToken: newRefreshToken, user: { id: user.id, email: user.email, name: user.name, nickname: user.nickname ?? null, role: user.role, branchId: user.branchId, ...companyAccess, access: snapshot } };
     } catch (err) {
       if (err instanceof UnauthorizedException) throw err;
       throw new UnauthorizedException('โทเค็นไม่ถูกต้องหรือหมดอายุ');

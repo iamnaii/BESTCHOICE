@@ -19,7 +19,10 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { OwnerShopService } from './owner-shop.service';
 import { OwnerMoneyService } from './owner-money.service';
 import { OwnerIntakeService } from './owner-intake.service';
-import { ownerPeriods } from './owner-device-periods';
+import { OwnerLegacyService, ownerHistoryAllowed } from './owner-legacy.service';
+import { historyPeriods, mergeLegacyHistory, withLegacyProfit } from './owner-legacy-history';
+import { TOOLTIFY_CUTOVER_AT } from '../imported-sales/tooltify-cutover';
+import { ownerPeriods, ownerProfitMonths } from './owner-device-periods';
 import { readSection } from './owner-section';
 
 type OwnerActor = { id: string; role: string; accessibleCompanies: readonly string[] };
@@ -36,7 +39,9 @@ export class OwnerIntakeQuery extends OwnerCutoffQuery {
   @IsOptional() @IsString() @Matches(/^\d{4}-\d{2}-\d{2}$/) date?: string;
   @IsOptional() @IsIn(['PHONE', 'TABLET', 'UNKNOWN']) category?: string;
   @IsOptional() @IsString() @MaxLength(128) branchId?: string;
-  @IsOptional() @IsIn(['SUPPLIER', 'TRADE_IN', 'TRANSFER', 'DIRECT_STOCK']) source?: string;
+  @IsOptional()
+  @IsIn(['SUPPLIER', 'TRADE_IN', 'TRANSFER', 'DIRECT_STOCK', 'TOOLTIFY_HISTORY'])
+  source?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000000) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
 }
@@ -63,6 +68,7 @@ export class OwnerHomeController {
     private readonly shop: OwnerShopService,
     private readonly money: OwnerMoneyService,
     private readonly units: OwnerIntakeService,
+    private readonly legacy: OwnerLegacyService,
   ) {}
 
   @Get()
@@ -73,39 +79,53 @@ export class OwnerHomeController {
     const hasShop = companies.includes('SHOP');
     const hasFinance = companies.includes('FINANCE');
     const periods = ownerPeriods(now);
-    const [shop, intake, sold, received, finance, financeWork, profit] = await Promise.all([
+    // Tooltify history is SHOP history before the cutover; read only for windows that start before it.
+    const before = historyPeriods(periods, TOOLTIFY_CUTOVER_AT);
+    const history = hasShop && before.length > 0 && ownerHistoryAllowed(user.role);
+    const historyUntil = history ? TOOLTIFY_CUTOVER_AT : undefined;
+    const [shop, intake, sold, received, finance, financeWork, profit, legacy] = await Promise.all([
       hasShop ? readSection('SHOP', () => this.shop.read(user.id, hasFinance, now)) : undefined,
+      // Today's intake list is after the cutover: native only.
       hasShop ? readSection('เครื่องรับเข้า', () => this.units.read(now)) : undefined,
       hasShop ? readSection('จำนวนเครื่องขาย', () => this.shop.soldDevices(periods)) : undefined,
       hasShop
-        ? readSection('จำนวนเครื่องรับเข้า', () => this.units.receivedDevices(periods))
+        ? readSection('จำนวนเครื่องรับเข้า', () =>
+            this.units.receivedDevices(periods, historyUntil),
+          )
         : undefined,
       hasFinance ? readSection('FINANCE', () => this.money.finance(now)) : undefined,
       hasFinance ? readSection('นัดชำระ', () => this.shop.financeWork(now)) : undefined,
       readSection('ผลประกอบการ', () => this.money.profit(now, companies, 1)),
+      history
+        ? readSection('ยอดขายระบบเก่า', () => this.legacy.periods(periods, TOOLTIFY_CUTOVER_AT))
+        : undefined,
     ]);
-    return {
-      asOf: now.toISOString(),
-      companies,
-      ...(sold &&
-        received && {
-          devices: {
-            periods: {
-              today: isoRange(periods.today),
-              monthToDate: isoRange(periods.monthToDate),
-              previousToDate: isoRange(periods.previousToDate),
-              previousMonth: isoRange(periods.previousMonth),
+    return mergeLegacyHistory(
+      {
+        asOf: now.toISOString(),
+        companies,
+        ...(sold &&
+          received && {
+            devices: {
+              periods: {
+                today: isoRange(periods.today),
+                monthToDate: isoRange(periods.monthToDate),
+                previousToDate: isoRange(periods.previousToDate),
+                previousMonth: isoRange(periods.previousMonth),
+              },
+              sold,
+              received,
             },
-            sold,
-            received,
-          },
-        }),
-      ...(shop && { shop }),
-      ...(intake && { intake }),
-      ...(finance && { finance }),
-      ...(financeWork && { financeWork }),
-      profit,
-    };
+          }),
+        ...(shop && { shop }),
+        ...(intake && { intake }),
+        ...(finance && { finance }),
+        ...(financeWork && { financeWork }),
+        profit,
+      },
+      legacy,
+      before,
+    );
   }
 
   @Get('banks')
@@ -119,7 +139,19 @@ export class OwnerHomeController {
   @Header('Cache-Control', 'private, no-store')
   profit(@CurrentUser() user: OwnerActor, @Query() query: OwnerCutoffQuery) {
     const companies = ownerCompanies(user);
-    return readSection('แนวโน้มกำไร', () => this.money.profit(cutoff(query), companies, 6));
+    const at = cutoff(query);
+    const months = ownerProfitMonths(at, 6);
+    const history =
+      companies.includes('SHOP') &&
+      +months[0].start < +TOOLTIFY_CUTOVER_AT &&
+      ownerHistoryAllowed(user.role);
+    return readSection('แนวโน้มกำไร', async () => {
+      const [report, monthly] = await Promise.all([
+        this.money.profit(at, companies, 6),
+        history ? this.legacy.monthlyProfit(months, TOOLTIFY_CUTOVER_AT) : undefined,
+      ]);
+      return monthly ? withLegacyProfit(report, monthly) : report;
+    });
   }
 
   @Get('intake')
@@ -127,6 +159,11 @@ export class OwnerHomeController {
   intake(@CurrentUser() user: OwnerActor, @Query() query: OwnerIntakeQuery) {
     if (!ownerCompanies(user).includes('SHOP'))
       throw new ForbiddenException('ไม่มีสิทธิ์เข้าถึง SHOP');
-    return this.units.read(new Date(), query);
+    return this.units.read(
+      new Date(),
+      query,
+      undefined,
+      ownerHistoryAllowed(user.role) ? TOOLTIFY_CUTOVER_AT : undefined,
+    );
   }
 }

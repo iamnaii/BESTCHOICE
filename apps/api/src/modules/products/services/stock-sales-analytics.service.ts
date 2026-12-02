@@ -5,7 +5,7 @@ import { salesBranchWhere } from '../../sales/services/sales-read-policy';
 import { Prisma } from '@prisma/client';
 import type { StockInventoryScope } from '@installment/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { readSaleOrigins } from '../../../cli/tooltify-cutover/plan-targets';
+import { visibleImportedSales } from '../../imported-sales/visible-imported-sales';
 import { bkkYearMonth } from '../../../utils/date.util';
 import {
   currentProductReadWhere,
@@ -166,34 +166,11 @@ export class StockSalesAnalyticsService {
           salePrice: true,
         },
       });
-      const origins = await readSaleOrigins(db, rows);
-      const branchTuples = ctx?.scope.tuples.filter((t) => t.userId === ctx.scope.userId) ?? [];
-      const companyAccess = !ctx || branchTuples.some((t) => t.scope === 'COMPANY');
-      const permittedBranches = new Set(
-        branchTuples.flatMap((t) => (t.scope === 'BRANCHES' ? [...t.branchIds] : [])),
-      );
-      const liveBranches = await db.branch.findMany({
-        where: {
-          isActive: true,
-          deletedAt: null,
-          company: { companyCode: 'SHOP', isActive: true, deletedAt: null },
-        },
-        select: { id: true },
-      });
-      const validBranches = new Set(liveBranches.map((b) => b.id));
+      const visibility = await visibleImportedSales(db, rows, branchId);
+      const origins = visibility.origins;
+      unattributedCount = visibility.unattributedCount;
       const visibleHistory: {id:string;soldAt:Date;source:string;importBatch:string|null}[]=[];
-      for (const row of rows) {
-        const origin = origins.get(row.id);
-        if (!origin) {
-          if (companyAccess && !branchId) unattributedCount++;
-          continue;
-        }
-        if (
-          !validBranches.has(origin.branchId) ||
-          (branchId && origin.branchId !== branchId) ||
-          (!companyAccess && !permittedBranches.has(origin.branchId))
-        )
-          continue;
+      for (const row of visibility.visible) {
         const kind = tooltifyInventoryKind(row.category, row.productName);
         if(scope==='all' || scope===kind) visibleHistory.push({...row,source:'TOOLTIFY'});
         events.push({

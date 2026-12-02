@@ -16,6 +16,13 @@ describe('colorDisplayName — ชื่อสีอังกฤษ + ไทย�
     expect(colorDisplayName('(product)red')).toBe('(product)red (สีแดง)');
   });
 
+  it('ชื่อพ้อง: Space Grey / Gray / Grey → สีเทา · Orange → สีส้ม', () => {
+    expect(colorDisplayName('Space Grey')).toBe('Space Grey (สีเทา)');
+    expect(colorDisplayName('Gray')).toBe('Gray (สีเทา)');
+    expect(colorDisplayName('grey')).toBe('grey (สีเทา)');
+    expect(colorDisplayName('Orange')).toBe('Orange (สีส้ม)');
+  });
+
   it('ค่าที่มีภาษาไทยอยู่แล้ว → แสดงตามเดิม ไม่ต่อวงเล็บ', () => {
     expect(colorDisplayName('สีดำ')).toBe('สีดำ');
     expect(colorDisplayName('สีทองอ่อน')).toBe('สีทองอ่อน');

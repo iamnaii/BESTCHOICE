@@ -20,6 +20,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { timeHHMM, thaiDateShort } from '@/pages/ShopHomePage/format';
 import { amount, ready, salesHref, useOwnerScope } from './owner-home';
+import { LegacyFootnote, LegacyPeriodLabel } from './LegacyHistory';
 
 export const detailTitles = {
   receipts: 'ใบเสร็จค่างวดที่ตรวจแล้ว',
@@ -59,6 +60,10 @@ const monthText = (month: string) =>
     timeZone: 'Asia/Bangkok',
   });
 
+/** A month's total including its Tooltify profit; a ledger figure that is not ready stays as is. */
+const withLegacy = (value: number | null | undefined, legacy?: number) =>
+  value == null || !legacy ? value : (Math.round(value * 100) + Math.round(legacy * 100)) / 100;
+
 function Value({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border/70 py-2.5 text-sm">
@@ -93,6 +98,9 @@ function ProfitPeriod({ period, companies }: { period: OwnerProfitMonth; compani
         <Value label="รายการระหว่างกันที่ตัด">
           {combined.count} รายการ · {valueText(combined.eliminated)}
         </Value>
+      )}
+      {period.legacyProfit != null && (
+        <Value label="กำไรจากระบบเก่า (Tooltify)">{amount(period.legacyProfit)}</Value>
       )}
     </dl>
   );
@@ -283,25 +291,34 @@ export default function OwnerDetails({
           )}
           <h3 className="mt-5 font-semibold">แนวโน้ม 6 เดือน</h3>
           <ul className="divide-y divide-border">
-            {profit.trend.map((period) => (
-              <li key={period.month}>
-                <details>
-                  <summary className="cursor-pointer py-3 text-sm">
-                    {monthText(period.month)}
-                    {period.partial && ' · เดือนยังไม่ครบ'} ·{' '}
-                    {companies.length === 1
-                      ? valueText(period.perCompany[companies[0]])
-                      : period.consolidated?.status === 'ready'
-                        ? valueText(period.consolidated.amount)
+            {profit.trend.map((period) => {
+              const ledger =
+                companies.length === 1
+                  ? period.perCompany[companies[0]]
+                  : period.consolidated?.status === 'ready'
+                    ? period.consolidated.amount
+                    : undefined;
+              const total = withLegacy(ledger, period.legacyProfit);
+              return (
+                <li key={period.month}>
+                  <details>
+                    <summary className="cursor-pointer py-3 text-sm leading-snug">
+                      {monthText(period.month)}
+                      {period.partial && ' · เดือนยังไม่ครบ'} ·{' '}
+                      {companies.length === 1 || period.consolidated?.status === 'ready'
+                        ? valueText(total)
                         : period.consolidated?.status === 'review'
                           ? 'รอตรวจยอดระหว่าง SHOP กับ FINANCE'
                           : 'ข้อมูลกำไรรวมยังไม่พร้อม'}
-                  </summary>
-                  <ProfitPeriod period={period} companies={companies} />
-                </details>
-              </li>
-            ))}
+                      {total !== ledger && <LegacyPeriodLabel />}
+                    </summary>
+                    <ProfitPeriod period={period} companies={companies} />
+                  </details>
+                </li>
+              );
+            })}
           </ul>
+          {profit.trend.some((period) => period.legacyProfit != null) && <LegacyFootnote />}
         </>
       );
   } else if (detail === 'banks') {

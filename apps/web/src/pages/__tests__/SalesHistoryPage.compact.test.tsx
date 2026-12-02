@@ -166,7 +166,7 @@ describe('SalesHistoryPage แบบ ข — คอลัมน์', () => {
     },
   );
 
-  it('OWNER: ความกว้างคอลัมน์ตามแบบ (รวม 1120px ที่จอ 1440)', async () => {
+  it('OWNER: ความกว้างคอลัมน์ตามแบบ (รวม 1104px — เผื่อกล่อง 1120px ที่จอ 1440)', async () => {
     renderPage('OWNER');
     await rowOf('SL-TEST-0001');
     const widths = Array.from(
@@ -174,7 +174,7 @@ describe('SalesHistoryPage แบบ ข — คอลัมน์', () => {
     ).map((col) => (col as HTMLElement).style.width);
     expect(widths).toEqual([
       '112px',
-      '216px',
+      '200px',
       '140px',
       '80px',
       '100px',
@@ -243,6 +243,22 @@ describe('SalesHistoryPage แบบ ข — ช่องสินค้า', ()
     expect(terms).not.toHaveAttribute('open');
     expect(terms?.querySelector('summary')?.textContent).toBe('เงื่อนไขประกันร้าน');
     expect(within(sheet).getByText('ผู้ขาย: พนักงาน ทดสอบ (ทด)')).toBeInTheDocument();
+  });
+
+  it('แผงรายละเอียด: ลำดับตามแบบ — รุ่น · ความจุ · สี → ไทย/นอก · ประกัน → IMEI → กล่องเงื่อนไข', async () => {
+    renderPage('OWNER');
+    await userEvent.click(await screen.findByRole('link', { name: 'SL-TEST-0001' }));
+    const sheet = await screen.findByRole('dialog', { name: 'รายละเอียดใบขาย' });
+    const model = await within(sheet).findByText('iPhone 13 Pro Max');
+    const headline = within(sheet).getByText('เครื่องไทย').parentElement as HTMLElement;
+    const imei = within(sheet).getByText('356000000000001');
+    const terms = sheet.querySelector('details') as HTMLElement;
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(model, headline)).toBe(true);
+    expect(follows(headline, imei)).toBe(true);
+    expect(follows(imei, terms)).toBe(true);
+    expect(sheet.querySelectorAll('details')).toHaveLength(1);
   });
 
   it('ไม่มีทั้งความจุและสี → รุ่นอย่างเดียว ไม่มีจุดคั่น', async () => {
@@ -328,25 +344,34 @@ describe('SalesHistoryPage แบบ ข — ผู้ขาย', () => {
 });
 
 describe('SalesHistoryPage แบบ ข — ต้นทุน (OWNER)', () => {
-  it('เครื่อง + แถม เป็นตัวเลขเดียว พร้อมบรรทัดแยก', async () => {
+  const costCell = (row: HTMLElement) => row.querySelectorAll('td')[5] as HTMLElement;
+
+  it('มีของแถม (> 0) → ตัวเลขเดียว เครื่อง + แถม พร้อมบรรทัดแยกตัวเล็ก 12px', async () => {
     renderPage('OWNER');
     const row = await rowOf('SL-TEST-0001');
     expect(within(row).getByText('13,555 ฿')).toBeInTheDocument();
-    expect(within(row).getByText('เครื่อง 13,500 + แถม 55')).toBeInTheDocument();
+    const subLine = within(row).getByText('เครื่อง 13,500 + แถม 55');
+    expect(subLine).toHaveClass('text-xs');
+    expect(subLine).not.toHaveClass('text-2xs');
   });
 
-  it('ต้นทุนของแถมไม่ทราบ (null) → ตัวเลข = ต้นทุนเครื่อง · บรรทัดแยก "เครื่อง X" อย่างเดียว', async () => {
+  it('ไม่มีของแถม (0) → ตัวเลขเครื่องอย่างเดียว ไม่มีบรรทัดแยก', async () => {
+    renderPage('OWNER', [{ ...baseRow, giftCostSnapshot: '0' }]);
+    const row = await rowOf('SL-TEST-0001');
+    expect(costCell(row).textContent).toBe('13,500 ฿');
+  });
+
+  it('มีของแถมแต่ไม่ได้บันทึกต้นทุน (null) → ตัวเลขเครื่อง + "เครื่อง X · ยังไม่รวมของแถม"', async () => {
     renderPage('OWNER', [{ ...baseRow, giftCostSnapshot: null, profit: null }]);
     const row = await rowOf('SL-TEST-0001');
     expect(within(row).getByText('13,500 ฿')).toBeInTheDocument();
-    expect(within(row).getByText('เครื่อง 13,500')).toBeInTheDocument();
-    expect(row.textContent).not.toContain('แถม');
+    const subLine = within(row).getByText('เครื่อง 13,500 · ยังไม่รวมของแถม');
+    expect(subLine).toHaveClass('text-xs', 'text-muted-foreground');
   });
 
   it('ไม่มีต้นทุน ณ วันขาย → "—" ไม่มีบรรทัดแยก', async () => {
     renderPage('OWNER', [{ ...baseRow, costPriceSnapshot: null, profit: null }]);
     const row = await rowOf('SL-TEST-0001');
-    const costCell = row.querySelectorAll('td')[5] as HTMLElement;
-    expect(costCell.textContent).toBe('—');
+    expect(costCell(row).textContent).toBe('—');
   });
 });

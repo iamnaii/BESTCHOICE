@@ -305,7 +305,7 @@ describe('SalesService', () => {
     it('รายการดึง voidedBy มาด้วย ให้หน้าจอแสดงชื่อผู้ยกเลิกบนแถวที่เปิด includeVoided', async () => {
       await service.findAll({ includeVoided: true }, { id: 'owner-1', role: 'OWNER' });
       const include = prisma.sale.findMany.mock.calls[0][0].include;
-      expect(include.voidedBy).toEqual({ select: { id: true, name: true } });
+      expect(include.voidedBy).toEqual({ select: { id: true, name: true, nickname: true } });
     });
 
     it('filters by saleType when provided', async () => {
@@ -415,7 +415,7 @@ describe('SalesService', () => {
     it('ดึง voidedBy (ชื่อผู้ยกเลิก) มากับใบขายเสมอ ให้หน้าจอแสดงได้', async () => {
       await service.findOne('sale-1', { id: 'owner-1', role: 'OWNER' });
       const include = prisma.sale.findFirst.mock.calls[0][0].include;
-      expect(include.voidedBy).toEqual({ select: { id: true, name: true } });
+      expect(include.voidedBy).toEqual({ select: { id: true, name: true, nickname: true } });
     });
   });
 

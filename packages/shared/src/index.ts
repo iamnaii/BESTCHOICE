@@ -77,6 +77,8 @@ export * from './contract-signatures';
 export * from './appointment-confirmation';
 export * from './recurring-bill';
 export * from './sale-receipt';
+export * from './staff-display-name';
+export * from './color-display-name';
 
 export * from './customer-blacklist';
 export * from './stock-inventory-scope';

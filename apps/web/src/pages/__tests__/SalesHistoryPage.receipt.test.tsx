@@ -75,7 +75,7 @@ describe('SalesHistoryPage — เอกสารใบเสร็จในแ�
   it('shows no receipt actions for an installment sale', async () => {
     renderSheet({ ...detail, saleType: 'INSTALLMENT' });
     await screen.findByText('รายละเอียดใบขาย');
-    await screen.findByText('พนักงาน: พนักงาน ข');
+    await screen.findByText('ผู้ขาย: พนักงาน ข');
     expect(screen.queryByRole('button', { name: 'พิมพ์ใบเสร็จ' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'ส่ง LINE' })).toBeNull();
   });

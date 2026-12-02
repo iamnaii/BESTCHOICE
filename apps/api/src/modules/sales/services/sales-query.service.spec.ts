@@ -77,3 +77,47 @@ describe('Sales findOne bundle products (ใบปะหน้าพัสดุ
     expect(db.product.findMany).not.toHaveBeenCalled();
   });
 });
+
+describe('Sales list/detail selects — แบบ ข หน้ารายการขาย (2 ธ.ค. 2569)', () => {
+  // ช่องสินค้า = รุ่น · ความจุ · สี · ผู้ขาย/ผู้ยกเลิก = ชื่อ (ชื่อเล่น) ⇒ select ต้องมี storage / color / nickname
+  const owner = { id: 'owner', role: 'OWNER' };
+  const expectSelects = (include: Record<string, { select: Record<string, unknown> }>) => {
+    expect(include.product.select).toMatchObject({ model: true, storage: true, color: true });
+    expect(include.salesperson.select).toMatchObject({ id: true, name: true, nickname: true });
+    expect(include.voidedBy.select).toMatchObject({ id: true, name: true, nickname: true });
+  };
+
+  it('findAll (รายการ) ส่ง storage / color / nickname', async () => {
+    const db = {
+      sale: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+        aggregate: jest.fn().mockResolvedValue({ _sum: {} }),
+        groupBy: jest.fn().mockResolvedValue([]),
+      },
+      saleCostSnapshot: { aggregate: jest.fn().mockResolvedValue({ _sum: {} }) },
+    };
+    const service = new SalesQueryService(db as unknown as PrismaService);
+    await service.findAll({ page: 1 }, owner);
+    expectSelects(db.sale.findMany.mock.calls[0][0].include);
+  });
+
+  it('findOne (แผงรายละเอียด) ส่ง storage / color / nickname', async () => {
+    const db = {
+      sale: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 's1',
+          bundleProductIds: [],
+          customer: { id: 'c1', nationalId: null },
+          product: { id: 'p1', costPrice: '1' },
+          booking: null,
+          costSnapshot: null,
+        }),
+      },
+      product: { findMany: jest.fn() },
+    };
+    const service = new SalesQueryService(db as unknown as PrismaService);
+    await service.findOne('s1', owner);
+    expectSelects(db.sale.findFirst.mock.calls[0][0].include);
+  });
+});

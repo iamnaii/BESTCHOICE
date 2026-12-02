@@ -59,7 +59,8 @@ async function fixture(page: Page, role = 'OWNER') {
 
       if (/^\/sales\/sale\d+\/void$/.test(routePath)) {
         const id = routePath.split('/')[2], sale = state.sales.find(row => row.id === id)!;
-        state.sales = state.sales.filter(row => row.id !== id);
+        // void = soft delete เหมือน API จริง: รายการ (ปิดสวิตช์) ไม่นับใบนี้ แต่ GET /sales/:id ยังคืนใบที่ยกเลิกให้แผงรายละเอียด
+        Object.assign(sale, { deletedAt: '2026-09-11T00:00:00Z', voidReason: (request.postDataJSON() as { reason: string }).reason, voidedBy: actor });
         return route.fulfill({ json: { saleNumber: sale.saleNumber, restoredProductIds: [product.id] } });
       }
       if (routePath === '/bookings') return route.fulfill({ json: { id: 'new-booking' } });
@@ -398,12 +399,21 @@ for (const width of [1440, 390]) {
       await expect(page.locator('dl > div').filter({ hasText: 'รับก่อนทอน' }).getByText('0.00 บาท', { exact: true })).toBeVisible();
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: 'ถัดไป', exact: true }).click();
-      await page.getByRole('button', { name: 'ยกเลิกใบขาย', exact: true }).click();
+      // แบบ ข (2 ธ.ค. 2569): ปุ่มยกเลิกใบขายอยู่ท้ายแผงรายละเอียด — ไม่มีในแถวแล้ว
+      await expect(page.getByRole('button', { name: 'ยกเลิกใบขาย', exact: true })).toHaveCount(0);
+      await page.getByRole('link', { name: 'SALE-UX-020', exact: true }).click();
+      const saleSheet = page.getByRole('dialog', { name: 'รายละเอียดใบขาย' });
+      await saleSheet.getByRole('button', { name: 'ยกเลิกใบขาย', exact: true }).click();
       await page.getByRole('textbox', { name: /เหตุผลในการยกเลิก/ }).fill('ข้อมูลสมมติสำหรับตรวจการกลับหน้าหลังยกเลิก');
       await page.getByRole('button', { name: 'ยืนยันยกเลิกใบขาย', exact: true }).click();
+      // แผงยังเปิดและแสดงสถานะยกเลิก · ปิดแผงแล้วรายการกลับหน้าที่ใช้ได้
+      await expect(page.getByRole('dialog', { name: /ยกเลิกใบขาย SALE-UX-020/ })).toHaveCount(0);
+      await expect(saleSheet.getByText('ยกเลิกแล้ว', { exact: true })).toBeVisible();
+      await expect(saleSheet.getByRole('button', { name: 'ยกเลิกใบขาย', exact: true })).toHaveCount(0);
+      await page.keyboard.press('Escape');
       await expect(page.getByRole('link', { name: 'SALE-UX-000', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'ถัดไป', exact: true })).toHaveCount(0);
-      expect(state.sales).toHaveLength(20);
+      expect(state.sales.filter(row => !row.deletedAt)).toHaveLength(20);
     });
 
     for (const kind of ['mixed', 'prepaid', 'legacy'] as const) test(`booking sale receipt: ${kind}`, async ({ page }) => {

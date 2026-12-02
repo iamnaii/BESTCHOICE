@@ -6,8 +6,17 @@ import { invalidateSalesQueries } from '@/lib/invalidate-sales-queries';
 import { computeDefaultTimeRange, formatThaiDateTime, toBangkokDateString, toBangkokExpiryInstant } from '@/lib/date';
 import { createExportGuard, ExportError, fetchExportSnapshot, type ExportSnapshot } from '@/lib/fetch-export-pages';
 import { useState, useMemo, useEffect, useRef } from 'react';
-import type { TradeInCreditSnapshot } from '@installment/shared';
-import { DeviceDisclosureSummary, deviceOriginLabel, type DeviceDisclosureInfo } from '@/components/product/DeviceDisclosureSummary';
+import {
+  colorDisplayName,
+  staffDisplayName,
+  type TradeInCreditSnapshot,
+} from '@installment/shared';
+import {
+  DeviceDisclosureSummary,
+  deviceOriginLabel,
+  type DeviceDisclosureInfo,
+  WarrantyTermsDetails,
+} from '@/components/product/DeviceDisclosureSummary';
 import SaleReceiptActions from '@/components/sales/SaleReceiptActions';
 import { hasSaleReceipt } from '@/components/sales/saleReceipt';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -19,7 +28,8 @@ import api, { getErrorMessage } from '@/lib/api';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useAuth } from '@/contexts/AuthContext';
 import PageHeader from '@/components/ui/PageHeader';
-import DataTable from '@/components/ui/DataTable';
+import DataTable, { type Column } from '@/components/ui/DataTable';
+import { Button } from '@/components/ui/button';
 import QueryBoundary from '@/components/QueryBoundary';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -32,7 +42,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch, SwitchWrapper } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
-import { voidGate } from './sales-history/void-gate';
+import { voidGate, type VoidGate } from './sales-history/void-gate';
 
 /** ตรงกับ `VoidSaleDto.reason` ฝั่ง API (MinLength 10) — กันยิงคำขอที่ 400 แน่ ๆ */
 const VOID_REASON_MIN = 10;
@@ -66,13 +76,24 @@ interface Sale {
   /** เวลาที่ยกเลิก (void = soft delete) — null = ใบยังใช้อยู่ */
   deletedAt?: string | null;
   voidReason?: string | null;
-  voidedBy?: { id: string; name: string } | null;
+  voidedBy?: { id: string; name: string; nickname?: string | null } | null;
   /** PR 5 — ใบขายที่ถูกสลับเครื่องจากเคสเปลี่ยนรุ่นเดิมขายสด (ยกเลิกใบขายไม่ได้อีก) */
   exchangeCase?: { id: string; caseNumber: string; approvedAt: string | null; deviceImei: string | null } | null;
   customer: { id: string; name: string; phone: string };
-  product: { id: string; name: string; brand: string; model: string; imeiSerial: string | null; serialNumber: string | null; costPrice?: string };
+  product: {
+    id: string;
+    name: string;
+    brand: string;
+    model: string;
+    /** แบบ ข — ช่องสินค้า "รุ่น · ความจุ · สี" · บิล Tooltify ไม่มีสองช่องนี้ */
+    storage?: string | null;
+    color?: string | null;
+    imeiSerial: string | null;
+    serialNumber: string | null;
+    costPrice?: string;
+  };
   branch: { id: string; name: string };
-  salesperson: { id: string; name: string };
+  salesperson: { id: string; name: string; nickname?: string | null };
   contract: { id: string; contractNumber: string; status: string; monthlyPayment: string; totalMonths: number } | null;
 }
 
@@ -116,6 +137,24 @@ const saleMethodLabel = (sale: { paymentMethod: string; shopTenders?: { method: 
   const methods = sale.shopTenders?.length ? [...new Set(sale.shopTenders.map((t) => t.method))] : [sale.paymentMethod];
   return methods.filter(Boolean).map((m) => paymentMethodLabels[m] || m).join(' + ');
 };
+
+/**
+ * แบบ ข — บรรทัดสินค้า: รุ่น (ไม่มียี่ห้อ · ไม่มีรุ่น = ชื่อสินค้า) · ความจุ · สี เฉพาะส่วนที่มี
+ * สีอังกฤษต่อชื่อไทยในวงเล็บ ("Sierra Blue (สีฟ้า)") ผ่าน `colorDisplayName` ตัวเดียว
+ */
+function ProductModelLine({ product }: { product: Sale['product'] }) {
+  const spec = [product.storage?.trim(), colorDisplayName(product.color)]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <span className="font-semibold leading-snug">
+      {product.model?.trim() || product.name}
+      {spec && <span className="font-normal text-muted-foreground"> · {spec}</span>}
+    </span>
+  );
+}
+
+const baht = (value: number) => `${value.toLocaleString()} ฿`;
 
 
 export default function SalesHistoryPage() {
@@ -176,6 +215,10 @@ export default function SalesHistoryPage() {
   const voidTarget = selectedVoidSale && (!staffDay || toBangkokDateString(new Date(selectedVoidSale.createdAt)) === staffDay) ? selectedVoidSale : null;
   const [voidReason, setVoidReason] = useState('');
   const voidReasonOk = voidReason.trim().length >= VOID_REASON_MIN;
+  // ไดอะล็อกยกเลิกเปิดจากแผงรายละเอียด — ปิดแล้วโฟกัสกลับในแผง: ยกเลิกสำเร็จ = หัวแผง (ปุ่มหายไป) · ปิดเฉย ๆ = ปุ่มเดิม
+  const voidButtonRef = useRef<HTMLButtonElement>(null);
+  const saleSummaryRef = useRef<HTMLDivElement>(null);
+  const voidSucceeded = useRef(false);
 
   useEffect(() => {
     setSearch(debouncedSearch);
@@ -242,6 +285,7 @@ export default function SalesHistoryPage() {
       if (clawedBack > 0) {
         toast.info(`ค่าคอม ${formatNumberDecimal(clawedBack, 2)} บาทที่จ่ายแล้วจะหักคืนจากค่าคอมในเงินเดือนงวดถัดไป (ส่วนที่เกินค่าคอมงวดนั้นยกไปงวดต่อไป)`);
       }
+      voidSucceeded.current = true;
       setVoidTarget(null);
       setVoidReason('');
       void invalidateSalesQueries(queryClient, 'sale-voided');
@@ -254,6 +298,16 @@ export default function SalesHistoryPage() {
     setVoidReason('');
     setVoidTarget(sale);
   };
+  // ด่านเดิมของปุ่มยกเลิก (voidGate) บนข้อมูลของแผง — สิทธิ์เดิม OWNER/BRANCH_MANAGER · บิล Tooltify ไม่มีแผง
+  // ยกเลิกสำเร็จแล้วแต่แผงยังโหลดข้อมูลใหม่ไม่เสร็จ (ข้อมูลเดิมค้าง) — ปุ่มกดซ้ำไม่ได้
+  const voidSettling =
+    voidMutation.isSuccess &&
+    voidMutation.variables?.id === saleDetail.data?.id &&
+    !saleDetail.data?.deletedAt;
+  const detailVoidGate: VoidGate =
+    saleDetail.data && isOwnerOrManager && !saleDetail.data.reportSource
+      ? voidGate(saleDetail.data)
+      : { kind: 'none' };
 
   // Fetch salespersons for OWNER/BRANCH_MANAGER
   const { data: salespersons = [] } = useQuery<{ id: string; name: string }[]>({
@@ -405,7 +459,7 @@ export default function SalesHistoryPage() {
             financeCompany: s.financeCompany || '-',
             financeAmount: s.financeAmount ? Number(s.financeAmount) : '-',
             financeRef: s.financeRefNumber || '-',
-            salesperson: s.salesperson.name,
+            salesperson: staffDisplayName(s.salesperson),
             branch: s.branch.name,
           };
           if (isOwner) {
@@ -431,206 +485,199 @@ export default function SalesHistoryPage() {
     } finally { setIsExporting(false); }
   };
 
-  const columns = useMemo(() => [
-    {
-      key: 'index',
-      label: '#',
-      render: (_s: Sale, _col: unknown, idx?: number) => (
-        <span className="text-xs text-muted-foreground">{((salesData?.page ?? 1) - 1) * limit + (idx ?? 0) + 1}</span>
-      ),
-    },
-    {
-      key: 'saleNumber',
-      label: 'เลขที่',
-      render: (s: Sale) => (
-        <div className="space-y-1">
-          {s.reportSource === 'TOOLTIFY' ? <span>{s.saleNumber}<small className="block text-muted-foreground">Tooltify</small></span> : <Link data-sale-id={s.id} to={`/sales?${new URLSearchParams({ ...Object.fromEntries(searchParams), saleId: s.id })}`} onClick={event => { event.stopPropagation(); saleOpenerId.current = s.id; }} className={`font-mono text-sm font-medium hover:underline ${s.deletedAt ? 'text-muted-foreground line-through' : 'text-primary'}`}>
-            {s.saleNumber}
-          </Link>}
-          {s.deletedAt && (
-            <div className="text-xs leading-snug space-y-0.5">
-              <Badge variant="destructive" size="sm">ยกเลิกแล้ว</Badge>
-              {s.voidReason && <div className="text-foreground">{s.voidReason}</div>}
-              <div className="text-muted-foreground">
-                โดย {s.voidedBy?.name ?? '-'} · {formatDateTime(s.deletedAt)}
+  // แบบ ข (เจ้าของเคาะ 2 ธ.ค. 2569): แถวกระชับ — รวม 1104px (เผื่อจากกล่องตารางโซน shop 1120px ที่จอ 1440)
+  // ปุ่มยกเลิกใบขายย้ายไปท้ายแผงรายละเอียดใบขาย (ไม่มีคอลัมน์ปุ่มในแถว)
+  const columns = useMemo<Column<Sale>[]>(
+    () => [
+      {
+        key: 'saleNumber',
+        label: 'ใบขาย',
+        width: '112px',
+        render: (s: Sale) => (
+          <div className="flex min-w-0 flex-col gap-0.5">
+            {s.reportSource === 'TOOLTIFY' ? (
+              <span className="break-all">
+                {s.saleNumber}
+                <small className="block text-muted-foreground">Tooltify</small>
+              </span>
+            ) : (
+              <Link
+                data-sale-id={s.id}
+                to={`/sales?${new URLSearchParams({ ...Object.fromEntries(searchParams), saleId: s.id })}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  saleOpenerId.current = s.id;
+                }}
+                className={`break-all font-mono font-semibold hover:underline ${s.deletedAt ? 'text-muted-foreground line-through' : 'text-primary'}`}
+              >
+                {s.saleNumber}
+              </Link>
+            )}
+            <span className="text-xs leading-snug text-muted-foreground tabular-nums">
+              {formatDateTime(s.createdAt)}
+            </span>
+            {s.deletedAt && (
+              <div className="mt-1 space-y-0.5 text-xs leading-snug">
+                <Badge variant="destructive" size="sm">
+                  ยกเลิกแล้ว
+                </Badge>
+                {s.voidReason && <div className="text-foreground">{s.voidReason}</div>}
+                <div className="text-muted-foreground">
+                  โดย {staffDisplayName(s.voidedBy) || '-'} · {formatDateTime(s.deletedAt)}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'createdAt',
-      label: 'วันที่',
-      render: (s: Sale) => (
-        <div>
-          <div className="text-sm">{formatDateShort(s.createdAt)}</div>
-          <div className="text-xs text-muted-foreground">{new Date(s.createdAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}</div>
-        </div>
-      ),
-    },
-    {
-      key: 'saleType',
-      label: 'ประเภท',
-      render: (s: Sale) => {
-        if (s.reportSource && !saleTypeLabels[s.saleType]) return <span>{s.saleType === 'MIXED' ? 'หลายประเภท' : 'อื่น ๆ'}</span>;
-        const cfg = getStatusBadgeProps(s.saleType, saleTypeMap);
-        return <Badge variant={cfg.variant} appearance={cfg.appearance} size="sm">{cfg.label}</Badge>;
-      },
-    },
-    {
-      key: 'product',
-      label: 'สินค้า',
-      render: (s: Sale) => (
-        <div>
-          <div className="text-sm font-medium">{s.product.brand} {s.product.model}</div>
-          {s.productDisclosure && <DeviceDisclosureSummary product={s.productDisclosure} />}
-          {(s.product.imeiSerial || s.product.serialNumber) && (
-            <div className="text-xs text-muted-foreground font-mono">{s.product.imeiSerial || s.product.serialNumber}</div>
-          )}
-          {s.exchangeCase && (
-            <span className="block text-2xs text-muted-foreground leading-snug">
-              เปลี่ยนเครื่อง {s.exchangeCase.approvedAt ? formatDateTime(s.exchangeCase.approvedAt) : '—'} · เดิม IMEI {s.exchangeCase.deviceImei ?? '—'}
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'customer',
-      label: 'ลูกค้า',
-      render: (s: Sale) => s.reportSource ? s.customer.name : (
-        <button onClick={(e) => { e.stopPropagation(); navigate(`/customers/${s.customer.id}`); }} className="text-left hover:underline">
-          <div className="text-sm text-primary">{s.customer.name}</div>
-          <div className="text-xs text-muted-foreground">{s.customer.phone}</div>
-        </button>
-      ),
-    },
-    {
-      key: 'netAmount',
-      label: 'ยอดขายที่ทำได้',
-      render: (s: Sale) => (
-        <div>
-          <div className="text-sm font-medium">{Number(s.earnedAmount ?? s.netAmount).toLocaleString()} ฿</div>
-          {Number(s.discount) > 0 && (
-            <div className="text-xs text-destructive">ลด {Number(s.discount).toLocaleString()} ฿</div>
-          )}
-        </div>
-      ),
-    },
-    // Profit column — OWNER only
-    ...(isOwner ? [{
-      key: 'costPrice', label: 'ต้นทุนเครื่อง',
-      render: (s: Sale) => s.costPriceSnapshot == null ? '—' : Number(s.costPriceSnapshot).toLocaleString() + ' ฿',
-    }, {
-      key: 'giftCost', label: 'ต้นทุนของแถม',
-      render: (s: Sale) => s.giftCostSnapshot == null ? '—' : Number(s.giftCostSnapshot).toLocaleString() + ' ฿',
-    }, {
-      key: 'profit',
-      label: 'กำไร',
-      render: (s: Sale) => {
-        if (s.profit == null) return <span className="text-xs text-muted-foreground">-</span>;
-        const profit = Number(s.profit);
-        return (
-          <span className={`text-sm font-medium ${profit >= 0 ? 'text-success' : 'text-destructive'}`}>
-            {profit >= 0 ? '+' : ''}{profit.toLocaleString()} ฿
-          </span>
-        );
-      },
-    }, {
-      key: 'pendingTransfer', label: 'รอไฟแนนซ์โอน',
-      render: (s: Sale) => s.pendingTransfer == null ? '—' : Number(s.pendingTransfer).toLocaleString() + ' ฿',
-    }] : []),
-    {
-      key: 'branchName', label: 'สาขา', render: (s: Sale) => s.branch?.name ?? '—',
-    },
-    {
-      key: 'payment',
-      label: 'การชำระ',
-      render: (s: Sale) => (
-        <div className="text-xs">
-          <div>{saleMethodLabel(s) || '-'}</div>
-          {s.tradeInCreditSnapshot && <div className="space-y-1 mt-1">
-            <div>เงินสด/โอนสุทธิ {Number(s.tradeInCreditSnapshot.cashDownAmount).toLocaleString()} ฿</div>
-            <div>เครดิตเครื่องเทิร์น {Number(s.tradeInCreditSnapshot.baseAmount).toLocaleString()} ฿</div>
-            <div>โบนัส {Number(s.tradeInCreditSnapshot.bonusAmount).toLocaleString()} ฿ (รวมในส่วนลด)</div>
-            <div className="text-muted-foreground">{s.tradeInCreditSnapshot.voucherNumber ?? s.tradeInCreditSnapshot.tradeInId}</div>
-          </div>}
-          {s.saleType === 'INSTALLMENT' && s.contract && (
-            <div className="text-primary">
-              ดาวน์ {Number(s.downPaymentAmount || 0).toLocaleString()} ฿
-              <br />ผ่อน {Number(s.contract.monthlyPayment).toLocaleString()} x {s.contract.totalMonths} งวด
-            </div>
-          )}
-          {s.saleType === 'EXTERNAL_FINANCE' && s.financeCompany && (
-            <div className="text-primary">
-              {s.financeCompany}
-              {s.financeAmount && Number(s.financeAmount) > 0 && (
-                <div>ยอดไฟแนนซ์ {Number(s.financeAmount).toLocaleString()} ฿</div>
-              )}
-              {s.financeRefNumber && (
-                <div className="text-muted-foreground">อ้างอิง: {s.financeRefNumber}</div>
-              )}
-              {s.downPaymentAmount && Number(s.downPaymentAmount) > 0 && (
-                <div>ดาวน์ {Number(s.downPaymentAmount).toLocaleString()} ฿</div>
-              )}
-            </div>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'contract',
-      label: 'สัญญา',
-      render: (s: Sale) => {
-        if (!s.contract) return <span className="text-xs text-muted-foreground">-</span>;
-        const cfg = getStatusBadgeProps(s.contract.status, contractStatusMap);
-        return (
-          <div className="text-xs">
-            <div className="font-mono text-primary">{s.contract.contractNumber}</div>
-            <Badge variant={cfg.variant} appearance={cfg.appearance} size="sm">{cfg.label}</Badge>
+            )}
           </div>
-        );
+        ),
       },
-    },
-    {
-      key: 'salesperson',
-      label: 'พนักงาน',
-      render: (s: Sale) => <span className="text-xs">{s.salesperson.name}</span>,
-    },
-    {
-      key: 'branch',
-      label: 'สาขา',
-      render: (s: Sale) => <span className="text-xs">{s.branch.name}</span>,
-    },
-    // Actions — OWNER/BRANCH_MANAGER only (API: @Roles('OWNER','BRANCH_MANAGER'))
-    ...(isOwnerOrManager ? [{
-      key: 'actions',
-      label: '',
-      render: (s: Sale) => {
-        if (s.reportSource) return null;
-        const gate = voidGate(s);
-        if (gate.kind === 'none') return null;
-        if (gate.kind === 'text') {
+      {
+        key: 'product',
+        label: 'สินค้า',
+        width: '200px',
+        render: (s: Sale) => (
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <ProductModelLine product={s.product} />
+            {(s.product.imeiSerial || s.product.serialNumber) && (
+              <span className="break-all font-mono text-xs text-muted-foreground">
+                {s.product.imeiSerial || s.product.serialNumber}
+              </span>
+            )}
+            {s.exchangeCase && (
+              <span className="block text-2xs text-muted-foreground leading-snug">
+                เปลี่ยนเครื่อง{' '}
+                {s.exchangeCase.approvedAt ? formatDateTime(s.exchangeCase.approvedAt) : '—'} · เดิม
+                IMEI {s.exchangeCase.deviceImei ?? '—'}
+              </span>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: 'customer',
+        label: 'ลูกค้า',
+        width: '140px',
+        render: (s: Sale) =>
+          s.reportSource ? (
+            s.customer.name
+          ) : (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                navigate(`/customers/${s.customer.id}`);
+              }}
+              className="max-w-full text-left leading-snug hover:underline"
+            >
+              <div className="text-primary">{s.customer.name}</div>
+              <div className="text-xs text-muted-foreground tabular-nums">{s.customer.phone}</div>
+            </button>
+          ),
+      },
+      {
+        key: 'saleType',
+        label: 'ประเภท',
+        width: '80px',
+        render: (s: Sale) => {
+          if (s.reportSource && !saleTypeLabels[s.saleType])
+            return <span>{s.saleType === 'MIXED' ? 'หลายประเภท' : 'อื่น ๆ'}</span>;
+          const cfg = getStatusBadgeProps(s.saleType, saleTypeMap);
           return (
-            <span className="text-2xs text-muted-foreground leading-snug" title={gate.title}>
-              {gate.text}
-            </span>
+            <Badge variant={cfg.variant} appearance={cfg.appearance} size="sm">
+              {cfg.label}
+            </Badge>
           );
-        }
-        return (
-          <button data-ui-control="button"
-            type="button"
-            onClick={(e) => { e.stopPropagation(); openVoidDialog(s); }}
-            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md border border-destructive/40 text-destructive hover:bg-destructive/10 transition-colors whitespace-nowrap"
-          >
-            <Ban className="w-3 h-3" />
-            ยกเลิกใบขาย
-          </button>
-        );
+        },
       },
-    }] : []),
-  ].filter(column => ['saleNumber', 'createdAt', 'saleType', 'product', 'customer', 'branchName', 'netAmount', 'costPrice', 'giftCost', 'profit', 'pendingTransfer', 'actions'].includes(column.key)), [navigate, searchParams, salesData?.page, limit, isOwner, isOwnerOrManager]);
+      {
+        key: 'netAmount',
+        label: 'ยอดขาย',
+        width: '100px',
+        align: 'right',
+        className: 'tabular-nums',
+        render: (s: Sale) => (
+          <div>
+            <div className="font-semibold">{baht(Number(s.earnedAmount ?? s.netAmount))}</div>
+            {Number(s.discount) > 0 && (
+              <div className="text-xs text-destructive">ลด {baht(Number(s.discount))}</div>
+            )}
+          </div>
+        ),
+      },
+      // ต้นทุน / กำไร / รอไฟแนนซ์โอน — OWNER only
+      ...(isOwner
+        ? [
+            {
+              key: 'cost',
+              label: 'ต้นทุน',
+              width: '132px',
+              align: 'right' as const,
+              className: 'tabular-nums',
+              // ตัวเลขเดียว = ต้นทุนเครื่อง + ต้นทุนของแถม · ของแถม 0 = ไม่มีบรรทัดแยก
+              // ของแถม null = มีของแถมแต่ไม่ได้บันทึกต้นทุน ⇒ ตัวเลขเครื่องอย่างเดียว + บอกว่ายังไม่รวม
+              render: (s: Sale) => {
+                if (s.costPriceSnapshot == null) return '—';
+                const device = Number(s.costPriceSnapshot);
+                const gift = s.giftCostSnapshot == null ? null : Number(s.giftCostSnapshot);
+                const subLine =
+                  gift == null
+                    ? `เครื่อง ${device.toLocaleString()} · ยังไม่รวมของแถม`
+                    : gift > 0
+                      ? `เครื่อง ${device.toLocaleString()} + แถม ${gift.toLocaleString()}`
+                      : null;
+                return (
+                  <div className="flex flex-col gap-0.5">
+                    <span>{baht(device + (gift ?? 0))}</span>
+                    {subLine && (
+                      <span className="text-xs leading-snug text-muted-foreground">{subLine}</span>
+                    )}
+                  </div>
+                );
+              },
+            },
+            {
+              key: 'profit',
+              label: 'กำไร',
+              width: '92px',
+              align: 'right' as const,
+              className: 'tabular-nums',
+              render: (s: Sale) => {
+                if (s.profit == null)
+                  return <span className="text-xs text-muted-foreground">-</span>;
+                const profit = Number(s.profit);
+                return (
+                  <span
+                    className={`font-semibold ${profit >= 0 ? 'text-success' : 'text-destructive'}`}
+                  >
+                    {profit >= 0 ? '+' : ''}
+                    {profit.toLocaleString()} ฿
+                  </span>
+                );
+              },
+            },
+            {
+              key: 'pendingTransfer',
+              label: 'รอไฟแนนซ์โอน',
+              width: '112px',
+              align: 'right' as const,
+              className: 'tabular-nums',
+              render: (s: Sale) =>
+                s.pendingTransfer == null ? '—' : baht(Number(s.pendingTransfer)),
+            },
+          ]
+        : []),
+      {
+        key: 'salesperson',
+        label: 'ผู้ขาย',
+        width: '136px',
+        render: (s: Sale) => (
+          <div className="flex min-w-0 flex-col gap-0.5 leading-snug">
+            <span>{staffDisplayName(s.salesperson) || '—'}</span>
+            <span className="text-xs text-muted-foreground">{s.branch?.name ?? '—'}</span>
+          </div>
+        ),
+      },
+    ],
+    [navigate, searchParams, isOwner],
+  );
 
   const inputClass = 'min-w-0 max-w-full px-3 py-2 border border-input rounded-lg text-sm bg-background';
 
@@ -861,6 +908,7 @@ export default function SalesHistoryPage() {
           columns={columns}
           data={salesData?.data || []}
           isLoading={isLoading}
+          density="dense"
           emptyMessage={hasActiveFilters ? 'ไม่พบรายการขายตามตัวกรอง' : 'ยังไม่มีรายการขาย'}
           onRowClick={(sale) => { if (!sale.reportSource) { saleOpenerId.current = null; openSale(sale.id); } }}
           pagination={salesData ? {
@@ -886,9 +934,11 @@ export default function SalesHistoryPage() {
           <SheetHeader><SheetTitle>รายละเอียดใบขาย</SheetTitle><SheetDescription>ยอดขาย วิธีรับเงิน และเอกสารที่เกี่ยวข้อง</SheetDescription></SheetHeader>
           <QueryBoundary isLoading={saleDetail.isLoading} isError={saleDetail.isError} error={saleDetail.error} onRetry={saleDetail.refetch}>
             {saleDetail.data && <div className="space-y-5 text-sm">
-              <div><p className="font-mono text-lg font-semibold">{saleDetail.data.saleNumber}</p><p className="text-muted-foreground">{formatThaiDateTime(saleDetail.data.createdAt, 'Asia/Bangkok')}</p>
+              <div ref={saleSummaryRef} tabIndex={-1} className="rounded-md focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"><p className="font-mono text-lg font-semibold">{saleDetail.data.saleNumber}</p><p className="text-muted-foreground">{formatThaiDateTime(saleDetail.data.createdAt, 'Asia/Bangkok')}</p>
                 <Badge variant={saleDetail.data.deletedAt ? 'destructive' : 'success'}>{saleDetail.data.deletedAt ? 'ยกเลิกแล้ว' : saleDetail.data.contract?.status === 'DRAFT' ? 'เตรียมสัญญา' : 'ขายสำเร็จ'}</Badge></div>
-              <div><Link className="text-primary underline" to={`/customers/${saleDetail.data.customer.id}`}>{saleDetail.data.customer.name}</Link><p>{saleDetail.data.product.name}</p>{saleDetail.data.productDisclosure && <DeviceDisclosureSummary product={saleDetail.data.productDisclosure} />}<p className="font-mono text-xs text-muted-foreground">{saleDetail.data.product.imeiSerial || saleDetail.data.product.serialNumber}</p></div>
+              <div className="space-y-1"><Link className="text-primary underline" to={`/customers/${saleDetail.data.customer.id}`}>{saleDetail.data.customer.name}</Link><p><ProductModelLine product={saleDetail.data.product} /></p>{saleDetail.data.productDisclosure && <DeviceDisclosureSummary product={saleDetail.data.productDisclosure} hideTerms />}<p className="font-mono text-xs text-muted-foreground">{saleDetail.data.product.imeiSerial || saleDetail.data.product.serialNumber}</p>
+                {/* แบบ ข — กล่องเงื่อนไขประกันร้าน (พับไว้) ต่อจาก IMEI */}
+                <WarrantyTermsDetails terms={saleDetail.data.productDisclosure?.warrantyTerms} /></div>
               <dl className="space-y-2 tabular-nums">
                 {[
                   ['ราคาขาย', Number(saleDetail.data.sellingPrice)], ['ส่วนลด', Number(saleDetail.data.discount)], ['ยอดสุทธิ', Number(saleDetail.data.netAmount)],
@@ -904,7 +954,7 @@ export default function SalesHistoryPage() {
               {saleDetail.data.receiptBreakdown && <BookingSaleReceipt receipt={saleDetail.data.receiptBreakdown} />}
               {/* ก้อน 4: ใบเสร็จขายสด — ใบผ่อนใช้ใบเสร็จของสัญญา (hasSaleReceipt) */}
               {hasSaleReceipt(saleDetail.data.saleType) && <div className="space-y-2"><p className="text-muted-foreground">เอกสาร</p><SaleReceiptActions sale={saleDetail.data} size="sm" /></div>}
-              <div>{!saleDetail.data.receiptBreakdown && <p>วิธีรับ: {saleMethodLabel(saleDetail.data) || 'ยังไม่ระบุ'}</p>}<p>พนักงาน: {saleDetail.data.salesperson.name}</p><p>สาขา: {saleDetail.data.branch.name}</p></div>
+              <div>{!saleDetail.data.receiptBreakdown && <p>วิธีรับ: {saleMethodLabel(saleDetail.data) || 'ยังไม่ระบุ'}</p>}<p>ผู้ขาย: {staffDisplayName(saleDetail.data.salesperson) || '-'}</p><p>สาขา: {saleDetail.data.branch.name}</p></div>
               {!saleDetail.data.deletedAt && <Link to={`/sales/${saleDetail.data.id}/parcel-label`} className="inline-flex min-h-10 items-center gap-2 rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-accent"><Package aria-hidden="true" className="size-4" />พิมพ์ใบปะหน้าพัสดุ</Link>}
               {saleDetail.data.tradeInCreditSnapshot && <div className="rounded-lg border border-border p-3">
                 <p>เงินสด/โอนสุทธิ {Number(saleDetail.data.tradeInCreditSnapshot.cashDownAmount).toLocaleString()} บาท</p>
@@ -916,7 +966,33 @@ export default function SalesHistoryPage() {
               {saleDetail.data.contract && <Link className="inline-block text-primary underline" to={`/contracts/${saleDetail.data.contract.id}`}>เปิดสัญญา {saleDetail.data.contract.contractNumber}</Link>}
               {saleDetail.data.financeCompany && <p>ไฟแนนซ์: {saleDetail.data.financeCompany}<br />เลขอ้างอิง: {saleDetail.data.financeRefNumber || '-'}</p>}
               {saleDetail.data.notes && <p className="whitespace-pre-wrap break-words">หมายเหตุ: {saleDetail.data.notes}</p>}
-              {saleDetail.data.deletedAt && <p className="text-destructive break-words">ยกเลิกเมื่อ {formatThaiDateTime(saleDetail.data.deletedAt, 'Asia/Bangkok')} โดย {saleDetail.data.voidedBy?.name ?? '-'}<br />เหตุผล: {saleDetail.data.voidReason}</p>}
+              {saleDetail.data.deletedAt && <p className="text-destructive break-words">ยกเลิกเมื่อ {formatThaiDateTime(saleDetail.data.deletedAt, 'Asia/Bangkok')} โดย {staffDisplayName(saleDetail.data.voidedBy) || '-'}<br />เหตุผล: {saleDetail.data.voidReason}</p>}
+              {/* แบบ ข — ปุ่มยกเลิกใบขายย้ายจากแถวมาท้ายแผง · ด่านเดิม (voidGate) · OWNER/BRANCH_MANAGER เท่านั้น */}
+              {detailVoidGate.kind !== 'none' && (
+                <div className="border-t border-border pt-4">
+                  {detailVoidGate.kind === 'text' ? (
+                    <div className="space-y-0.5 text-xs leading-snug text-muted-foreground">
+                      <p className="font-medium" title={detailVoidGate.title}>
+                        {detailVoidGate.text}
+                      </p>
+                      <p>{detailVoidGate.title}</p>
+                    </div>
+                  ) : (
+                    <Button
+                      ref={voidButtonRef}
+                      type="button"
+                      variant="outline"
+                      size="lg"
+                      className="border-destructive/40 text-destructive hover:bg-destructive/10"
+                      disabled={voidSettling}
+                      onClick={() => openVoidDialog(saleDetail.data!)}
+                    >
+                      <Ban aria-hidden="true" />
+                      ยกเลิกใบขาย
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>}
           </QueryBoundary>
         </SheetContent>
@@ -933,6 +1009,12 @@ export default function SalesHistoryPage() {
         loading={voidMutation.isPending}
         confirmDisabled={!voidReasonOk}
         closeOnConfirm={false}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const target = voidSucceeded.current ? saleSummaryRef.current : voidButtonRef.current;
+          voidSucceeded.current = false;
+          target?.focus();
+        }}
         onConfirm={() => {
           if (!voidTarget) return;
           voidMutation.mutate({ id: voidTarget.id, reason: voidReason.trim() });

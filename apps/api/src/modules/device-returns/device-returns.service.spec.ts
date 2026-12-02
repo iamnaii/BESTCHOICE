@@ -746,7 +746,7 @@ describe('DeviceReturnsService', () => {
       });
       expect(prisma.user.findMany).toHaveBeenCalledWith({
         where: { id: { in: ['fm-1'] } },
-        select: { id: true, name: true },
+        select: { id: true, name: true, nickname: true },
       });
     });
 

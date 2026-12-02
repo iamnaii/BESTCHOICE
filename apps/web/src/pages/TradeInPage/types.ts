@@ -43,8 +43,8 @@ export interface TradeIn {
   branchId?: string | null;
   branch?: { id: string; name: string } | null;
   customer: { id: string; name: string } | null;
-  appraisedBy?: { id: string; name: string } | null;
-  idCardVerifiedBy?: { id: string; name: string } | null;
+  appraisedBy?: { id: string; name: string; nickname?: string | null } | null;
+  idCardVerifiedBy?: { id: string; name: string; nickname?: string | null } | null;
 
   // Instant-quote (buyback ออนไลน์)
   batteryHealth?: number | null;

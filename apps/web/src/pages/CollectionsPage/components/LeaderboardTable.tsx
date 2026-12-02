@@ -4,6 +4,7 @@ import { Trophy, ArrowUp, ArrowDown, Download } from '@/lib/icons';
 import { Card, CardContent } from '@/components/ui/card';
 import QueryBoundary from '@/components/QueryBoundary';
 import { useLeaderboard, type LeaderboardRow } from '../hooks/useLeaderboard';
+import { staffDisplayName } from '@installment/shared';
 
 type SortKey =
   | 'name'
@@ -41,7 +42,7 @@ function downloadCsv(rows: LeaderboardRow[]): void {
     const cells = [
       String(idx + 1),
       r.collectorId,
-      `"${r.name.replace(/"/g, '""')}"`,
+      `"${staffDisplayName(r).replace(/"/g, '""')}"`,
       String(r.assignedCount),
       String(r.promiseKeptPercent),
       String(r.avgDaysToFirstContact),
@@ -163,7 +164,7 @@ export default function LeaderboardTable() {
                           <span className="text-muted-foreground">{idx + 1}</span>
                         )}
                       </td>
-                      <td className="py-2 px-2 font-medium leading-snug">{row.name}</td>
+                      <td className="py-2 px-2 font-medium leading-snug">{staffDisplayName(row)}</td>
                       <td className="py-2 px-2 text-right tabular-nums">
                         {row.assignedCount}
                       </td>

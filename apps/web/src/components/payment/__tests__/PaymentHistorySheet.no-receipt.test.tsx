@@ -58,6 +58,7 @@ const PAYMENTS = [
     lateFee: '100',
     depositAccountCode: '11-1101',
     status: 'PAID',
+    recordedBy: { name: 'พนักงาน ทดสอบ', nickname: 'ต้น' },
   },
   // งวด 6 — ยังค้าง ห้ามมีแถว
   {
@@ -125,6 +126,8 @@ describe('PaymentHistorySheet — งวด PAID ที่ไม่มีใบ�
     const paid = legacy.getByText('ชำระแล้ว');
     expect(paid.querySelector('svg.app-icon-check-circle')).toHaveAttribute('aria-hidden', 'true');
     expect(within(bodyRows[1]).getByText('RT-202609-00002')).toBeInTheDocument();
+    // ผู้บันทึก = "ชื่อ นามสกุล (ชื่อเล่น)"
+    expect(within(bodyRows[1]).getByText('พนักงาน ทดสอบ (ต้น)')).toBeInTheDocument();
   });
 
   it('แถวไม่มีใบเสร็จ: มีปุ่มบันทึกบัญชีของงวด แต่ไม่มีปุ่มดาวน์โหลด/ยกเลิกใบเสร็จ', async () => {

@@ -12,6 +12,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { getStatusBadgeProps, commissionStatusMap, type StatusConfig } from '@/lib/status-badges';
 import { formatNumberDecimal } from '@/utils/formatters';
+import { staffDisplayName } from '@installment/shared';
 import { toast } from 'sonner';
 import {
   Banknote,
@@ -49,7 +50,7 @@ interface PayrollLink {
 
 interface Commission {
   id: string;
-  salesperson: { id: string; name: string };
+  salesperson: { id: string; name: string; nickname?: string | null };
   contract?: { contractNumber: string } | null;
   sale?: { id: string; saleNumber?: string } | null;
   saleAmount: string;
@@ -67,7 +68,7 @@ interface Commission {
 interface CommissionPayout {
   id: string;
   period: string;
-  salesperson: { id: string; name: string };
+  salesperson: { id: string; name: string; nickname?: string | null };
   totalSales: string;
   totalCommission: string;
   commissionCount: number;
@@ -340,7 +341,7 @@ export default function CommissionsPage() {
               key: 'salesperson',
               label: 'พนักงานขาย',
               render: (c: Commission) => (
-                <span className="text-sm font-medium leading-snug">{c.salesperson?.name || '-'}</span>
+                <span className="text-sm font-medium leading-snug">{staffDisplayName(c.salesperson) || '-'}</span>
               ),
             },
           ]
@@ -407,7 +408,7 @@ export default function CommissionsPage() {
         key: 'salesperson',
         label: 'พนักงานขาย',
         render: (p: CommissionPayout) => (
-          <span className="text-sm font-medium leading-snug">{p.salesperson?.name || '-'}</span>
+          <span className="text-sm font-medium leading-snug">{staffDisplayName(p.salesperson) || '-'}</span>
         ),
       },
       {

@@ -28,6 +28,7 @@ import {
   type ReceiptInstallmentAllocation,
 } from './paymentHistoryDerivations';
 import type { VoidedReceiptInfo } from '@/pages/PaymentsPage/types';
+import { staffDisplayName } from '@installment/shared';
 
 /* ─── Types ───────────────────────────────────────── */
 interface PaymentItem {
@@ -45,7 +46,7 @@ interface PaymentItem {
   depositAccountCode: string | null;
   status: string;
   paymentMethod: string | null;
-  recordedBy: { name: string } | null;
+  recordedBy: { name: string; nickname?: string | null } | null;
 }
 interface ContractInfo {
   contractNumber: string;
@@ -405,7 +406,7 @@ export default function PaymentHistorySheet({ contractId, onClose, onVoided }: P
                               lateFee: 0,
                               waived: 0,
                             };
-                          const recorder = p?.recordedBy?.name ?? r.issuedByName ?? '–';
+                          const recorder = staffDisplayName(p?.recordedBy) || r.issuedByName || '–';
                           return (
                             <tr
                               key={r.id}

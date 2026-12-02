@@ -14,7 +14,7 @@ const sampleLetters = [
     trackingNumber: 'EM123456789TH',
     deliveredAt: null,
     cancelReason: null,
-    dispatchedBy: { name: 'admin' },
+    dispatchedBy: { name: 'ผู้ส่ง ทดสอบ', nickname: 'ต้น' },
     contract: {
       contractNumber: 'C-2025-101',
       customer: { name: 'สมชาย' },
@@ -45,5 +45,15 @@ describe('lettersToExcel', () => {
     const dataRow = sheet.getRow(2).values as any[];
     const dispatchedCell = dataRow.find((v) => typeof v === 'string' && /\d{2}\/\d{2}\/\d{4}/.test(v));
     expect(dispatchedCell).toBeTruthy();
+  });
+
+  it('ช่องผู้ส่ง = "ชื่อ นามสกุล (ชื่อเล่น)"', async () => {
+    const blob = await lettersToExcel(sampleLetters);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await blob.arrayBuffer());
+    const sheet = wb.worksheets[0];
+    const headers = sheet.getRow(1).values as string[];
+    const col = headers.indexOf('ผู้ส่ง');
+    expect(sheet.getRow(2).getCell(col).value).toBe('ผู้ส่ง ทดสอบ (ต้น)');
   });
 });

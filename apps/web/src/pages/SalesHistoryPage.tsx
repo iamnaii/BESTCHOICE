@@ -310,7 +310,7 @@ export default function SalesHistoryPage() {
       : { kind: 'none' };
 
   // Fetch salespersons for OWNER/BRANCH_MANAGER
-  const { data: salespersons = [] } = useQuery<{ id: string; name: string }[]>({
+  const { data: salespersons = [] } = useQuery<{ id: string; name: string; nickname?: string | null }[]>({
     queryKey: ['salespersons'],
     queryFn: async () => (await api.get('/sales/salespersons')).data,
     enabled: !!isOwnerOrManager,
@@ -414,7 +414,7 @@ export default function SalesHistoryPage() {
           { header: 'สถานะใบ', key: 'voidStatus', width: 12 },
           { header: 'ยกเลิกเมื่อ', key: 'voidedAt', width: 18 },
           { header: 'เหตุผลยกเลิก', key: 'voidReason', width: 30 },
-          { header: 'ผู้ยกเลิก', key: 'voidedBy', width: 16 },
+          { header: 'ผู้ยกเลิก', key: 'voidedBy', width: 24 },
         );
       }
 
@@ -472,7 +472,7 @@ export default function SalesHistoryPage() {
             row.voidStatus = s.deletedAt ? 'ยกเลิกแล้ว' : 'ใช้อยู่';
             row.voidedAt = s.deletedAt ? formatDateTime(s.deletedAt) : '-';
             row.voidReason = s.voidReason || '-';
-            row.voidedBy = s.voidedBy?.name || '-';
+            row.voidedBy = staffDisplayName(s.voidedBy) || '-';
           }
           return row;
         }),
@@ -853,7 +853,7 @@ export default function SalesHistoryPage() {
               onChange={(value) => setSalespersonFilter(value)}
               options={[
                 { value: '', label: 'ทุกพนักงาน' },
-                ...salespersons.map((sp) => ({ value: sp.id, label: sp.name })),
+                ...salespersons.map((sp) => ({ value: sp.id, label: staffDisplayName(sp) })),
               ]}
               wrapperClassName="w-full min-w-0 max-w-full sm:w-56"
               className={inputClass}

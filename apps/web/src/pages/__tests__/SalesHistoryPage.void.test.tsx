@@ -136,7 +136,7 @@ beforeEach(() => {
 describe('SalesHistoryPage — Excel export กับใบที่ยกเลิก', () => {
   const voidedRow = {
     ...saleRow, id: 's2', saleNumber: 'SA-0002',
-    deletedAt: '2026-08-22T03:00:00Z', voidReason: 'คีย์ผิดรุ่นเครื่อง', voidedBy: { id: 'u9', name: 'สมชาย' },
+    deletedAt: '2026-08-22T03:00:00Z', voidReason: 'คีย์ผิดรุ่นเครื่อง', voidedBy: { id: 'u9', name: 'สมชาย', nickname: 'ชาย' },
   };
 
   it('ปิดสวิตช์ → ไฟล์ไม่มีคอลัมน์สถานะใบ', async () => {
@@ -163,7 +163,7 @@ describe('SalesHistoryPage — Excel export กับใบที่ยกเล
     expect(active.voidStatus).toBe('ใช้อยู่');
     expect(voided.voidStatus).toBe('ยกเลิกแล้ว');
     expect(voided.voidReason).toBe('คีย์ผิดรุ่นเครื่อง');
-    expect(voided.voidedBy).toBe('สมชาย');
+    expect(voided.voidedBy).toBe('สมชาย (ชาย)');
     expect(voided.voidedAt).not.toBe('-');
   });
 });

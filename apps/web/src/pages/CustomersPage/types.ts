@@ -123,7 +123,7 @@ export interface ProspectRow {
   creditStageSince?: string | null;
   lastContactAt: string | null;
   lastContactSource: 'CUSTOMER' | 'ROOM' | null;
-  assignedTo: { id: string; name: string } | null;
+  assignedTo: { id: string; name: string; nickname?: string | null } | null;
   chatRooms?: CustomerChatRoom[];
   chatPlaceholder?: boolean;
 }

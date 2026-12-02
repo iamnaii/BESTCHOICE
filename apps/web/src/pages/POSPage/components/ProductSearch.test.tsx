@@ -259,7 +259,7 @@ describe('ProductSearch — ยิง QR / IMEI แล้วกด Enter', () =>
     typeAndEnter(CODE);
 
     await screen.findByRole('status');
-    expect(screen.getByText('iPhone 15 · 128GB · Black')).toBeVisible();
+    expect(screen.getByText('iPhone 15 · 128GB · Black (สีดำ)')).toBeVisible();
     expect(screen.getByText('IMEI: TEST-IMEI')).toBeVisible();
     expectNoExtras();
   });
@@ -290,8 +290,8 @@ describe('ProductSearch — แถวสินค้า: รุ่น · คว�
     renderSearch();
 
     const row = await screen.findByRole('button', { name: /IMEI: TEST-IMEI/ });
-    expect(row).toHaveTextContent('iPhone 15 · 128GB · Black');
-    expect(screen.getByText('iPhone 15 · 128GB · Black')).toBeVisible();
+    expect(row).toHaveTextContent('iPhone 15 · 128GB · Black (สีดำ)');
+    expect(screen.getByText('iPhone 15 · 128GB · Black (สีดำ)')).toBeVisible();
     expect(screen.getByText('IMEI: TEST-IMEI')).toBeVisible();
     expectNoExtras();
   });
@@ -302,7 +302,7 @@ describe('ProductSearch — แถวสินค้า: รุ่น · คว�
 
     fireEvent.click(await screen.findByText('IMEI: TEST-IMEI · สาขาทดสอบ'));
 
-    expect(screen.getByText('iPhone 15 · 128GB · Black')).toBeVisible();
+    expect(screen.getByText('iPhone 15 · 128GB · Black (สีดำ)')).toBeVisible();
     expect(screen.getByText('IMEI: TEST-IMEI · สาขาทดสอบ')).toBeVisible();
     expect(screen.getByRole('button', { name: 'เปลี่ยน' })).toBeVisible();
   });
@@ -314,7 +314,7 @@ describe('ProductSearch — แถวสินค้า: รุ่น · คว�
     fireEvent.click(await screen.findByRole('button', { name: /IMEI: TEST-IMEI/ }));
 
     expect(screen.queryByLabelText('ค้นหาสินค้า รุ่น หรือ IMEI')).not.toBeInTheDocument();
-    expect(screen.getByText('iPhone 15 · 128GB · Black')).toBeVisible();
+    expect(screen.getByText('iPhone 15 · 128GB · Black (สีดำ)')).toBeVisible();
     expect(screen.getByText('IMEI: TEST-IMEI')).toBeVisible();
     expectNoExtras();
   });

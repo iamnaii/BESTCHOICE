@@ -16,7 +16,7 @@ const record = {
   deviceBrand: 'Apple',
   deviceModel: 'iPhone 15',
   deviceStorage: '256GB',
-  deviceColor: 'ดำ',
+  deviceColor: 'Sierra Blue',
   deviceCondition: 'B',
   imei: '359000000000081',
   serialNumber: 'ORIGINAL-SN',
@@ -33,7 +33,7 @@ const record = {
   idCardVerifiedAt: '2026-09-08T09:48:00Z',
   sellerConsentSigned: true,
   branch: { name: 'สาขาตัวอย่าง' },
-  idCardVerifiedBy: { name: 'ผู้รับซื้อทดสอบ' },
+  idCardVerifiedBy: { name: 'ผู้รับซื้อทดสอบ', nickname: 'ต้น' },
   product: { id: 'product-1', status: 'PHOTO_PENDING' },
 };
 let detail: Record<string, unknown>;
@@ -75,7 +75,7 @@ describe('Trade-in details needed to continue work', () => {
     expect(await screen.findByText('EXP-20260900034')).toBeVisible();
     for (const text of [
       'สาขาตัวอย่าง',
-      'ผู้รับซื้อทดสอบ',
+      'ผู้รับซื้อทดสอบ (ต้น)',
       'ที่อยู่ในใบรับเครื่อง',
       'ORIGINAL-SN',
       '359000000000081',
@@ -87,6 +87,7 @@ describe('Trade-in details needed to continue work', () => {
     for (const text of ['6/6 มุม', '฿6,000', '฿6,500'])
       expect(within(stock).getByText(text)).toBeVisible();
     expect(screen.queryByText(/MUTATED/)).not.toBeInTheDocument();
+    expect(screen.getByText(/256GB · Sierra Blue \(สีฟ้า\) · เกรด B/)).toBeVisible();
     expect(screen.queryByText('1234567890')).not.toBeInTheDocument();
     expect(screen.getByText('xxxxx67890')).toBeVisible();
   });

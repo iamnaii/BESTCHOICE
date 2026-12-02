@@ -159,7 +159,7 @@ function prospect(overrides: Partial<ProspectRow> = {}): ProspectRow {
     creditStageSince: null,
     lastContactAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
     lastContactSource: 'CUSTOMER',
-    assignedTo: { id: 'u9', name: 'พนักงาน ขายเก่ง' },
+    assignedTo: { id: 'u9', name: 'พนักงาน ขายเก่ง', nickname: 'บอย' },
     chatRooms: [
       { roomId: 'room-line', logo: 'LINE', channel: 'LINE_FINANCE' },
       { roomId: 'room-tt', logo: 'TIKTOK', channel: 'TIKTOK' },
@@ -249,7 +249,7 @@ function show(initialPath = '/customers?zone=shop') {
         };
       }
       if (url === '/branches') return { data: [{ id: 'b1', name: 'สาขาทดสอบ' }] };
-      if (url === '/users') return { data: [{ id: 'u9', name: 'พนักงาน ขายเก่ง' }] };
+      if (url === '/users') return { data: [{ id: 'u9', name: 'พนักงาน ขายเก่ง', nickname: 'บอย' }] };
       if (url === '/customers/export') {
         return { data: { data: [customer()], total: 1, asOf: ISO_PURCHASE } };
       }
@@ -1148,14 +1148,21 @@ describe('ตัวกรองผู้ดูแล — Combobox (R2-4a)', () =
     await waitFor(() => expect(lastListParams().assignedToId).toBe('unassigned'));
     expect(locationText()).toContain('owner=unassigned');
 
-    await pickComboOption(user, 'ผู้ดูแล', 'พนักงาน ขายเก่ง', { search: 'ขายเก่ง' });
+    await pickComboOption(user, 'ผู้ดูแล', 'พนักงาน ขายเก่ง (บอย)', { search: 'ขายเก่ง' });
     await waitFor(() => expect(lastListParams().assignedToId).toBe('u9'));
     expect(locationText()).toContain('owner=u9');
-    expect(owner).toHaveTextContent('พนักงาน ขายเก่ง');
+    expect(owner).toHaveTextContent('พนักงาน ขายเก่ง (บอย)');
 
     await pickComboOption(user, 'ผู้ดูแล', 'ทุกคน');
     await waitFor(() => expect(lastListParams().assignedToId).toBeUndefined());
     expect(locationText()).not.toContain('owner=');
+  });
+
+  it('คอลัมน์ผู้ดูแล (86px): บนจอ "ชื่อต้น (ชื่อเล่น)" · ชื่อเต็ม "ชื่อ นามสกุล (ชื่อเล่น)" ใน title', async () => {
+    show('/customers?zone=shop&view=prospects');
+    await screen.findByText('ผู้สนใจ หนึ่ง');
+    const [cell] = screen.getAllByText('พนักงาน (บอย)');
+    expect(cell.parentElement).toHaveAttribute('title', 'พนักงาน ขายเก่ง (บอย)');
   });
 
   it('เลือกผู้ดูแลคนเดิมซ้ำไม่รีเซ็ตหน้า', async () => {
@@ -1163,9 +1170,9 @@ describe('ตัวกรองผู้ดูแล — Combobox (R2-4a)', () =
     show('/customers?zone=shop&view=prospects&owner=u9&page=3');
     await screen.findByText('ผู้สนใจ หนึ่ง');
     await waitFor(() =>
-      expect(screen.getByRole('combobox', { name: 'ผู้ดูแล' })).toHaveTextContent('พนักงาน ขายเก่ง'),
+      expect(screen.getByRole('combobox', { name: 'ผู้ดูแล' })).toHaveTextContent('พนักงาน ขายเก่ง (บอย)'),
     );
-    await pickComboOption(user, 'ผู้ดูแล', 'พนักงาน ขายเก่ง');
+    await pickComboOption(user, 'ผู้ดูแล', 'พนักงาน ขายเก่ง (บอย)');
     expect(locationText()).toContain('page=3');
   });
 });

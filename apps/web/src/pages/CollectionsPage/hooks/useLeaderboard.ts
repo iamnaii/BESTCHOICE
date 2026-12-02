@@ -4,6 +4,7 @@ import api from '@/lib/api';
 export interface LeaderboardRow {
   collectorId: string;
   name: string;
+  nickname?: string | null;
   assignedCount: number;
   promiseKeptPercent: number;
   avgDaysToFirstContact: number;

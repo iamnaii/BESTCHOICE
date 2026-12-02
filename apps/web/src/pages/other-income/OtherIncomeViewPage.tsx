@@ -837,7 +837,7 @@ export default function OtherIncomeViewPage() {
           currentUser={{
             id: user.id,
             role: user.role,
-            name: staffDisplayName(user),
+            name: user.displayName,
             canReverseOverride: user.canReverseOverride,
           }}
           makerCheckerEnabled={makerCheckerEnabled}

@@ -44,7 +44,7 @@ export interface IcabAuditEvent {
 export interface IcabCurrentUser {
   id: string;
   role: string;
-  /** ชื่อบนจอ (ใช้แสดงผู้บันทึกสำรองของหน้าสินทรัพย์เท่านั้น) — ผู้เรียกส่ง `staffDisplayName(user)` */
+  /** ชื่อบนจอ (ใช้แสดงผู้บันทึกสำรองของหน้าสินทรัพย์เท่านั้น) — ผู้เรียกส่ง `user.displayName` */
   name: string;
   /** New flag (CUSTOM mode of reversePermission). */
   canReverseOverride?: boolean | null;

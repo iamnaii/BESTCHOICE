@@ -1,7 +1,6 @@
 import { Phone, MessageCircle, Loader2, Play } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
-import { staffDisplayName } from '@installment/shared';
 import type { MySession } from '../hooks/useMySession';
 
 interface Props {
@@ -52,7 +51,7 @@ export default function PreStartScreen({ data, isLoading, onStart, starting }: P
       <div className="rounded-2xl border border-border/50 bg-card shadow-sm p-8 sm:p-12 text-center">
         {/* Greeting */}
         <div className="text-base sm:text-lg text-muted-foreground leading-relaxed mb-3">
-          สวัสดีคุณ {staffDisplayName(user)}
+          สวัสดีคุณ {user?.displayName}
         </div>
 
         {/* Hero — the big number */}

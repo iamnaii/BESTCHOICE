@@ -1,4 +1,3 @@
-import { staffDisplayName } from '@installment/shared';
 import { useAuth } from '@/contexts/AuthContext';
 
 export function ApproverSection() {
@@ -8,7 +7,7 @@ export function ApproverSection() {
       <div>
         <p className="text-xs font-medium mb-1">ผู้บันทึก</p>
         <p className="px-3 py-2 border border-border rounded-lg text-sm leading-snug bg-muted/50">
-          {staffDisplayName(user) || '—'}
+          {user?.displayName || '—'}
         </p>
       </div>
       <div>

@@ -1,6 +1,5 @@
 import { HelpCircle, Search } from '@/lib/icons';
 import { useAuth } from '@/contexts/AuthContext';
-import { staffDisplayName } from '@installment/shared';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useCommandPalette } from '@/components/CommandPalette';
 import PageHeader from '@/components/ui/PageHeader';
@@ -18,7 +17,7 @@ export default function StaffHome() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="เริ่มงานวันนี้"
-        subtitle={`สวัสดี ${staffDisplayName(user)}${user?.branchName ? ` · ${user.branchName}` : ''}`}
+        subtitle={`สวัสดี ${user?.displayName ?? ''}${user?.branchName ? ` · ${user.branchName}` : ''}`}
         action={
           <Button variant="outline" className="min-h-11" onClick={openSearch}>
             <Search className="size-4" aria-hidden="true" />

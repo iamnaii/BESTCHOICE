@@ -1,4 +1,5 @@
 import ChatLibraryPicker from './ChatLibraryPicker';
+import { staffDisplayName } from '@installment/shared';
 import ChatHandoffDialog from './ChatHandoffDialog';
 import RoomMessageSearch from './RoomMessageSearch';
 import LibraryAttachmentTray from './LibraryAttachmentTray';
@@ -685,10 +686,13 @@ export default function ChatPanel({
     ...(session.storeAppointment ? [session.storeAppointment] : []),
   ]);
   const roomApptState = apptState(roomAppt?.dueDate);
-  const assigneeFullName: string | null =
-    session.assignedTo?.name ?? session.assignedStaff?.name ?? null;
-  // ชิปใช้ชื่อต้นอย่างเดียว (ชื่อเต็มอยู่ใน title) — บรรทัดสถานะแคบ ชื่อ-นามสกุลไทยยาวจะชนปุ่มขวา
-  const assigneeName = assigneeFullName ? assigneeFullName.trim().split(/\s+/)[0] : null;
+  const assigneeRef = session.assignedTo ?? session.assignedStaff ?? null;
+  // ชื่อบนจอ "ชื่อ นามสกุล (ชื่อเล่น)" (คำตัดสินเจ้าของ 2 ธ.ค. 2569)
+  const assigneeFullName: string | null = staffDisplayName(assigneeRef) || null;
+  // ชิปใช้ชื่อต้น + ชื่อเล่น (ชื่อเต็มอยู่ใน title) — บรรทัดสถานะแคบ ชื่อ-นามสกุลไทยยาวจะชนปุ่มขวา
+  const assigneeFirstName = assigneeRef?.name ? assigneeRef.name.trim().split(/\s+/)[0] : '';
+  const assigneeName: string | null =
+    staffDisplayName({ name: assigneeFirstName, nickname: assigneeRef?.nickname }) || null;
   // บรรทัดสถานะหัวห้อง: รอตอบ (เหลือง · แดงเมื่อเกิน 1 ชม.) · ตอบแล้ว · ปิดงานแล้ว
   const roomStatus = (() => {
     if (isResolved) {

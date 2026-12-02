@@ -1,12 +1,4 @@
-import {
-  FINANCE_SLOT_LABELS,
-  FINANCE_SLOT_ORDER,
-  FINANCE_REQUIRED_SLOTS,
-  FINANCE_PRIMARY_SLOTS,
-  type FinanceDocSlot,
-  PRECHECK_FIELD_LABELS,
-  type PrecheckField,
-} from '@installment/shared';
+import { FINANCE_SLOT_LABELS, FINANCE_SLOT_ORDER, FINANCE_REQUIRED_SLOTS, FINANCE_PRIMARY_SLOTS, type FinanceDocSlot, PRECHECK_FIELD_LABELS, type PrecheckField, colorDisplayName } from '@installment/shared';
 
 export const GFIN_MESSAGE_MIME = 'application/x-bestchoice-gfin-message';
 export const GFIN_ACCEPT = '.pdf,.jpg,.jpeg,.png,.gif,.webp';
@@ -105,5 +97,5 @@ export function needsAttention(app: FinanceApplication | null, seenAt: string | 
 const SEEN_KEY = (appId: string) => `gfin-seen:${appId}`;
 export function readSeen(appId: string): string | null { try { return localStorage.getItem(SEEN_KEY(appId)); } catch { return null; } }
 export function markSeen(app: FinanceApplication | null): void { if (!app?.lastPartnerEventAt) return; try { localStorage.setItem(SEEN_KEY(app.id), app.lastPartnerEventAt); } catch { /* private mode */ } }
-export const productLabel = (p: FinanceApplication['product']) => p ? [p.name || `${p.brand ?? ''} ${p.model ?? ''}`.trim(), p.storage && !(p.name ?? '').includes(p.storage) ? p.storage : null, p.color].filter(Boolean).join(' · ') : '';
+export const productLabel = (p: FinanceApplication['product']) => p ? [p.name || `${p.brand ?? ''} ${p.model ?? ''}`.trim(), p.storage && !(p.name ?? '').includes(p.storage) ? p.storage : null, colorDisplayName(p.color)].filter(Boolean).join(' · ') : '';
 export const imeiTail = (imei: string | null | undefined) => (imei ? `IMEI …${imei.slice(-4)}` : '');

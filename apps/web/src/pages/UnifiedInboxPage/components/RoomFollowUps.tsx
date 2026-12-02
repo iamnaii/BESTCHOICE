@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { CalendarPlus } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -42,7 +43,7 @@ export default function RoomFollowUps({ todos, loading, error, hasMore, loadingM
               <span className="tabular-nums text-muted-foreground">{t.dueDate ? workDate(t.dueDate) : 'ไม่ระบุวัน'}</span>
               <span className={cn('rounded px-2 py-1 font-medium', state?.tone === 'danger' ? 'bg-destructive/10 text-destructive' : state?.tone === 'warn' ? 'bg-warning/10 text-warning-strong' : 'bg-muted text-muted-foreground')}>{label}</span>
             </div>
-            <p className="mt-1 break-words text-xs leading-snug text-muted-foreground">ผู้ดูแล: {t.assignee?.name ?? 'ยังไม่มอบหมาย'}</p>
+            <p className="mt-1 break-words text-xs leading-snug text-muted-foreground">ผู้ดูแล: {staffDisplayName(t.assignee) || 'ยังไม่มอบหมาย'}</p>
             <Button variant="ghost" size="sm" className="mt-1 text-primary" onClick={() => onEdit(t)}>ดู / แก้ไขนัด</Button>
           </li>;
         })}

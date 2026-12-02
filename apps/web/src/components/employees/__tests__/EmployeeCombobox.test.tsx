@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -74,6 +74,28 @@ describe('EmployeeCombobox', () => {
     await waitFor(() => expect(screen.getByText(/เพิ่มที่หน้าทะเบียนพนักงาน/)).toBeInTheDocument());
     expect(screen.queryByText(/สร้างใหม่/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\+ สร้าง/)).not.toBeInTheDocument();
+  });
+
+  it('after a pick the closed trigger shows the legal name (no nickname) — "(ชื่อเล่น)" only in the rows', async () => {
+    pickable.mockResolvedValue([EMP]);
+    const user = userEvent.setup();
+    function Host() {
+      const [name, setName] = useState('');
+      return <EmployeeCombobox value={name} onSelect={(e) => setName(e.name)} />;
+    }
+    wrap(<Host />);
+
+    await user.click(trigger());
+    await user.click(await screen.findByRole('option', { name: /^สมชาย ใจดี/ }));
+    await waitFor(() => expect(trigger()).toHaveAttribute('aria-expanded', 'false'));
+    expect(trigger()).toHaveTextContent(/^สมชาย ใจดี$/);
+    expect(trigger()).not.toHaveTextContent('(ชาย)');
+
+    // เปิดอีกครั้ง: แถวยังแสดง "ชื่อ นามสกุล (ชื่อเล่น)" และติ๊กถูกแถวเดิม
+    await user.click(trigger());
+    const row = await screen.findByRole('option', { name: /^สมชาย ใจดี/ });
+    expect(within(row).getByText('สมชาย ใจดี (ชาย)')).toBeInTheDocument();
+    expect(checkOf(row)).toHaveClass('opacity-100');
   });
 
   it('shows the current value as the trigger label (legacy snapshot display)', () => {

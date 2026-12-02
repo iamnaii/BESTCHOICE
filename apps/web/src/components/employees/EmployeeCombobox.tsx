@@ -68,11 +68,12 @@ export default function EmployeeCombobox({
   });
   const employees = query.data ?? [];
 
-  // value = the employee's legal name (saved as PayrollLine.employeeName), so the tick compares
-  // names · label = "ชื่อ นามสกุล (ชื่อเล่น)" on screen only (คำตัดสินเจ้าของ 2 ธ.ค. 2569).
+  // value = label = the employee's legal name (saved as PayrollLine.employeeName — payroll is a
+  // legal document), so the tick compares names and the closed trigger shows the legal name.
+  // "ชื่อ นามสกุล (ชื่อเล่น)" is rendered only in the dropdown rows (EmployeeRow).
   const options: ComboOption<PickableEmployee>[] = employees.map((e) => ({
     value: e.name,
-    label: staffDisplayName(e),
+    label: e.name,
     group: 'พนักงาน',
     meta: e,
   }));

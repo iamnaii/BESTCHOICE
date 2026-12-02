@@ -1,16 +1,21 @@
+import { colorDisplayName } from '@installment/shared';
+
 const SEP = ' · ';
 
 function clean(value: string | null | undefined): string {
   return (value ?? '').trim();
 }
 
-/** "รุ่น · ความจุ · สี" — blank parts are skipped. */
+/**
+ * "รุ่น · ความจุ · สี" — blank parts are skipped. Display only: สีอังกฤษแสดง "Sierra Blue (สีฟ้า)"
+ * ผ่าน colorDisplayName (ค่าไทยแสดงตามเดิม).
+ */
 export function formatDeviceTitle(p: {
   model: string;
   storage?: string | null;
   color?: string | null;
 }): string {
-  return [p.model, p.storage, p.color]
+  return [p.model, p.storage, colorDisplayName(p.color)]
     .map(clean)
     .filter((part) => part !== '')
     .join(SEP);

@@ -4,7 +4,7 @@ import { formatDeviceCode, formatDeviceTitle } from './deviceLine';
 describe('formatDeviceTitle', () => {
   it('joins model, storage, color', () => {
     expect(formatDeviceTitle({ model: 'iPhone 15', storage: '128GB', color: 'Black' })).toBe(
-      'iPhone 15 · 128GB · Black',
+      'iPhone 15 · 128GB · Black (สีดำ)',
     );
   });
   it('skips null / empty parts', () => {
@@ -12,8 +12,15 @@ describe('formatDeviceTitle', () => {
   });
   it('skips whitespace-only parts', () => {
     expect(formatDeviceTitle({ model: 'iPhone 15', storage: ' ', color: 'Pink' })).toBe(
-      'iPhone 15 · Pink',
+      'iPhone 15 · Pink (สีชมพู)',
     );
+  });
+  it('สีอังกฤษในตาราง → "Sierra Blue (สีฟ้า)" · สีไทยแสดงตามเดิม · ไม่อยู่ในตาราง แสดงตามเดิม', () => {
+    expect(formatDeviceTitle({ model: 'iPhone 13 Pro', color: 'Sierra Blue' })).toBe(
+      'iPhone 13 Pro · Sierra Blue (สีฟ้า)',
+    );
+    expect(formatDeviceTitle({ model: 'iPhone 13', color: 'สีดำ' })).toBe('iPhone 13 · สีดำ');
+    expect(formatDeviceTitle({ model: 'iPhone 13', color: 'Mystic Foo' })).toBe('iPhone 13 · Mystic Foo');
   });
   it('returns remaining parts when model is blank', () => {
     expect(formatDeviceTitle({ model: ' ', storage: '128GB', color: null })).toBe('128GB');

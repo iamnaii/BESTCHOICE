@@ -905,7 +905,7 @@ describe('POSPage — each fact once (spec 4.1 · 4.5 · 4.7 · 4.8)', () => {
     await selectCustomer();
     await userEvent.click(saveButton());
     const dialog = screen.getByRole('dialog', { name: 'ตรวจรายการก่อนบันทึก' });
-    expect(within(dialog).getByText('iPhone 15 · 128GB · Black')).toBeVisible();
+    expect(within(dialog).getByText('iPhone 15 · 128GB · Black (สีดำ)')).toBeVisible();
     expect(within(dialog).getByText('IMEI: TEST-IMEI')).toBeVisible();
     expect(within(dialog).getByText('เครื่องไทย · ประกันร้าน 60 วัน')).toBeVisible();
     expect(dialog).not.toHaveTextContent('เงื่อนไขประกันทดสอบ');

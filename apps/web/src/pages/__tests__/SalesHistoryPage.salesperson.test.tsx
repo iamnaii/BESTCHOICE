@@ -21,7 +21,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 
 const salespersons = [
   { id: 'sp-1', name: 'สมชาย ขายดี' },
-  { id: 'sp-2', name: 'สมหญิง ขายเก่ง' },
+  { id: 'sp-2', name: 'สมหญิง ขายเก่ง', nickname: 'หญิง' },
 ];
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -89,9 +89,9 @@ describe('SalesHistoryPage — พนักงานขาย (Combobox)', () =>
     expect(trigger).toHaveTextContent('ทุกพนักงาน');
 
     await openCombobox(user, 'พนักงานขาย');
-    await user.click(await screen.findByRole('option', { name: 'สมหญิง ขายเก่ง' }));
+    await user.click(await screen.findByRole('option', { name: 'สมหญิง ขายเก่ง (หญิง)' }));
     await waitFor(() => expect(listUrls().at(-1)).toMatch(/[?&]salespersonId=sp-2(&|$)/));
-    expect(trigger).toHaveTextContent('สมหญิง ขายเก่ง');
+    expect(trigger).toHaveTextContent('สมหญิง ขายเก่ง (หญิง)');
 
     await pickComboOption(user, 'พนักงานขาย', 'ทุกพนักงาน');
     await waitFor(() => expect(listUrls().at(-1)).not.toMatch(/salespersonId=/));

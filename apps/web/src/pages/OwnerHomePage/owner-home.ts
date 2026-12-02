@@ -7,6 +7,7 @@ import {
   type OwnerPeriod,
   type OwnerProfitWindow,
   type OwnerSection,
+  staffDisplayName,
 } from '@installment/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLayout } from '@/components/layout/LayoutContext';
@@ -113,7 +114,11 @@ export function unattributedDeviceCount(legacy?: LegacyHistory) {
     return counts.previousMonth!;
   return Math.max(0, ...marked.map((period) => counts[period] ?? 0));
 }
-/** The API names old-system salespeople `tooltify:<name>`. */
-export function employeeLabel(employee: { id: string; name: string }) {
-  return employee.id.startsWith('tooltify:') ? employee.name + ' · ระบบเก่า' : employee.name;
+/**
+ * The API names old-system salespeople `tooltify:<name>` (copied name, no nickname). Staff in this
+ * system show "ชื่อ นามสกุล (ชื่อเล่น)" (owner decision 2 Dec 2026).
+ */
+export function employeeLabel(employee: { id: string; name: string; nickname?: string | null }) {
+  const name = staffDisplayName(employee);
+  return employee.id.startsWith('tooltify:') ? name + ' · ระบบเก่า' : name;
 }

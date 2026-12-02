@@ -1,5 +1,6 @@
 import { getReportDateRange } from '@/lib/date';
 import { useAuth } from '@/contexts/AuthContext';
+import { staffDisplayName } from '@installment/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useUiFlags } from '@/hooks/useUiFlags';
@@ -177,7 +178,7 @@ export default function ManagementDashboard() {
     <div className="flex flex-col gap-5 lg:gap-7.5">
       <PageHeader
         title="แดชบอร์ด"
-        subtitle={`สวัสดี ${user?.name} — ${subtitle[role || ''] || 'ภาพรวมระบบ'}`}
+        subtitle={`สวัสดี ${staffDisplayName(user)} — ${subtitle[role || ''] || 'ภาพรวมระบบ'}`}
         action={
           <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground bg-muted border border-border rounded-lg px-3 py-2">
             <span className="size-2 rounded-full bg-success animate-pulse inline-block" />

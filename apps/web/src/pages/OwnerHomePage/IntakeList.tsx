@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router';
-import type { OwnerHomeIntake } from '@installment/shared';
+import { colorDisplayName, type OwnerHomeIntake } from '@installment/shared';
 import { ArrowUpRight, PackageCheck } from '@/lib/icons';
 import { timeHHMM } from '@/pages/ShopHomePage/format';
 import { amount } from './owner-home';
@@ -225,7 +225,7 @@ export function IntakeList({
                         )}
                       </th>
                       <td className="px-3 py-2 tabular-nums">{row.storage || 'ไม่ระบุ'}</td>
-                      <td className="px-3 py-2">{row.color || 'ไม่ระบุ'}</td>
+                      <td className="px-3 py-2 leading-snug">{colorDisplayName(row.color) || 'ไม่ระบุ'}</td>
                       <td className="px-3 py-2">
                         <p>{row.branchName}</p>
                         <time

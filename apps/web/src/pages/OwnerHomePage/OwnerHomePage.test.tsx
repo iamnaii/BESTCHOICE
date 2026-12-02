@@ -82,7 +82,7 @@ const intake: OwnerHomeIntake = {
     brand: 'ทดสอบ',
     model: 'โทรศัพท์',
     storage: '128GB',
-    color: 'ดำ',
+    color: i === 0 ? 'Sierra Blue' : 'ดำ',
     unitCost: 100,
     supplierId: 'test',
     supplierName: 'ร้านทดสอบ',
@@ -115,7 +115,7 @@ const home: OwnerHomeResponse = {
       units: 1,
       employees: [{ id: 'staff', name: 'พนักงานทดสอบ', amount: 12000, units: 1 }],
       employeesByPeriod: {
-        today: [{ id: 'staff', name: 'พนักงานทดสอบ', amount: 12000, units: 1 }],
+        today: [{ id: 'staff', name: 'พนักงานทดสอบ', nickname: 'ต้น', amount: 12000, units: 1 }],
         monthToDate: [{ id: 'staff', name: 'พนักงานทดสอบ', amount: 84000, units: 7 }],
         previousToDate: [],
         previousMonth: [{ id: 'staff', name: 'พนักงานทดสอบ', amount: 93000, units: 25 }],
@@ -179,7 +179,7 @@ describe('ภาพรวมเจ้าของ', () => {
     expect(screen.getByText('รอตรวจยอดระหว่าง SHOP กับ FINANCE')).toBeInTheDocument();
     const staff = within(screen.getByRole('table', { name: 'ยอดขายรายพนักงาน' }));
     const today = within(staff.getByRole('rowgroup', { name: 'วันนี้' }));
-    expect(today.getByRole('row', { name: 'พนักงานทดสอบ 1 12,000' })).toBeVisible();
+    expect(today.getByRole('row', { name: 'พนักงานทดสอบ (ต้น) 1 12,000' })).toBeVisible();
     for (const [period, total] of [
       ['วันนี้', 'รวม 1 12,000'],
       ['เดือนนี้ถึงวันนี้', 'รวม 7 84,000'],
@@ -215,6 +215,7 @@ describe('ภาพรวมเจ้าของ', () => {
     expect(devices.getAllByRole('rowheader')).toHaveLength(5);
     const device = within(devices.getByRole('link', { name: 'GR-0' }).closest('tr')!);
     expect(device.getByText('ทดสอบ โทรศัพท์')).toBeVisible();
+    expect(device.getByText('Sierra Blue (สีฟ้า)')).toBeVisible();
     expect(device.getByText('ร้านทดสอบ')).toBeVisible();
     expect(device.getByText('100 บาท')).toBeVisible();
     const more = new URL(
@@ -484,7 +485,7 @@ describe('ภาพรวมเจ้าของ', () => {
     ).toBeVisible();
     expect(
       within(staff.getByRole('rowgroup', { name: 'วันนี้' })).getByRole('row', {
-        name: 'พนักงานทดสอบ 1 12,000',
+        name: 'พนักงานทดสอบ (ต้น) 1 12,000',
       }),
     ).toBeVisible();
   });

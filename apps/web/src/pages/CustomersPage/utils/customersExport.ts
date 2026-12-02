@@ -9,6 +9,7 @@ import {
 } from '@/lib/fetch-export-pages';
 import { exportToExcel, type ExcelColumn } from '@/utils/excel.util';
 import { formatDateShort } from '@/utils/formatters';
+import { staffDisplayName } from '@installment/shared';
 import { getStatusBadgeProps } from '@/lib/status-badges';
 import { TIER_LABELS } from '@/types/customer-tier';
 import { PROSPECT_CREDIT_MAP, prospectCreditStatus } from '../components/creditStageLabels';
@@ -59,7 +60,7 @@ function prospectColumns({ isOwnerOrManager }: ExportRoleFlags): ExcelColumn[] {
     { header: 'สถานะเครดิต', key: 'credit', width: 16 },
     { header: 'คะแนนเครดิต', key: 'creditScore', width: 12 },
     { header: 'ติดต่อล่าสุด', key: 'lastContact', width: 18 },
-    { header: 'ผู้ดูแล', key: 'assignee', width: 18 },
+    { header: 'ผู้ดูแล', key: 'assignee', width: 24 },
     { header: 'เพิ่มเมื่อ', key: 'createdAt', width: 14 },
     { header: 'ช่องทางแชท', key: 'chat', width: 18 },
     { header: 'ข้อมูล ณ (เวลาไทย)', key: 'fetchedAt', width: 24 },
@@ -134,7 +135,7 @@ export async function exportCustomers({
             credit: getStatusBadgeProps(prospectCreditStatus(p) ?? '', PROSPECT_CREDIT_MAP).label,
             creditScore: p.latestCreditScore != null ? `${p.latestCreditScore}/100` : '-',
             lastContact: p.lastContactAt ? formatDateShort(p.lastContactAt) : '-',
-            assignee: p.assignedTo?.name ?? '-',
+            assignee: staffDisplayName(p.assignedTo) || '-',
             createdAt: formatDateShort(p.createdAt),
             chat: p.chatRooms?.length ? p.chatRooms.map((r) => r.logo).join(', ') : '-',
             fetchedAt,

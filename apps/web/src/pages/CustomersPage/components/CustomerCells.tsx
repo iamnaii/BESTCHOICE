@@ -16,6 +16,7 @@ import { isOverdue, waitedDays, waitLabel } from '@/lib/credit-queue';
 import { formatDateShort } from '@/utils/formatters';
 import { formatNationalId, maskNationalId } from '@/utils/mask.util';
 import { cn } from '@/lib/utils';
+import { staffDisplayName } from '@installment/shared';
 import type {
   AnyCustomerRow,
   CustomerChatRoom,
@@ -511,11 +512,22 @@ export function LastContactCell({ at }: { at: string | null }) {
 
 // ─── ผู้ดูแล ──────────────────────────────────────────────────────────────────
 
-export function AssigneeCell({ assignedTo }: { assignedTo: { id: string; name: string } | null }) {
+/**
+ * คอลัมน์แคบ (86px วัดไว้สำหรับชื่อต้น) — บนจอแสดง "ชื่อต้น (ชื่อเล่น)" ให้ชื่อเล่นไม่ถูกตัดหาย ·
+ * ชื่อเต็ม "ชื่อ นามสกุล (ชื่อเล่น)" อยู่ใน title และไฟล์ Excel (คำตัดสินเจ้าของ 2 ธ.ค. 2569)
+ */
+export function AssigneeCell({
+  assignedTo,
+}: {
+  assignedTo: { id: string; name: string; nickname?: string | null } | null;
+}) {
   if (!assignedTo) return <Dash />;
+  const firstName = assignedTo.name.trim().split(/\s+/)[0] ?? '';
   return (
-    <span className="flex w-full min-w-0 items-center gap-1.5" title={assignedTo.name}>
-      <span className="min-w-0 truncate">{assignedTo.name.split(' ')[0]}</span>
+    <span className="flex w-full min-w-0 items-center gap-1.5" title={staffDisplayName(assignedTo)}>
+      <span className="min-w-0 truncate">
+        {staffDisplayName({ name: firstName, nickname: assignedTo.nickname })}
+      </span>
     </span>
   );
 }

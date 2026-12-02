@@ -117,7 +117,7 @@ export interface UseCustomersQueryResult {
   hasActiveFilters: boolean;
   branches: { id: string; name: string }[];
   canFilterBranch: boolean;
-  staff: { id: string; name: string }[];
+  staff: { id: string; name: string; nickname?: string | null }[];
   customerResult?: CustomerListResponse;
   prospectResult?: ProspectListResponse;
   summary?: CustomerTabSummary | ProspectTabSummary;
@@ -358,7 +358,7 @@ export function useCustomersQuery(): UseCustomersQueryResult {
    * (users.controller.ts:61-62) ⇒ บทบาทอื่นได้เฉพาะตัวเลือก "ทุกคน / ยังไม่มีผู้ดูแล"
    * ซึ่งยังกรองได้จริงเพราะ sentinel `unassigned` ไม่ต้องมีรายชื่อ
    */
-  const staffQuery = useQuery<{ id: string; name: string }[]>({
+  const staffQuery = useQuery<{ id: string; name: string; nickname?: string | null }[]>({
     queryKey: ['users', 'staff-filter'],
     queryFn: async () => {
       const { data } = await api.get('/users', { params: { limit: 200 } });

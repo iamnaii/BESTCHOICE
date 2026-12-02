@@ -2,6 +2,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import DataTable from '@/components/ui/DataTable';
 import { contractStatusMap, getStatusBadgeProps } from '@/lib/status-badges';
+import { staffDisplayName } from '@installment/shared';
 import { formatDateTime } from '@/utils/formatters';
 import type { AuditLog, CustomerDetail } from '../types';
 
@@ -61,7 +62,7 @@ export default function ContractsTab({ customer, isOwner, activityLogs }: Contra
                             {formatDateTime(log.createdAt)}
                           </span>
                         </div>
-                        <div className="text-sm text-foreground">โดย: {log.user.name}</div>
+                        <div className="text-sm leading-snug text-foreground">โดย: {staffDisplayName(log.user)}</div>
                       </div>
                     </div>
                   </div>

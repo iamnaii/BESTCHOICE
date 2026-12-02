@@ -55,5 +55,6 @@ export function projectSaleForActor<T extends {
     receiptToken?: unknown;
     receiptTokenExpiresAt?: unknown;
   };
-  return { ...safeSale, earnedAmount, ...(actor.role === 'OWNER' ? { pendingTransfer, giftCostSnapshot, profit, costPriceSnapshot: costSnapshot?.mainProductCost ?? null } : currentDomainAccess() ? { costPriceSnapshot: null } : {}), customer, product: actor.role === 'OWNER' ? sale.product : productWithoutCost };
+  const staffFields: { costPriceSnapshot?: null } = currentDomainAccess() ? { costPriceSnapshot: null } : {};
+  return { ...safeSale, earnedAmount, ...(actor.role === 'OWNER' ? { pendingTransfer, giftCostSnapshot, profit, costPriceSnapshot: costSnapshot?.mainProductCost ?? null } : staffFields), customer, product: actor.role === 'OWNER' ? sale.product : productWithoutCost };
 }

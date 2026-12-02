@@ -353,16 +353,17 @@ describe('AfterSalesQueryService — branch scoping + summary money gate', () =>
         photoKeys: [],
         purchasePhotoKeys: [],
       });
-      prisma.user.findMany.mockResolvedValue([{ id: 'user-9', name: 'พนักงาน ทดสอบ' }]);
+      prisma.user.findMany.mockResolvedValue([{ id: 'user-9', name: 'พนักงาน ทดสอบ', nickname: 'ต้น' }]);
 
       const result = await svc.getCase('as-a', owner);
 
       expect(prisma.user.findMany).toHaveBeenCalledWith({
         where: { id: { in: ['user-9'] } },
-        select: { id: true, name: true },
+        select: { id: true, name: true, nickname: true },
       });
-      expect(result.timeline[0]).toMatchObject({ kind: 'RECEIVED', actorName: 'พนักงาน ทดสอบ' });
-      expect(result.timeline[1]).toMatchObject({ kind: 'OUTCOME_SET', actorName: 'พนักงาน ทดสอบ' });
+      // ชื่อบนไทม์ไลน์ = "ชื่อ นามสกุล (ชื่อเล่น)" (คำตัดสินเจ้าของ 2 ธ.ค. 2569)
+      expect(result.timeline[0]).toMatchObject({ kind: 'RECEIVED', actorName: 'พนักงาน ทดสอบ (ต้น)' });
+      expect(result.timeline[1]).toMatchObject({ kind: 'OUTCOME_SET', actorName: 'พนักงาน ทดสอบ (ต้น)' });
     });
   });
 
@@ -482,7 +483,7 @@ describe('AfterSalesQueryService — branch scoping + summary money gate', () =>
         },
         replacementContract: null,
         sale: null, // PR 5 — เคสผ่อน (ไม่มี saleId) ไม่มีใบขาย
-        requestedBy: { id: 'u-a', name: 'พนักงาน A' },
+        requestedBy: { id: 'u-a', name: 'พนักงาน A', nickname: null },
       });
       // PR 5 — ไม่มีแถวไหนเป็นเคสขายสด ⇒ ห้ามยิง sale.findMany
       expect(prisma.sale.findMany).not.toHaveBeenCalled();

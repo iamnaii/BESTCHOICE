@@ -1,4 +1,4 @@
-import type { ChatStaffMetrics } from '@installment/shared';
+import { staffDisplayName, type ChatStaffMetrics } from '@installment/shared';
 import { Button } from '@/components/ui/button';
 import { formatMetric } from './analytics-format';
 export default function StaffPerformanceTable({
@@ -30,7 +30,7 @@ export default function StaffPerformanceTable({
               onClick={() => onStaff(row)}
             >
               <span className="min-w-0">
-                <b className="block break-words">{row.name}</b>
+                <b className="block break-words leading-snug">{staffDisplayName(row)}</b>
                 <span className="text-xs text-muted-foreground">
                   ตอบ {row.nResponded} รอบ · วัดเวลาได้ {row.humanSamples} รอบ
                 </span>

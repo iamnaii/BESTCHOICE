@@ -50,6 +50,28 @@ function outcome(overrides: Partial<ScanOutcome>): ScanOutcome {
   };
 }
 
+/** A device with every disclosure field set — the POS row must still show only model/storage/colour/IMEI. */
+const ROW_DEVICE: Product = {
+  ...product,
+  id: 'p-row',
+  model: 'iPhone 15',
+  storage: '128GB',
+  color: 'Black',
+  imeiSerial: 'TEST-IMEI',
+  branch: { id: 'b1', name: 'สาขาทดสอบ' },
+  deviceOrigin: 'THAI',
+  effectiveShopWarrantyDays: 60,
+  warrantyTerms: 'เงื่อนไขประกันทดสอบ',
+};
+
+function expectNoExtras() {
+  expect(screen.queryByText(/สาขาทดสอบ/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/ประกันร้าน/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/เงื่อนไขประกันทดสอบ/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/19,900/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/ราคาเงินสด/)).not.toBeInTheDocument();
+}
+
 const BOOKED = outcome({
   code: '358504126918951',
   reason: 'BOOKED',
@@ -59,7 +81,13 @@ const BOOKED = outcome({
 });
 
 /** หน้าขายจริงเก็บ selectedProduct ไว้ข้างนอก — harness ทำแบบเดียวกันเพื่อให้สาขา "เลือกแล้ว" render ได้ */
-function Harness({ onSelectProduct }: { onSelectProduct: (p: Product) => void }) {
+function Harness({
+  onSelectProduct,
+  showBranch,
+}: {
+  onSelectProduct: (p: Product) => void;
+  showBranch: boolean;
+}) {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Product | null>(null);
   return (
@@ -74,17 +102,18 @@ function Harness({ onSelectProduct }: { onSelectProduct: (p: Product) => void })
       }}
       onClearProduct={() => setSelected(null)}
       bundleProductIds={[]}
+      showBranch={showBranch}
     />
   );
 }
 
-function renderSearch() {
+function renderSearch({ showBranch = false }: { showBranch?: boolean } = {}) {
   const onSelectProduct = vi.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <Harness onSelectProduct={onSelectProduct} />
+        <Harness onSelectProduct={onSelectProduct} showBranch={showBranch} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -129,12 +158,14 @@ describe('ProductSearch — ยิง QR / IMEI แล้วกด Enter', () =>
     const onSelectProduct = renderSearch();
     if (search) fireEvent.change(input(), { target: { value: search } });
 
-    const phone = await screen.findByRole('button', { name: new RegExp(`IMEI: ${CODE}`) });
-    expect(screen.getByRole('button', { name: /IMEI: TABLET-15/ })).toBeVisible();
-    expect(screen.queryByText('Apple iPhone 15, iPhone 15 Pro, iPad Air')).not.toBeInTheDocument();
-    fireEvent.click(phone);
-    expect(onSelectProduct).toHaveBeenCalledWith(product);
-  });
+      const phone = await screen.findByRole('button', { name: new RegExp(`IMEI: ${CODE}`) });
+      expect(screen.getByRole('button', { name: /IMEI: TABLET-15/ })).toBeVisible();
+      // Accessory rows would be titled by their model list — none of them is offered.
+      expect(screen.queryByText('iPhone 15, iPhone 15 Pro, iPad Air')).not.toBeInTheDocument();
+      fireEvent.click(phone);
+      expect(onSelectProduct).toHaveBeenCalledWith(product);
+    },
+  );
 
   it('ยิงเจอเครื่องพร้อมขาย → เลือกให้ทันที + แถบเขียวบอกว่ายิงแล้วพร้อม IMEI', async () => {
     const onSelectProduct = renderSearch();
@@ -214,11 +245,23 @@ describe('ProductSearch — ยิง QR / IMEI แล้วกด Enter', () =>
     typeAndEnter('358504126918951');
     await screen.findByRole('alert');
 
-    fireEvent.click(await screen.findByRole('button', { name: /Apple iPhone 15/ }));
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`IMEI: ${CODE}`) }));
 
     expect(onSelectProduct).toHaveBeenCalledWith(product);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('ยิงเจอเครื่อง → แถวที่เลือกใช้รูปแบบ รุ่น · ความจุ · สี / IMEI ไม่มีป้ายราคา', async () => {
+    scanResponse = async () => ({ data: outcome({ product: ROW_DEVICE }) });
+    renderSearch();
+
+    typeAndEnter(CODE);
+
+    await screen.findByRole('status');
+    expect(screen.getByText('iPhone 15 · 128GB · Black')).toBeVisible();
+    expect(screen.getByText('IMEI: TEST-IMEI')).toBeVisible();
+    expectNoExtras();
   });
 
   it('ระหว่างรอผล Enter ซ้ำไม่ยิงซ้ำ', async () => {
@@ -233,5 +276,53 @@ describe('ProductSearch — ยิง QR / IMEI แล้วกด Enter', () =>
     expect(scanCalls()).toHaveLength(1);
     resolve({ data: outcome({}) });
     await screen.findByRole('status');
+  });
+});
+
+describe('ProductSearch — แถวสินค้า: รุ่น · ความจุ · สี / IMEI (spec 4.3)', () => {
+  it('หัวการ์ดคือ "1. สินค้า"', () => {
+    renderSearch();
+    expect(screen.getByText('1. สินค้า')).toBeVisible();
+  });
+
+  it('แถวในรายการแสดงแค่ รุ่น · ความจุ · สี และ IMEI — ไม่มีสาขา ประกัน หรือราคา', async () => {
+    listRows = [ROW_DEVICE];
+    renderSearch();
+
+    const row = await screen.findByRole('button', { name: /IMEI: TEST-IMEI/ });
+    expect(row).toHaveTextContent('iPhone 15 · 128GB · Black');
+    expect(screen.getByText('iPhone 15 · 128GB · Black')).toBeVisible();
+    expect(screen.getByText('IMEI: TEST-IMEI')).toBeVisible();
+    expectNoExtras();
+  });
+
+  it('showBranch → บรรทัดรหัสต่อท้ายด้วยชื่อสาขา ทั้งในรายการและแถวที่เลือก', async () => {
+    listRows = [ROW_DEVICE];
+    renderSearch({ showBranch: true });
+
+    fireEvent.click(await screen.findByText('IMEI: TEST-IMEI · สาขาทดสอบ'));
+
+    expect(screen.getByText('iPhone 15 · 128GB · Black')).toBeVisible();
+    expect(screen.getByText('IMEI: TEST-IMEI · สาขาทดสอบ')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'เปลี่ยน' })).toBeVisible();
+  });
+
+  it('แถวหลังเลือกแล้วใช้รูปแบบเดียวกัน ไม่มีป้ายราคา', async () => {
+    listRows = [ROW_DEVICE];
+    renderSearch();
+
+    fireEvent.click(await screen.findByRole('button', { name: /IMEI: TEST-IMEI/ }));
+
+    expect(screen.queryByLabelText('ค้นหาสินค้า รุ่น หรือ IMEI')).not.toBeInTheDocument();
+    expect(screen.getByText('iPhone 15 · 128GB · Black')).toBeVisible();
+    expect(screen.getByText('IMEI: TEST-IMEI')).toBeVisible();
+    expectNoExtras();
+  });
+
+  it('ไม่มี IMEI → ใช้รหัสสินค้าเดิม', async () => {
+    listRows = [{ ...ROW_DEVICE, imeiSerial: null, legacyProductCode: 'OLD-001' }];
+    renderSearch();
+
+    expect(await screen.findByText('รหัส: OLD-001')).toBeVisible();
   });
 });

@@ -3,7 +3,7 @@ import { loginViaAPI } from './helpers/auth';
 import { gotoWithRetry } from './helpers/navigation';
 
 /* ================================================================
-   POS - ขายสินค้า  (/pos)
+   ขายสินค้า (POS)  (/pos)
    ================================================================ */
 test.describe('POS ขายสินค้า', () => {
   test.beforeEach(async ({ page }) => {
@@ -13,7 +13,9 @@ test.describe('POS ขายสินค้า', () => {
   test('should load POS page with heading', async ({ page }) => {
     const ok = await gotoWithRetry(page, '/pos');
     if (!ok) return; // app error — skip
-    await expect(page.getByText('POS').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { level: 1, name: 'ขายสินค้า' })).toBeVisible({
+      timeout: 15000,
+    });
   });
 
   test('should display sale type options (CASH / EXTERNAL_FINANCE)', async ({ page }) => {

@@ -44,6 +44,13 @@ import {
 } from '../../utils/product-finance-price.util';
 import { isAccessoryProductCode } from '../../utils/accessory-type.util';
 import { findAccessoryGroupWhere, findStockGroups, StockListFilters } from './products-stock-groups';
+import {
+  attachCompatibleGroups,
+  CompatibleCandidate,
+  CompatibleGroup,
+  CompatibleKind,
+  groupCompatibleAccessories,
+} from './products-compatible-kinds';
 
 /** One accessory SKU as the PO picker sees it (see findAccessorySkus). */
 export interface AccessorySku {
@@ -126,6 +133,9 @@ export class ProductsService {
   }
 
   private async findAllRows(filters: StockListFilters) {
+    if (filters.groupCompatible && !filters.compatibleWithProductId) {
+      throw new BadRequestException('การรวมของแถมต้องระบุสินค้าหลัก');
+    }
     if (filters.compatibleWithProductId && (filters.groupAccessories || filters.accessoryGroupId || filters.sortBy)) {
       throw new BadRequestException('ตัวกรองของแถมใช้กับรายการสินค้าแต่ละชิ้นเท่านั้น');
     }
@@ -178,6 +188,8 @@ export class ProductsService {
     const page = Math.max(1, filters.page || 1);
     const limit = Math.min(100, Math.max(1, filters.limit || 50));
     let compatibleTotal: number | undefined;
+    // Set only when groupCompatible: this page's kinds, in display order.
+    let compatibleKinds: CompatibleKind[] | undefined;
 
     if (filters.compatibleWithProductId) {
       const device = await this.prisma.product.findFirst({
@@ -187,26 +199,53 @@ export class ProductsService {
       if (!device) throw new NotFoundException('ไม่พบสินค้าหลักในสาขานี้');
       // Filter compatibility BEFORE pagination; ten unrelated units must not hide a matching film.
       Object.assign(where, { category: 'ACCESSORY', status: 'IN_STOCK', branchId: device.branchId });
+      // The POS quick picks hand out the oldest unit of a kind and never send a damage acknowledgement
+      // for freebies — a previously damaged unit would fail every save and be picked again.
+      if (filters.groupCompatible) where.wasPreviouslyDamaged = false;
       // Scan bounded batches and retain only this page's IDs, even for large inventories.
       const pageIds: string[] = [];
       const offset = (page - 1) * limit;
+      // groupCompatible keeps every compatible unit (bounded by one branch's accessory stock)
+      // and paginates over kinds afterwards; otherwise paginate over units as before.
+      const compatibleUnits: CompatibleCandidate[] = [];
       compatibleTotal = 0;
       let cursor: string | undefined;
       for (;;) {
         const candidates = await this.prisma.product.findMany({
           where,
-          select: { id: true, brand: true, model: true, category: true },
+          select: {
+            id: true,
+            brand: true,
+            model: true,
+            category: true,
+            // kind identity (accessoryGroupWhere) + received order — used only by groupCompatible
+            name: true,
+            accessoryType: true,
+            accessoryBrand: true,
+            color: true,
+            createdAt: true,
+          },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 500,
           ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
         });
         for (const candidate of candidates) {
           if (!isAccessoryCompatible(candidate, device)) continue;
+          if (filters.groupCompatible) {
+            compatibleUnits.push(candidate);
+            continue;
+          }
           if (compatibleTotal >= offset && pageIds.length < limit) pageIds.push(candidate.id);
           compatibleTotal++;
         }
         if (candidates.length < 500) break;
         cursor = candidates[candidates.length - 1].id;
+      }
+      if (filters.groupCompatible) {
+        const kinds = groupCompatibleAccessories(compatibleUnits);
+        compatibleTotal = kinds.length;
+        compatibleKinds = kinds.slice(offset, offset + limit);
+        pageIds.push(...compatibleKinds.map((kind) => kind.representativeId));
       }
       where.id = { in: pageIds };
     }
@@ -222,8 +261,18 @@ export class ProductsService {
       compatibleTotal === undefined ? this.prisma.product.count({ where }) : Promise.resolve(compatibleTotal),
     ]);
 
+    const rows: Array<(typeof data)[number] & { compatibleGroup?: CompatibleGroup }> =
+      compatibleKinds ? attachCompatibleGroups(data, compatibleKinds) : data;
     const defaults = await readStringFlag(this.prisma, SHOP_WARRANTY_DAYS_CONFIG_KEY, '');
-    return paginatedResponse(data.map((p) => ({ ...p, effectiveShopWarrantyDays: resolveShopWarrantyDays(p, defaults) ?? 0 })), total, page, limit);
+    return paginatedResponse(
+      rows.map((p) => ({
+        ...p,
+        effectiveShopWarrantyDays: resolveShopWarrantyDays(p, defaults) ?? 0,
+      })),
+      total,
+      page,
+      limit,
+    );
   }
 
   async findOne(id: string) {

@@ -1,4 +1,5 @@
 import { formatDuration } from '@/lib/format-duration';
+import { staffDisplayName } from '@installment/shared';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -58,7 +59,7 @@ interface PdpaBackfillRun {
   finishedAt: string | null;
   errorMessage: string | null;
   triggeredBy: string;
-  triggeredByUser: { id: string; name: string } | null;
+  triggeredByUser: { id: string; name: string; nickname?: string | null } | null;
   hostname: string | null;
 }
 
@@ -70,7 +71,7 @@ const STATUS_LABELS: Record<PdpaBackfillRun['status'], { label: string; variant:
 
 function formatTrigger(run: PdpaBackfillRun): string {
   if (run.triggeredBy === 'cli') return 'cli';
-  return run.triggeredByUser?.name || 'manual';
+  return staffDisplayName(run.triggeredByUser) || 'manual';
 }
 
 export function PdpaTab() {

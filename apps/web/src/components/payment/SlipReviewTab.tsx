@@ -215,7 +215,7 @@ export default function SlipReviewTab() {
           { header: 'ชื่อลูกค้า', key: 'customerName', width: 25 },
           { header: 'จำนวนเงิน', key: 'amount', width: 14 },
           { header: 'สถานะ', key: 'status', width: 12 },
-          { header: 'ผู้ตรวจ', key: 'reviewer', width: 20 },
+          { header: 'ผู้ตรวจ', key: 'reviewer', width: 24 },
           { header: 'วันที่ส่ง', key: 'createdAt', width: 18 },
           { header: 'วันที่ตรวจ', key: 'reviewedAt', width: 18 },
           { header: 'หมายเหตุ', key: 'note', width: 30 },

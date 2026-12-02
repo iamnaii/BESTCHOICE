@@ -203,7 +203,7 @@ export default function AuditLogsPage() {
                   await exportToExcel({
                     columns: [
                       { header: 'วันที่', key: 'createdAt', width: 20 },
-                      { header: 'ผู้ใช้', key: 'user', width: 20 },
+                      { header: 'ผู้ใช้', key: 'user', width: 24 },
                       { header: "จัดการ", key: 'action', width: 15 },
                       { header: "รายการ", key: 'entity', width: 15 },
                       { header: 'รายละเอียด', key: 'detail', width: 30 },

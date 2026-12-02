@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const apiGet = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api', () => ({ default: { get: apiGet }, getErrorMessage: (e: unknown) => String(e) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+const exportToExcel = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+vi.mock('@/utils/excel.util', () => ({ exportToExcel }));
 
 import AuditLogsPage from './AuditLogsPage';
 
@@ -64,5 +66,12 @@ describe('AuditLogsPage — ชื่อผู้ใช้ "ชื่อ นา�
       </QueryClientProvider>,
     );
     expect((await screen.findAllByText('สมพร ทดสอบ (พร)')).length).toBeGreaterThan(0);
+
+    // ไฟล์ Excel: คอลัมน์ผู้ใช้กว้าง 24 ให้ "ชื่อ นามสกุล (ชื่อเล่น)" ไม่ล้น
+    fireEvent.click(screen.getByRole('button', { name: /ส่งออก Excel/ }));
+    await waitFor(() => expect(exportToExcel).toHaveBeenCalledTimes(1));
+    const arg = exportToExcel.mock.calls[0][0];
+    expect(arg.columns.find((c: { key: string }) => c.key === 'user')).toMatchObject({ width: 24 });
+    expect(arg.data[0].user).toBe('สมพร ทดสอบ (พร)');
   });
 });

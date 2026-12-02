@@ -88,8 +88,8 @@ describe('PayrollLinesSection — employee link + pre-fill', () => {
     // <button role="combobox"> — narrow by element type.
     await user.click(screen.getAllByRole('combobox').find((el) => el.tagName === 'BUTTON')!);
     await user.type(screen.getByPlaceholderText(/ค้นหาพนักงาน/), 'สมชาย');
-    await waitFor(() => expect(screen.getByText('สมชาย ใจดี')).toBeInTheDocument());
-    await user.click(screen.getByText('สมชาย ใจดี'));
+    await waitFor(() => expect(screen.getByText('สมชาย ใจดี (ชาย)')).toBeInTheDocument());
+    await user.click(screen.getByText('สมชาย ใจดี (ชาย)'));
 
     // base prefilled = 16000; SSO = min(16000*0.05, 875) = 800
     expect(screen.getByDisplayValue('16,000')).toBeInTheDocument();
@@ -111,8 +111,8 @@ describe('PayrollLinesSection — employee link + pre-fill', () => {
     // <button role="combobox"> — narrow by element type.
     await user.click(screen.getAllByRole('combobox').find((el) => el.tagName === 'BUTTON')!);
     await user.type(screen.getByPlaceholderText(/ค้นหาพนักงาน/), 'สมชาย');
-    await waitFor(() => expect(screen.getByText('สมชาย ใจดี')).toBeInTheDocument());
-    await user.click(screen.getByText('สมชาย ใจดี'));
+    await waitFor(() => expect(screen.getByText('สมชาย ใจดี (ชาย)')).toBeInTheDocument());
+    await user.click(screen.getByText('สมชาย ใจดี (ชาย)'));
 
     expect(screen.getByDisplayValue('16,000')).toBeInTheDocument();
     // SSO stays 0 (its input still shows 0)
@@ -207,9 +207,11 @@ describe('PayrollLinesSection — Payroll D4 system rows', () => {
     );
     await user.click(screen.getAllByRole('combobox').find((el) => el.tagName === 'BUTTON')!);
     await user.type(screen.getByPlaceholderText(/ค้นหาพนักงาน/), 'สมชาย');
-    await user.click(await screen.findByText('สมชาย ใจดี'));
+    await user.click(await screen.findByText('สมชาย ใจดี (ชาย)'));
     const line = (onValue.mock.calls.at(-1)![0] as PayrollFormFields).lines[0];
     expect(line.userId).toBe('u1');
+    // รายการเลือกแสดง "ชื่อ (ชื่อเล่น)" แต่ใบเงินเดือนบันทึกชื่อจริงตามกฎหมาย
+    expect(line.employeeName).toBe('สมชาย ใจดี');
     expect(line.systemIncome).toEqual([]);
     expect(line.systemNotes).toBeNull();
   });
@@ -236,7 +238,7 @@ describe('PayrollLinesSection — Payroll D4 system rows', () => {
     );
     await user.click(screen.getAllByRole('combobox').find((el) => el.tagName === 'BUTTON')!);
     await user.type(screen.getByPlaceholderText(/ค้นหาพนักงาน/), 'สมชาย');
-    await user.click(await screen.findByText('สมชาย ใจดี'));
+    await user.click(await screen.findByText('สมชาย ใจดี (ชาย)'));
     const line = (onValue.mock.calls.at(-1)![0] as PayrollFormFields).lines[0];
     expect(line.systemDeductions).toEqual([]);
     expect(line.commissionItems).toEqual([]);

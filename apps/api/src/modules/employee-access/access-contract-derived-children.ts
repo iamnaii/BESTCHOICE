@@ -86,7 +86,7 @@ export async function derivedLabels(
   );
   const staffWhere = await lockContractStaffSources(plan, staffIds);
   const staffRows = staffIds.length
-    ? await db.user.findMany({ where: staffWhere, select: { id: true, name: true } })
+    ? await db.user.findMany({ where: staffWhere, select: { id: true, name: true, nickname: true } })
     : [];
   return {
     customers: customerMap,

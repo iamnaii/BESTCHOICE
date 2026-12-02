@@ -1457,19 +1457,19 @@ export class ContractPaymentService {
         customer: true,
         product: { include: { prices: true } },
         branch: { select: { id: true, name: true } },
-        salesperson: { select: { id: true, name: true } },
-        reviewedBy: { select: { id: true, name: true } },
+        salesperson: { select: { id: true, name: true, nickname: true } },
+        reviewedBy: { select: { id: true, name: true, nickname: true } },
         interestConfig: true,
         payments: { where: { deletedAt: null }, orderBy: { installmentNo: 'asc' } },
         signatures: true,
         eDocuments: true,
         contractDocuments: {
           orderBy: { createdAt: 'desc' },
-          include: { uploadedBy: { select: { id: true, name: true } } },
+          include: { uploadedBy: { select: { id: true, name: true, nickname: true } } },
         },
         creditCheck: {
           include: {
-            checkedBy: { select: { id: true, name: true } },
+            checkedBy: { select: { id: true, name: true, nickname: true } },
           },
         },
       },

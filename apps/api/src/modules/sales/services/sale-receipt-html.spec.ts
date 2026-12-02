@@ -352,6 +352,22 @@ describe('buildSaleReceiptHtml', () => {
     expect(without).not.toContain('ระยะเวลารับประกัน');
   });
 
+  it('prints the seller as "ชื่อ นามสกุล (ชื่อเล่น)" but keeps the raw name in the signature space (2 ธ.ค. 2569)', () => {
+    const sale = cashSale({ salesperson: { name: 'สมชาย ใจดี', nickname: 'ต้น' } });
+    const model = toSaleReceiptModel(sale, ctx);
+    expect(model.salespersonName).toBe('สมชาย ใจดี (ต้น)');
+    expect(model.salespersonSignName).toBe('สมชาย ใจดี');
+    const html = buildSaleReceiptHtml(model, fontCss);
+    expect(html).toContain('<span>พนักงานขาย</span><span>สมชาย ใจดี (ต้น)</span>');
+    expect(html).toContain('<div class="sign-space">สมชาย ใจดี</div><strong>สมชาย ใจดี (ต้น)</strong>');
+  });
+
+  it('keeps the plain name when the seller has no nickname', () => {
+    const model = toSaleReceiptModel(cashSale({ salesperson: { name: 'สมชาย ใจดี', nickname: null } }), ctx);
+    expect(model.salespersonName).toBe('สมชาย ใจดี');
+    expect(model.salespersonSignName).toBe('สมชาย ใจดี');
+  });
+
   it('escapes customer and product text', () => {
     const sale = cashSale({ customer: { name: 'A&B <x>', phone: '0', legacyMemberCode: null } });
     const html = buildSaleReceiptHtml(toSaleReceiptModel(sale, ctx), fontCss);

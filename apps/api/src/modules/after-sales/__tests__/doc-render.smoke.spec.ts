@@ -28,8 +28,10 @@ const extreme: DocSource = {
   branchName: 'สาขาลพบุรี (ถนนนารายณ์มหาราช)',
   receivedAt: new Date('2026-09-07T03:12:00.000Z'),
   receivedByName: 'สุดารัตน์ ทดสอบระบบ',
+  receivedBySignName: 'สุดารัตน์ ทดสอบระบบ',
   printedAt: new Date('2026-09-07T03:14:00.000Z'),
   printedByName: 'สุดารัตน์ ทดสอบระบบ',
+  printedBySignName: 'สุดารัตน์ ทดสอบระบบ',
   customerName: 'นางสาวสมหญิงประเสริฐศักดิ์ ใจดีมีทรัพย์สมบูรณ์',
   customerPhone: '0812344412',
   lineLinked: true,
@@ -94,7 +96,9 @@ const realistic: DocSource = {
   customerName: 'สมชาย ใจดี',
   branchName: 'ลพบุรี',
   receivedByName: 'สุดา',
+  receivedBySignName: 'สุดา',
   printedByName: 'สุดา',
+  printedBySignName: 'สุดา',
   repair: { ...extreme.repair!, supplierName: 'ศูนย์ iCare ลพบุรี' },
 };
 

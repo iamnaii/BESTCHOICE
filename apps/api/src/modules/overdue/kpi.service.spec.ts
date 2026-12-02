@@ -181,8 +181,8 @@ describe('OverdueKpiService', () => {
 
       expect(result.avgCollectorWorkload).toBe(15); // (10 + 20) / 2
       expect(result.collectorWorkload).toEqual([
-        { userId: 'user-2', name: 'กวาง', count: 20 },
-        { userId: 'user-1', name: 'แนน', count: 10 },
+        { userId: 'user-2', name: 'กวาง', nickname: null, count: 20 },
+        { userId: 'user-1', name: 'แนน', nickname: null, count: 10 },
       ]);
     });
 

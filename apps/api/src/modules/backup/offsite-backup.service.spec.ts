@@ -365,7 +365,7 @@ describe('OffsiteBackupService', () => {
           take: 7,
           orderBy: { startedAt: 'desc' },
           include: expect.objectContaining({
-            triggeredByUser: { select: { id: true, name: true, email: true } },
+            triggeredByUser: { select: { id: true, name: true, nickname: true, email: true } },
           }),
         }),
       );

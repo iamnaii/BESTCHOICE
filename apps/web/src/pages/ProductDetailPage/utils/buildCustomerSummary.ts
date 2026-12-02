@@ -1,7 +1,6 @@
 export { formatBahtPlain as formatBaht } from '@installment/shared';
 import { SHOP_BASE_URL } from '@/lib/env';
-import { IPHONE_COLORS } from '@/components/product/VariantSelector';
-import { formatRateLine, formatBahtPlain as formatBaht } from '@installment/shared';
+import { colorDisplayName, formatRateLine, formatBahtPlain as formatBaht } from '@installment/shared';
 
 export { computeDefaultBcInstallment } from '@installment/shared';
 export type { BcConfigJson, DefaultInstallment } from '@installment/shared';
@@ -50,16 +49,12 @@ function nonEmpty(value: string | null | undefined): string | null {
 }
 
 /**
- * product.color เก็บค่าอังกฤษดิบ (เช่น 'Natural Titanium' — ดู VariantSelector.tsx
- * IPHONE_COLORS ที่ value=อังกฤษ/label=ไทย). ถ้า map ได้ ใช้ label ไทยพร้อมคำ "สี" นำ
- * (ตรงกับที่พนักงานเห็นในตัวเลือกสี). ถ้า map ไม่ได้ (สีที่พิมพ์เองแบบ custom) fallback
- * เป็นค่าดิบ **ไม่มี** คำว่า "สี" นำ — ตรงกับที่หน้าร้านจริงโชว์ (เช่น "…256GB Natural Titanium").
+ * product.color เก็บค่าอังกฤษดิบ (เช่น 'Natural Titanium') → "Natural Titanium (สีไทเทเนียม)"
+ * ผ่าน `colorDisplayName` ตารางกลางตัวเดียว (คำตัดสินเจ้าของ 2 ธ.ค. 2569) · ค่าไทยอยู่แล้ว
+ * ("สีดำ") แสดงตามเดิม · สีอังกฤษที่ไม่อยู่ในตาราง (พิมพ์เอง) แสดงค่าดิบ ไม่มีวงเล็บ
  */
 function resolveColorLabel(color: string | null | undefined): string | null {
-  const raw = nonEmpty(color);
-  if (!raw) return null;
-  const match = IPHONE_COLORS.find((c) => c.value === raw);
-  return match ? `สี${match.label}` : raw;
+  return colorDisplayName(nonEmpty(color));
 }
 
 /**

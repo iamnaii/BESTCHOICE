@@ -9,6 +9,7 @@ import {
   ReactNode,
 } from 'react';
 import * as Sentry from '@sentry/react';
+import { staffDisplayName } from '@installment/shared';
 import api, { setAccessToken, cancelPendingRefresh } from '@/lib/api';
 import { setRequestCompany } from '@/lib/company-scope';
 import { currentLocation, isPublicPage } from '@/lib/public-routes';
@@ -16,7 +17,12 @@ import { currentLocation, isPublicPage } from '@/lib/public-routes';
 interface User {
   id: string;
   email: string;
+  /** ชื่อจริงตามทะเบียน (ค่าดิบ) — ใช้หาอักษรย่อ/ค่าที่บันทึก · บนจอใช้ `displayName` */
   name: string;
+  /** ชื่อเล่น — `/auth/me` และ `/auth/login` คืนมาตั้งแต่ 2 ธ.ค. 2569 */
+  nickname?: string | null;
+  /** ชื่อบนจอ "ชื่อ นามสกุล (ชื่อเล่น)" — `staffDisplayName` ตัวเดียว (คำตัดสินเจ้าของ 2 ธ.ค. 2569) */
+  displayName: string;
   role: string;
   branchId: string | null;
   branchName?: string | null;
@@ -111,6 +117,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         id: data.id,
         email: data.email,
         name: data.name,
+        nickname: data.nickname ?? null,
+        displayName: staffDisplayName({ name: data.name, nickname: data.nickname }),
         role: data.role,
         branchId: data.branchId,
         branchName: data.branch?.name || null,
@@ -193,6 +201,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           id: data.user.id,
           email: data.user.email,
           name: data.user.name,
+          nickname: data.user.nickname ?? null,
+          displayName: staffDisplayName({ name: data.user.name, nickname: data.user.nickname }),
           role: data.user.role,
           branchId: data.user.branchId,
           branchName: data.user.branchName ?? data.user.branch?.name ?? null,

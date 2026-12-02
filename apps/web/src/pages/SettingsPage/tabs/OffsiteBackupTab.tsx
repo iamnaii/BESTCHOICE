@@ -1,4 +1,5 @@
 import { formatDuration } from '@/lib/format-duration';
+import { staffDisplayName } from '@installment/shared';
 import InlineHelp from '@/components/ui/InlineHelp';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -21,7 +22,7 @@ interface OffsiteBackupRun {
   totalBytes: number;
   errorMessage: string | null;
   triggeredBy: string;
-  triggeredByUser: { id: string; name: string } | null;
+  triggeredByUser: { id: string; name: string; nickname?: string | null } | null;
   destBucket: string | null;
 }
 
@@ -63,7 +64,7 @@ function formatThaiDateTime(iso: string): string {
 function formatTrigger(run: OffsiteBackupRun): string {
   if (run.triggeredBy === 'cron') return 'cron';
   // W3/C2: prefer joined user name; fall back to category label (no UUID slice).
-  return run.triggeredByUser?.name || 'manual';
+  return staffDisplayName(run.triggeredByUser) || 'manual';
 }
 
 export function OffsiteBackupTab() {

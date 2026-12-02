@@ -13,6 +13,7 @@ import { formatNumber } from '@/utils/formatters';
 import { useCollectionsKpi } from '../hooks/useCollectionsKpi';
 import { useMyTodayKpi } from '../hooks/useMyTodayKpi';
 import { useQueueFilter } from '../hooks/useQueueFilter';
+import { staffDisplayName } from '@installment/shared';
 
 interface Props {
   onSwitchToToday: () => void;
@@ -287,7 +288,7 @@ export default function CollectionsHeader({ onSwitchToToday }: Props) {
                 key={w.userId}
                 className="inline-flex items-center gap-2 rounded-lg border border-border/50 bg-muted/30 px-3 py-1.5"
               >
-                <span className="text-sm font-semibold leading-snug">{w.name}</span>
+                <span className="text-sm font-semibold leading-snug">{staffDisplayName(w)}</span>
                 <span className="text-sm text-muted-foreground leading-snug">·</span>
                 <span className="text-sm font-medium tabular-nums leading-snug">
                   {w.count} ราย

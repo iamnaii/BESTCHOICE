@@ -12,7 +12,7 @@ export interface ServiceRequest {
     id: string;
     status: string;
     assigneeId: string | null;
-    assignee: { name: string } | null;
+    assignee: { name: string; nickname?: string | null } | null;
     dueDate: string | null;
   };
   sourceMessages: { id: string; text: string | null; createdAt: string; role: string }[];

@@ -22,7 +22,7 @@ describe('monthly appointment calendar', () => {
                 id: 'visit',
                 reference: 'BC-1',
                 customer: { id: 'customer', name: 'ลูกค้าตัวอย่าง' },
-                staff: { name: 'ผู้รับนัด' },
+                staff: { name: 'สมพร ทดสอบ', nickname: 'พร' },
                 startsAt: '2026-10-11T11:30:00Z',
                 endsAt: '2026-10-11T12:15:00Z',
                 status: 'BOOKED',
@@ -64,6 +64,8 @@ describe('monthly appointment calendar', () => {
       'href',
       '/appointments?appointmentId=visit&customerId=customer',
     );
+    // ผู้รับนัด = "ชื่อ (ชื่อเล่น)" (2 ธ.ค. 2569)
+    expect(screen.getByText(/ผู้รับนัด สมพร ทดสอบ \(พร\) · BC-1/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'เดือนถัดไป' }));
     expect(onDay).toHaveBeenLastCalledWith('2026-11-01');
   });

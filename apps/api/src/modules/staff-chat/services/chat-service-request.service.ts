@@ -37,7 +37,7 @@ export const serviceRequestTransitions: Record<
   RESOLVED: [],
   CANCELLED: [],
 };
-const include = { todo: { include: { assignee: { select: { id: true, name: true } } } } } as const;
+const include = { todo: { include: { assignee: { select: { id: true, name: true, nickname: true } } } } } as const;
 @Injectable()
 export class ChatServiceRequestService {
   constructor(

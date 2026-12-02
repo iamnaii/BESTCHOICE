@@ -1,3 +1,4 @@
+import { colorDisplayName } from '@installment/shared';
 import ScreenTable from '@/components/ui/ScreenTable';
 import { useState } from 'react';
 import { ArrowLeft, Truck } from '@/lib/icons';
@@ -208,7 +209,7 @@ export function ReceivingSummary({
                       <>
                         <td className={tdCls}>{conditionLabel(first)}</td>
                         <td className={tdCls}>{first.storage || '-'}</td>
-                        <td className={tdCls}>{first.color || '-'}</td>
+                        <td className={tdCls}>{colorDisplayName(first.color) || '-'}</td>
                       </>
                     )}
                     <td className={cn(tdCls, 'font-mono text-[13px] tracking-wide')}>{accessory ? none : first.imeiSerial || dash}</td>

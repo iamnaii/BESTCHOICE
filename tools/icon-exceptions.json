@@ -1892,7 +1892,7 @@
   {
     "path": "apps/web/src/pages/SalesHistoryPage.tsx",
     "kind": "unicode-symbol",
-    "context": "SalesHistoryPage > columns > call useMemo > call [ { key: 'index', label: '#', render: (_s: Sale, _col: unknown, idx?: number) => ( <span className=\"text-xs text-muted-foreground\">{((salesData?.page ?? 1) - 1)… sha256:ee4f5bfd370b366526d6bdc9d6bc471780c964b8a391b53a78fa4f98d77c9bdf > key: 'profit' > render > <span className={`text-sm font-medium ${profit >= 0 ? 'text-success' : 'text-destructive'}`}> > '+'",
+    "context": "SalesHistoryPage > columns > call useMemo > key: 'profit' > render > <span className={`font-semibold ${profit >= 0 ? 'text-success' : 'text-destructive'}`} > > '+'",
     "reason": "Numeric signs within transaction history amounts.",
     "category": "content"
   },
@@ -2074,7 +2074,7 @@
   {
     "path": "apps/web/src/pages/TodosPage/components/TodoKanbanView.tsx",
     "kind": "unicode-symbol",
-    "context": "TodoKanbanView > QueryBoundary > <KanbanBoard columns={columns} canDragCard={t => !['CHAT_HANDOFF', 'CHAT_SERVICE'].includes(t.workKind ?? '')} onCardClick={onCardClick} onCardMove={(id, from, … sha256:7fb2371d444d023ccb437be8e8450e39d7aa921454a0da944a8d2b29a2fbdd09 > @renderCard > div > div > <div className=\"flex flex-wrap items-center gap-1 pl-6\"> > <span className=\"text-2xs text-muted-foreground\"> > +",
+    "context": "TodoKanbanView > QueryBoundary > <KanbanBoard columns={columns} canDragCard={t => !['CHAT_HANDOFF', 'CHAT_SERVICE'].includes(t.workKind ?? '')} onCardClick={onCardClick} onCardMove={(id, from, … sha256:0e43638db43b597232f4ce5c68129828e8776d108460e979cdab19257d038532 > @renderCard > div > div > <div className=\"flex flex-wrap items-center gap-1 pl-6\"> > <span className=\"text-2xs text-muted-foreground\"> > +",
     "reason": "Signed count of additional visible or hidden tags.",
     "category": "content"
   },
@@ -2445,7 +2445,7 @@
   {
     "path": "apps/web/src/pages/assets/AssetAuditPage.tsx",
     "kind": "unicode-symbol",
-    "context": "AssetAuditPage > div > QueryBoundary > Card > CardContent > ul > call filtered.map > li > button > div > <div className=\"flex items-center gap-2 flex-wrap\"> > <span className=\"text-sm\"> > —",
+    "context": "AssetAuditPage > div > QueryBoundary > Card > CardContent > ul > call filtered.map > li > button > div > <div className=\"flex items-center gap-2 flex-wrap\"> > <span className=\"text-sm leading-snug\"> > —",
     "reason": "Punctuation between the audit timestamp and the actor name.",
     "category": "content"
   },
@@ -2634,7 +2634,7 @@
   {
     "path": "apps/web/src/pages/interco/BatchesTab.tsx",
     "kind": "unicode-symbol",
-    "context": "BatchesTab > div > QueryBoundary > Card > CardContent > div > ScreenTable > tbody > call batches.map > <tr key={b.id} className=\"border-t border-border hover:bg-accent/30 cursor-pointer\" onClick={() => onRowClick(b.id)} > > <td className=\"p-3 text-xs text-muted-foreground\"> > '-'",
+    "context": "BatchesTab > div > QueryBoundary > Card > CardContent > div > ScreenTable > tbody > call batches.map > <tr key={b.id} className=\"border-t border-border hover:bg-accent/30 cursor-pointer\" onClick={() => onRowClick(b.id)} > > <td className=\"p-3 text-xs leading-snug text-muted-foreground\"> > '-'",
     "reason": "Placeholder when the settlement batch has no approver name.",
     "category": "content"
   },

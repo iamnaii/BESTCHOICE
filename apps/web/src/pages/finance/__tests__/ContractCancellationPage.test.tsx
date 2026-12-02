@@ -43,7 +43,7 @@ const pendingRows = [
       status: 'ACTIVE',
       customer: { id: 'cu1', name: 'ลูกค้า หนึ่ง', phone: '0811111111' },
     },
-    requestedBy: { id: 'u1', name: 'พนักงานขาย หนึ่ง' },
+    requestedBy: { id: 'u1', name: 'พนักงานขาย หนึ่ง', nickname: 'เอ' },
   },
   {
     // C-2 — ตัดจ่ายผ่านรอบ POSTED แล้ว → approve จะตั้งลูกหนี้เรียกคืน
@@ -96,6 +96,9 @@ describe('ContractCancellationPage', () => {
     expect(screen.getByText('ยังไม่ตัดจ่าย — กลับรายการทั้งชุด')).toBeInTheDocument();
     // C-2 row — will book a recall receivable for the net paid-out amount
     expect(screen.getByText('ตัดจ่ายแล้ว — จะตั้งเรียกคืน ฿9,000.00')).toBeInTheDocument();
+    // ผู้ขอ — "ชื่อ นามสกุล (ชื่อเล่น)" · ไม่มีชื่อเล่น = ชื่ออย่างเดียว
+    expect(screen.getByText('พนักงานขาย หนึ่ง (เอ)')).toBeInTheDocument();
+    expect(screen.getByText('พนักงานขาย สอง')).toBeInTheDocument();
   });
 
   it('approve on a C-2 row: confirm dialog explains the recall booking, then POSTs approve', async () => {

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -267,7 +268,7 @@ export default function BookingDetailSheet({
           </SheetTitle>
           <SheetDescription className="leading-snug">
             {booking
-              ? `สร้าง ${fmtDate(booking.createdAt)} · โดย ${booking.createdBy.name} · สาขา${booking.branch.name}`
+              ? `สร้าง ${fmtDate(booking.createdAt)} · โดย ${staffDisplayName(booking.createdBy)} · สาขา${booking.branch.name}`
               : 'รายละเอียดใบจอง'}
           </SheetDescription>
           {showMenu && (
@@ -357,7 +358,7 @@ export default function BookingDetailSheet({
             ) : booking.status === 'CANCELED' ? (
               <div className="border-b border-border bg-destructive/10 px-5 py-2.5 text-[13px] leading-snug">
                 ยกเลิก {booking.canceledAt ? fmtDate(booking.canceledAt) : ''}
-                {booking.canceledBy ? ` · โดย ${booking.canceledBy.name}` : ''}
+                {booking.canceledBy ? ` · โดย ${staffDisplayName(booking.canceledBy)}` : ''}
                 {booking.cancelReason ? ` · เหตุผล: ${booking.cancelReason}` : ''}
                 {booking.depositPaidAt
                   ? ` · คืนมัดจำ ${fmtMoneyShort(deposit)} (${METHOD_LABEL[booking.depositMethod ?? ''] ?? 'ตามวิธีที่รับมา'})`

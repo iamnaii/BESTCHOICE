@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { StickyNote, X } from '@/lib/icons';
 import { formatChatTimestamp } from '@/lib/chat-time';
 import {
@@ -26,7 +27,7 @@ export default function PinnedNoteBar({ note, onUnpin }: { note: RoomNote; onUnp
       <span className="shrink-0 text-[10.5px] font-bold uppercase tracking-wide text-amber-800 dark:text-amber-200">โน้ตของห้อง</span>
       <span className="min-w-0 flex-1 truncate" title={note.content}>{note.content}</span>
       <span className="shrink-0 text-[11.5px] text-muted-foreground">
-        {note.staff?.name ?? 'พนักงาน'} · {formatChatTimestamp(note.pinnedAt ?? note.createdAt)}
+        {staffDisplayName(note.staff) || 'พนักงาน'} · {formatChatTimestamp(note.pinnedAt ?? note.createdAt)}
       </span>
       <button data-ui-control="button" data-ui-icon="true" type="button" onClick={() => setConfirm(true)} aria-label="ปลดโน้ตของห้อง" title="ปลดโน้ตของห้อง" className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-warning/20 hover:text-foreground">
         <X className="size-3.5" />

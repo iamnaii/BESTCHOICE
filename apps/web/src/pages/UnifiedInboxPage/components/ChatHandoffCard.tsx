@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import api, { getErrorMessage } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import type { Todo, TodoComment } from '@/pages/TodosPage/types';
-import type { ChatHandoffAction } from '@installment/shared';
+import { staffDisplayName, type ChatHandoffAction } from '@installment/shared';
 import { useChatWorkSettings } from '../hooks/useChatWork';
 import { workDate } from './WorkQueue';
 export default function ChatHandoffCard({ taskId }: { taskId: string }) {
@@ -80,8 +80,8 @@ export default function ChatHandoffCard({ taskId }: { taskId: string }) {
   return (
     <section aria-label="รายละเอียดงานที่ฝาก" className="min-w-0 space-y-3 text-sm leading-snug">
       <p className="break-words font-semibold">{data.title}</p>
-      <p>ผู้รับงาน: {data.assignee?.nickname || data.assignee?.name || 'ไม่พบผู้รับ'}</p>
-      <p>ผู้ฝาก: {data.createdBy?.nickname || data.createdBy?.name || 'ไม่ระบุ'}</p>
+      <p>ผู้รับงาน: {staffDisplayName(data.assignee) || 'ไม่พบผู้รับ'}</p>
+      <p>ผู้ฝาก: {staffDisplayName(data.createdBy) || 'ไม่ระบุ'}</p>
       <p>
         สถานะ:{' '}
         {
@@ -159,7 +159,7 @@ export default function ChatHandoffCard({ taskId }: { taskId: string }) {
             <div key={c.id}>
               <p className="whitespace-pre-wrap break-words">{c.content}</p>
               <p className="text-xs text-muted-foreground">
-                {c.user.nickname || c.user.name} · {workDate(c.createdAt)}
+                {staffDisplayName(c.user)} · {workDate(c.createdAt)}
               </p>
             </div>
           ))}

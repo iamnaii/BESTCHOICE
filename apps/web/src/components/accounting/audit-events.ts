@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import type { IcabAuditEvent } from './types';
 
 /**
@@ -10,7 +11,7 @@ export interface RawAuditEntry {
   id: string;
   action: string;
   createdAt: string;
-  user: { id: string; name: string } | null;
+  user: { id: string; name: string; nickname?: string | null } | null;
   oldValue?: unknown;
   newValue?: unknown;
 }
@@ -114,7 +115,8 @@ export function mapAuditEvents(entries: RawAuditEntry[]): IcabAuditEvent[] {
     return {
       event: e.action,
       userId: e.user?.id ?? 'unknown',
-      userName: e.user?.name ?? 'ระบบ',
+      // ชื่อบนจอ "ชื่อ นามสกุล (ชื่อเล่น)" (คำตัดสินเจ้าของ 2 ธ.ค. 2569)
+      userName: staffDisplayName(e.user) || 'ระบบ',
       timestamp: e.createdAt,
       reason,
       ...(e.action === 'UPDATED' ? { changes: updatedChanges(e.oldValue, e.newValue) } : {}),

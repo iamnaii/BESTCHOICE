@@ -2,6 +2,12 @@ import { Badge } from '@/components/ui/badge';
 import type { FinanceContactLog } from '@/lib/api/finance-contacts';
 import { CheckCircle2, Clock, XCircle } from '@/lib/icons';
 import { formatDateShortThai } from '@/utils/formatters';
+import { staffDisplayName } from '@installment/shared';
+
+/** API ส่ง `contactedBy.nickname` มาด้วย — ชนิดกลางใน lib/api ยังไม่มีช่องนี้ (เพิ่มแบบไม่บังคับ) */
+export type ContactTimelineLog = FinanceContactLog & {
+  contactedBy: FinanceContactLog['contactedBy'] & { nickname?: string | null };
+};
 
 const RESULT_LABEL: Record<FinanceContactLog['result'], string> = {
   ANSWERED: 'รับสาย',
@@ -21,7 +27,7 @@ const RESULT_TONE: Record<FinanceContactLog['result'], string> = {
   OTHER: 'bg-secondary text-secondary-foreground',
 };
 
-export default function ContactTimeline({ logs }: { logs: FinanceContactLog[] }) {
+export default function ContactTimeline({ logs }: { logs: ContactTimelineLog[] }) {
   if (logs.length === 0) {
     return <p className="text-sm text-muted-foreground py-6 text-center">ยังไม่มีบันทึกการติดต่อ</p>;
   }
@@ -40,7 +46,7 @@ export default function ContactTimeline({ logs }: { logs: FinanceContactLog[] })
           <li key={log.id} className="ml-4">
             <span className="absolute -left-1.5 mt-1.5 w-3 h-3 bg-primary rounded-full" />
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-medium">{log.contactedBy.name}</span>
+              <span className="font-medium leading-snug">{staffDisplayName(log.contactedBy)}</span>
               <span className="text-muted-foreground">{formatDateShortThai(log.contactedAt)}</span>
               {log.contact && (
                 <Badge

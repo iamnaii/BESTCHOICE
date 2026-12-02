@@ -496,7 +496,7 @@ export class MonthlyCloseService {
         status: 'OPEN',
       },
       include: {
-        reopenedBy: { select: { id: true, name: true } },
+        reopenedBy: { select: { id: true, name: true, nickname: true } },
       },
       orderBy: [{ year: 'desc' }, { month: 'desc' }],
     });

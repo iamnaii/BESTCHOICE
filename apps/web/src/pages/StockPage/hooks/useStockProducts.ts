@@ -1,5 +1,5 @@
 import { useStockInventoryScope } from './useStockInventoryScope';
-import { STOCK_SORT_KEYS } from '@installment/shared';
+import { STOCK_SORT_KEYS, colorDisplayName } from '@installment/shared';
 import type { TableSort } from '@/components/ui/DataTable';
 import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -425,7 +425,7 @@ export function useStockProducts() {
         p.category === 'ACCESSORY' ? p.name || p.model : p.model || p.name,
         p.imeiSerial || '',
         categoryLabels[p.category] || p.category,
-        p.color || '',
+        colorDisplayName(p.color) ?? '',
         p.storage || '',
         ...(isManager ? [range(p.costPrice, p.stockGroup?.costPriceMax)] : []),
         range(

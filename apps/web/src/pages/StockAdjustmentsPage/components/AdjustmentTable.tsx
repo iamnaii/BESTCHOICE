@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import { Card, CardContent } from '@/components/ui/card';
 import DataTable from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/badge';
@@ -89,7 +90,7 @@ export default function AdjustmentTable({ rows, isLoading, user, onOpen, emptyMe
     {
       key: 'adjustedBy',
       label: 'ผู้ขอ',
-      render: (a: StockAdjustmentRow) => <span className="text-xs text-muted-foreground">{a.adjustedBy.name}</span>,
+      render: (a: StockAdjustmentRow) => <span className="text-xs text-muted-foreground leading-snug">{staffDisplayName(a.adjustedBy)}</span>,
     },
     {
       key: 'actions',

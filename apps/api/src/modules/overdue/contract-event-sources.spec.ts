@@ -48,7 +48,7 @@ describe('contractEventSources', () => {
     expect(CONTRACT_EVENT_SOURCE_TAKE).toBe(50);
     expect(prisma.callLog.findMany).toHaveBeenCalledWith({
       where: { contractId: { in: ['k1', 'k2'] } },
-      include: { caller: { select: { id: true, name: true } } },
+      include: { caller: { select: { id: true, name: true, nickname: true } } },
       orderBy: { calledAt: 'desc' },
       take: 50,
     });

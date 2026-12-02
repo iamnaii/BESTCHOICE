@@ -9,6 +9,7 @@ import {
   Clock,
 } from '@/lib/icons';
 import { cn } from '@/lib/utils';
+import { staffDisplayName } from '@installment/shared';
 import type { AgingSummary, StaffPerformance } from '../types';
 import { agingBarColors, agingTextColors, ErrorBlock, timeAgo } from '../types';
 
@@ -123,7 +124,7 @@ export default function DashboardStaff({
                       <tbody>
                         {staffPerf.salesMetrics.map((s) => (
                           <tr key={s.salespersonId} className="border-b border-border/30 last:border-0 hover:bg-muted/50 transition-colors">
-                            <td className="px-3 py-2.5 font-medium text-foreground">{s.name}</td>
+                            <td className="px-3 py-2.5 font-medium leading-snug text-foreground">{staffDisplayName(s)}</td>
                             <td className="px-3 py-2.5 text-muted-foreground">{s.branch}</td>
                             <td className="px-3 py-2.5 text-right text-foreground">{s.totalContracts}</td>
                             <td className="px-3 py-2.5 text-right text-foreground font-medium">{s.totalSales.toLocaleString()} ฿</td>

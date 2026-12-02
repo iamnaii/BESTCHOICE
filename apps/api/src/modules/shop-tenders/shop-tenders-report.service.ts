@@ -4,6 +4,7 @@ import { Prisma, ShopTenderKind } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { hasCrossBranchAccess } from '../auth/branch-access.util';
 import { bangkokDateRange } from '../../utils/date.util';
+import { staffDisplayName } from '@installment/shared';
 
 export interface TenderViewer {
   id: string;
@@ -20,7 +21,7 @@ const KIND_ORDER: ShopTenderKind[] = [
 ];
 
 const ROW_INCLUDE = {
-  actor: { select: { id: true, name: true } },
+  actor: { select: { id: true, name: true, nickname: true } },
   branch: { select: { id: true, name: true } },
   sale: { select: { saleNumber: true, customer: { select: { name: true } } } },
   contract: { select: { contractNumber: true, customer: { select: { name: true } } } },
@@ -125,12 +126,12 @@ export class ShopTendersReportService {
     const sum = { cashIn: ZERO, transferIn: ZERO, qrIn: ZERO, cashOut: ZERO, nonCashOut: ZERO };
     let inCount = 0;
     let outCount = 0;
-    const staff = new Map<string, { actorId: string; name: string; cashIn: Prisma.Decimal; transferIn: Prisma.Decimal; qrIn: Prisma.Decimal;
+    const staff = new Map<string, { actorId: string; name: string; nickname: string | null; cashIn: Prisma.Decimal; transferIn: Prisma.Decimal; qrIn: Prisma.Decimal;
       cashOut: Prisma.Decimal; nonCashOut: Prisma.Decimal; count: number }>();
     const kinds = new Map<ShopTenderKind, { direction: string; cash: Prisma.Decimal; transfer: Prisma.Decimal; qr: Prisma.Decimal; count: number }>();
 
     for (const r of tenders) {
-      const s = staff.get(r.actorId) ?? { actorId: r.actorId, name: r.actor.name, cashIn: ZERO, transferIn: ZERO, qrIn: ZERO, cashOut: ZERO, nonCashOut: ZERO, count: 0 };
+      const s = staff.get(r.actorId) ?? { actorId: r.actorId, name: r.actor.name, nickname: r.actor.nickname, cashIn: ZERO, transferIn: ZERO, qrIn: ZERO, cashOut: ZERO, nonCashOut: ZERO, count: 0 };
       const k = kinds.get(r.kind) ?? { direction: r.direction, cash: ZERO, transfer: ZERO, qr: ZERO, count: 0 };
       const bucket = r.method === 'CASH' ? 'cash' : r.method === 'QR_EWALLET' ? 'qr' : 'transfer';
       k[bucket] = k[bucket].plus(r.amount);
@@ -168,7 +169,7 @@ export class ShopTendersReportService {
         inCount, outCount,
       },
       byStaff: [...staff.values()].map((s) => ({
-        actorId: s.actorId, name: s.name, cashIn: money(s.cashIn), transferIn: money(s.transferIn), qrIn: money(s.qrIn),
+        actorId: s.actorId, name: s.name, nickname: s.nickname, cashIn: money(s.cashIn), transferIn: money(s.transferIn), qrIn: money(s.qrIn),
         cashOut: money(s.cashOut), nonCashOut: money(s.nonCashOut), netCash: money(s.cashIn.minus(s.cashOut)), count: s.count,
       })),
       byKind: KIND_ORDER.filter((kind) => kinds.has(kind)).map((kind) => {
@@ -183,7 +184,7 @@ export class ShopTendersReportService {
           id: r.id, occurredAt: r.occurredAt.toISOString(), kind: r.kind, direction: r.direction, ...doc,
           customerName: party?.name ?? r.tradeIn?.sellerName ?? null,
           method: r.method, reference: r.reference, amount: money(r.amount), seq: r.seq, seqTotal: r.seqTotal,
-          actorId: r.actorId, actorName: r.actor.name, branchId: r.branchId, branchName: r.branch.name,
+          actorId: r.actorId, actorName: staffDisplayName(r.actor), branchId: r.branchId, branchName: r.branch.name,
           duplicateReference: r.direction === 'IN' && !!r.reference && duplicateKeys.has(refKey(r.reference)),
         };
       }),

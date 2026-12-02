@@ -1,5 +1,5 @@
 import { Search } from '@/lib/icons';
-import { CUSTOMER_CREDIT_STAGES, PROSPECT_SOURCES } from '@installment/shared';
+import { CUSTOMER_CREDIT_STAGES, PROSPECT_SOURCES, staffDisplayName } from '@installment/shared';
 import ResponsiveFilterPanel from '@/components/ui/ResponsiveFilterPanel';
 import { Combobox } from '@/components/ui/combobox';
 import { CREDIT_STAGE_LABELS } from './creditStageLabels';
@@ -49,7 +49,7 @@ export default function ProspectFilterBar({
   tag: string;
   contacted: string;
   owner: string;
-  staff: { id: string; name: string }[];
+  staff: { id: string; name: string; nickname?: string | null }[];
   setFilters: (patch: Record<string, string>) => void;
 }) {
   return (
@@ -134,7 +134,7 @@ export default function ProspectFilterBar({
           options={[
             { value: '', label: 'ทุกคน' },
             { value: UNASSIGNED, label: 'ยังไม่มีผู้ดูแล' },
-            ...staff.map((s) => ({ value: s.id, label: s.name, group: 'พนักงาน' })),
+            ...staff.map((s) => ({ value: s.id, label: staffDisplayName(s), group: 'พนักงาน' })),
           ]}
           placeholder="ทุกคน"
           wrapperClassName="max-w-[130px]"

@@ -59,6 +59,7 @@ import {
   findFinanceLineRoomStatuses,
 } from '../../line-oa/services/otp-verified-customer';
 import { type LineSendActor, lineSendCustomerScope } from '../../overdue/line-send-scope';
+import { staffDisplayName } from '@installment/shared';
 
 /** ตัวกรองห้องแชท — ใช้ร่วมกันระหว่างรายการห้อง (listRooms) กับตัวนับบนป้าย
  *  (getRoomBadgeCounts) เพื่อไม่ให้ "เลขบนป้าย" กับ "จำนวนแถวที่แท็บนั้นแสดง"
@@ -378,8 +379,8 @@ export class RoomManagerService {
   /** ชื่อพนักงานสำหรับข้อความระบบ ("มอบหมายให้ แนน โดย …") — ไม่พบคืน "พนักงาน" */
   async getStaffName(staffId: string | null | undefined): Promise<string> {
     if (!staffId) return 'พนักงาน';
-    const u = await this.prisma.user.findUnique({ where: { id: staffId }, select: { name: true } });
-    return u?.name || 'พนักงาน';
+    const u = await this.prisma.user.findUnique({ where: { id: staffId }, select: { name: true, nickname: true } });
+    return staffDisplayName(u) || 'พนักงาน';
   }
 
   /** ห้องล่าสุดของผู้ใช้ภายนอกในช่องทางนั้น (ใช้ตอน referral มาโดยไม่มีข้อความ) */
@@ -1103,7 +1104,7 @@ export class RoomManagerService {
       },
       orderBy: { createdAt: 'desc' },
       take: limit,
-      include: { staff: { select: { id: true, name: true, avatarUrl: true } } },
+      include: { staff: { select: { id: true, name: true, nickname: true, avatarUrl: true } } },
     });
     const ordered = msgs.reverse();
     // Sign storage-key mediaUrls so the inbox can render staff-uploaded media
@@ -1150,7 +1151,7 @@ export class RoomManagerService {
       where: { ...VISIBLE_MESSAGE, roomId, id: messageId },
     });
     if (!target) throw new NotFoundException('ไม่พบข้อความนี้ หรือข้อความถูกลบแล้ว');
-    const include = { staff: { select: { id: true, name: true, avatarUrl: true } } };
+    const include = { staff: { select: { id: true, name: true, nickname: true, avatarUrl: true } } };
     const [before, after] = await Promise.all([
       this.prisma.chatMessage.findMany({
         where: {
@@ -1200,7 +1201,7 @@ export class RoomManagerService {
         customer: {
           select: { id: true, name: true, phone: true, nationalId: true, acquisitionSource: true },
         },
-        assignedTo: { select: { id: true, name: true, avatarUrl: true } },
+        assignedTo: { select: { id: true, name: true, nickname: true, avatarUrl: true } },
         tags: true,
         todos: ROOM_NEXT_APPOINTMENT,
         // โน้ตปักหมุดของห้อง (ห้องละ 1) — แถบใต้หัวห้องในกระทู้
@@ -1208,7 +1209,7 @@ export class RoomManagerService {
           where: { deletedAt: null, pinnedAt: { not: null } },
           orderBy: { pinnedAt: 'desc' },
           take: 1,
-          include: { staff: { select: { id: true, name: true } } },
+          include: { staff: { select: { id: true, name: true, nickname: true } } },
         },
         // "มาจากโฆษณา" ในแผงขวา — ชื่อ/รูปโฆษณา + ครั้งแรก/ล่าสุดที่ทักจากโฆษณา
         attribution: {
@@ -1445,7 +1446,7 @@ export class RoomManagerService {
     };
     const include = {
       customer: { select: { id: true, name: true, phone: true } },
-      assignedTo: { select: { id: true, name: true, avatarUrl: true } },
+      assignedTo: { select: { id: true, name: true, nickname: true, avatarUrl: true } },
       tags: true,
       todos: ROOM_NEXT_APPOINTMENT,
       messages: {
@@ -1507,7 +1508,7 @@ export class RoomManagerService {
         take: limit,
         include: {
           customer: { select: { id: true, name: true, phone: true } },
-          assignedTo: { select: { id: true, name: true, avatarUrl: true } },
+          assignedTo: { select: { id: true, name: true, nickname: true, avatarUrl: true } },
           tags: true,
           todos: ROOM_NEXT_APPOINTMENT,
           messages: {
@@ -1651,7 +1652,7 @@ export class RoomManagerService {
               customer: { select: { id: true, name: true } },
             },
           },
-          staff: { select: { id: true, name: true } },
+          staff: { select: { id: true, name: true, nickname: true } },
         },
       }),
       this.prisma.chatMessage.count({ where }),
@@ -1989,7 +1990,7 @@ export class RoomManagerService {
         createdAt: true,
         readAt: true,
         deliveredAt: true,
-        staff: { select: { id: true, name: true } },
+        staff: { select: { id: true, name: true, nickname: true } },
       },
     });
 

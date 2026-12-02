@@ -1,4 +1,4 @@
-import { paperSpacingScript, PAPER_SPACING_CSS } from '@installment/shared';
+import { paperSpacingScript, PAPER_SPACING_CSS, staffDisplayName } from '@installment/shared';
 import { formatDateShort } from '../../../utils/thai-date.util';
 import { disclosureText } from '../../../utils/product-disclosure.util';
 import { Prisma } from '@prisma/client';
@@ -169,7 +169,7 @@ export class ReceiptPdfService {
       issuerName:
         receipt.receiptType === ADVANCE_SURPLUS_RECEIPT_TYPE
           ? 'ระบบ (ลิงก์ชำระ)'
-          : this.escapeHtml(receipt.issuer?.name) || 'ระบบอัตโนมัติ',
+          : this.escapeHtml(staffDisplayName(receipt.issuer)) || 'ระบบอัตโนมัติ',
       issuerSignName:
         receipt.receiptType === ADVANCE_SURPLUS_RECEIPT_TYPE
           ? 'ระบบ'

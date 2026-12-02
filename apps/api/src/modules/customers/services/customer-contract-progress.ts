@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { bangkokStartOfDay } from '../../../utils/date.util';
 import { d } from '../../../utils/decimal.util';
 import { nextDueOf, outstandingOf } from '../../contracts/contract-outstanding';
+import { staffDisplayName } from '@installment/shared';
 
 type DecimalLike = Prisma.Decimal | string | number;
 
@@ -39,7 +40,7 @@ export interface ProgressCallRow {
   calledAt: Date;
   result: string;
   notes: string | null;
-  caller: { name: string } | null;
+  caller: { name: string; nickname?: string | null } | null;
 }
 
 /** การ์ด "สัญญาที่กำลังผ่อน" บนแท็บภาพรวม — ทุกยอดเงินเป็น number บาท ทศนิยม 2 ตำแหน่ง */
@@ -125,7 +126,7 @@ export function buildContractProgress(input: {
       shopWarrantyEndDate: contract.shopWarrantyEndDate ? contract.shopWarrantyEndDate.toISOString() : null,
       centerWarrantyEndDate: contract.product?.warrantyExpireDate ? contract.product.warrantyExpireDate.toISOString() : null,
       lastCall: call
-        ? { calledAt: call.calledAt.toISOString(), result: call.result, notes: call.notes, callerName: call.caller?.name ?? null }
+        ? { calledAt: call.calledAt.toISOString(), result: call.result, notes: call.notes, callerName: staffDisplayName(call.caller) || null }
         : null,
     };
   });

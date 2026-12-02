@@ -3,6 +3,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { findUnclosedYesterday, staleAwaitingConfirmWhere } from '../../shop-tenders/shop-cash-close.service';
 import { computeRecurringBillsAlert } from '../../expense-documents/recurring-bills/recurring-bills-alert';
+import { staffDisplayName } from '@installment/shared';
 
 @Injectable()
 export class DashboardOpsService {
@@ -245,9 +246,9 @@ export class DashboardOpsService {
       salespersonIds.length
         ? this.prisma.user.findMany({
             where: { id: { in: salespersonIds } },
-            select: { id: true, name: true },
+            select: { id: true, name: true, nickname: true },
           })
-        : Promise.resolve([] as { id: string; name: string }[]),
+        : Promise.resolve([] as { id: string; name: string; nickname: string | null }[]),
       branchIds.length
         ? this.prisma.branch.findMany({
             where: { id: { in: branchIds } },
@@ -256,7 +257,7 @@ export class DashboardOpsService {
         : Promise.resolve([] as { id: string; name: string }[]),
     ]);
 
-    const userNameMap = new Map(users.map((u) => [u.id, u.name]));
+    const userById = new Map(users.map((u) => [u.id, u]));
     const branchNameMap = new Map(branches.map((b) => [b.id, b.name]));
     const overdueMap = new Map(
       overdueAgg
@@ -268,6 +269,7 @@ export class DashboardOpsService {
     // Matches old semantics: first contract's branch wins for the salesperson.
     type Bucket = {
       name: string;
+      nickname: string | null;
       branch: string;
       totalContracts: number;
       totalSales: number;
@@ -286,7 +288,8 @@ export class DashboardOpsService {
           .toNumber();
       } else {
         staffMap.set(key, {
-          name: userNameMap.get(key) ?? '-',
+          name: userById.get(key)?.name ?? '-',
+          nickname: userById.get(key)?.nickname ?? null,
           branch: branchNameMap.get(a.branchId) ?? '-',
           totalContracts: a._count._all,
           totalSales: sellingSum,
@@ -315,7 +318,7 @@ export class DashboardOpsService {
           contractNumber: true,
           sellingPrice: true,
           createdAt: true,
-          salesperson: { select: { name: true } },
+          salesperson: { select: { name: true, nickname: true } },
           customer: { select: { name: true } },
         },
         orderBy: { createdAt: 'desc' },
@@ -331,7 +334,7 @@ export class DashboardOpsService {
           id: true,
           amountPaid: true,
           paidDate: true,
-          recordedBy: { select: { name: true } },
+          recordedBy: { select: { name: true, nickname: true } },
           contract: { select: { contractNumber: true, customer: { select: { name: true } } } },
         },
         orderBy: { paidDate: 'desc' },
@@ -343,7 +346,7 @@ export class DashboardOpsService {
       ...recentContracts.map((c) => ({
         id: c.id,
         type: 'contract_created' as const,
-        userName: c.salesperson.name,
+        userName: staffDisplayName(c.salesperson),
         description: `สร้างสัญญา ${c.contractNumber} — ${c.customer.name}`,
         amount: new Prisma.Decimal(c.sellingPrice ?? 0).toNumber(),
         createdAt: c.createdAt.toISOString(),
@@ -351,7 +354,7 @@ export class DashboardOpsService {
       ...recentPayments.map((p) => ({
         id: p.id,
         type: 'payment_recorded' as const,
-        userName: p.recordedBy?.name || '-',
+        userName: staffDisplayName(p.recordedBy) || '-',
         description: `บันทึกชำระ ${p.contract.contractNumber} — ${p.contract.customer.name}`,
         amount: new Prisma.Decimal(p.amountPaid ?? 0).toNumber(),
         createdAt: p.paidDate?.toISOString() || new Date().toISOString(),

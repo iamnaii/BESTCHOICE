@@ -16,6 +16,7 @@ import type {
   ChatWorkMetric,
   ChatCycleMetric,
 } from '@installment/shared';
+import { staffDisplayName } from '@installment/shared';
 import api, { getErrorMessage } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import PageHeader from '@/components/ui/PageHeader';
@@ -145,9 +146,10 @@ function AnalyticsDashboard() {
   const options = useQuery({
     queryKey: [...key, 'options'],
     queryFn: () =>
-      get<{ branches: { id: string; name: string }[]; staff: { id: string; name: string }[] }>(
-        'filter-options',
-      ),
+      get<{
+        branches: { id: string; name: string }[];
+        staff: { id: string; name: string; nickname?: string | null }[];
+      }>('filter-options'),
     retry: false,
   });
   const queries = [overview, workQ, staff, sales, funnel, options];
@@ -281,7 +283,7 @@ function AnalyticsDashboard() {
               { value: '', label: 'ทุกคน' },
               ...(options.data?.staff ?? []).map((s) => ({
                 value: s.id,
-                label: `${s.name} · ${s.id.slice(-6)}`,
+                label: `${staffDisplayName(s)} · ${s.id.slice(-6)}`,
               })),
             ]}
             loading={options.isLoading}
@@ -362,7 +364,7 @@ function AnalyticsDashboard() {
                 onStaff={(row) =>
                   cycle(
                     row.staffId ? 'RESPONDED' : 'UNKNOWN',
-                    `คำตอบของ ${row.name}`,
+                    `คำตอบของ ${staffDisplayName(row)}`,
                     row.staffId ? { staffId: row.staffId } : {},
                   )
                 }

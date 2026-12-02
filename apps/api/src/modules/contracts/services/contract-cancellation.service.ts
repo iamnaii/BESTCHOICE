@@ -166,7 +166,7 @@ export class ContractCancellationService {
       },
       include: {
         contract: { select: { id: true, contractNumber: true, status: true } },
-        requestedBy: { select: { id: true, name: true } },
+        requestedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
 
@@ -564,8 +564,8 @@ export class ContractCancellationService {
       },
       include: {
         contract: { select: { id: true, contractNumber: true } },
-        requestedBy: { select: { id: true, name: true } },
-        approvedBy: { select: { id: true, name: true } },
+        requestedBy: { select: { id: true, name: true, nickname: true } },
+        approvedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
 
@@ -606,7 +606,7 @@ export class ContractCancellationService {
             customer: { select: { id: true, name: true, phone: true } },
           },
         },
-        requestedBy: { select: { id: true, name: true } },
+        requestedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
 

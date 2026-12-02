@@ -23,6 +23,15 @@ import { CashCloseActor, COUNTER_ROLES, canConfirmBranch, canCountBranch, canVie
 import { CASH_CLOSE_DESTINATION_ACCOUNT, CASH_OVER_SHORT_ACCOUNT, SHOP_CASH_CLOSE_FLOW } from './shop-cash-accounts';
 import { ShopCashHoldingService } from './shop-cash-holding.service';
 import { MAX_REFERENCE_LENGTH, MIN_REFERENCE_LENGTH } from './shop-tender.util';
+import { staffDisplayName, type StaffNameParts } from '@installment/shared';
+
+/** ผู้รับ/ผู้นับในงานเตือนส่วนต่าง "รับเงินปิดยอด" — คั่นด้วยจุดกลาง ไม่ซ้อนวงเล็บหลัง "(ชื่อเล่น)" */
+export function receiveVarianceBy(
+  confirmedBy: StaffNameParts | null | undefined,
+  countedBy: StaffNameParts | null | undefined,
+): string {
+  return `รับโดย ${staffDisplayName(confirmedBy) || '-'} · นับโดย ${staffDisplayName(countedBy)}`;
+}
 
 export type { CashCloseActor } from './shop-cash-access';
 export { CASH_CLOSE_DESTINATION_ACCOUNT, CASH_OVER_SHORT_ACCOUNT, SHOP_CASH_CLOSE_FLOW } from './shop-cash-accounts';
@@ -86,9 +95,9 @@ export const staleAwaitingConfirmWhere = (now: Date, branchId?: string): Prisma.
 
 export const CLOSE_INCLUDE = {
   branch: { select: { id: true, name: true } },
-  countedBy: { select: { id: true, name: true } },
-  confirmedBy: { select: { id: true, name: true } },
-  sentBackBy: { select: { id: true, name: true } },
+  countedBy: { select: { id: true, name: true, nickname: true } },
+  confirmedBy: { select: { id: true, name: true, nickname: true } },
+  sentBackBy: { select: { id: true, name: true, nickname: true } },
 } satisfies Prisma.ShopCashCloseInclude;
 
 type CloseRow = Prisma.ShopCashCloseGetPayload<{ include: typeof CLOSE_INCLUDE }>;
@@ -220,7 +229,7 @@ export class ShopCashCloseService {
     const counters = tenderAccess.getStore() ? await tenderAccess.getStore()!.counters(query.branchId, new AccessSnapshotService(this.basePrisma)) : await this.prisma.user.findMany({
       where: { branchId: query.branchId, role: { in: COUNTER_ROLES as never }, isActive: true, deletedAt: null },
       // enum UserRole ประกาศ SALES ก่อน BRANCH_MANAGER ⇒ desc = ผู้จัดการสาขาขึ้นก่อน
-      select: { id: true, name: true, role: true }, orderBy: [{ role: 'desc' }, { name: 'asc' }],
+      select: { id: true, name: true, nickname: true, role: true }, orderBy: [{ role: 'desc' }, { name: 'asc' }],
     });
     return {
       date, asOf: now, branchId: round.branch.id, branchName: round.branch.name,
@@ -335,7 +344,7 @@ export class ShopCashCloseService {
         sendAmount: created.sendAmount } });
     if (created.varianceAmount.abs().gte(CENT)) {
       await this.alarmVariance(actor.id, created, {
-        label: 'ปิดยอดเงินสด', variance: created.varianceAmount, by: `นับโดย ${created.countedBy.name}`,
+        label: 'ปิดยอดเงินสด', variance: created.varianceAmount, by: `นับโดย ${staffDisplayName(created.countedBy)}`,
         detail: `ต้องมี ${created.expectedAmount.toFixed(2)} · นับได้ ${created.countedAmount.toFixed(2)} · เหตุผล: ${created.varianceReason ?? '-'}`,
       });
     }
@@ -506,7 +515,7 @@ export class ShopCashCloseService {
         countedById: updated.countedById, journalEntryNumber: journal.entryNumber, journalSkipped: journal.skipped } });
     if (updated.receiveVariance && updated.receiveVariance.abs().gte(CENT)) {
       await this.alarmVariance(actor.id, updated, {
-        label: 'รับเงินปิดยอด', variance: updated.receiveVariance, by: `รับโดย ${updated.confirmedBy?.name ?? '-'} (นับโดย ${updated.countedBy.name})`,
+        label: 'รับเงินปิดยอด', variance: updated.receiveVariance, by: receiveVarianceBy(updated.confirmedBy, updated.countedBy),
         detail: `พนักงานแจ้งส่ง ${updated.sendAmount.toFixed(2)} · รับจริง ${updated.receivedAmount?.toFixed(2) ?? '-'} · หมายเหตุ: ${updated.receiveNote ?? '-'}`,
       });
     }

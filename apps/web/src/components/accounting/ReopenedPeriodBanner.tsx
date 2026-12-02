@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { staffDisplayName } from '@installment/shared';
 import { AlertTriangle } from '@/lib/icons';
 import { Alert, AlertTitle, AlertDescription, AlertIcon, AlertContent } from '@/components/ui/alert';
 import { accountingApi, type ReopenedPeriod } from '@/lib/accounting';
@@ -48,7 +49,7 @@ export function ReopenedPeriodBanner() {
             <AlertDescription className="space-y-1">
               <p>
                 เปิดเมื่อ: {formatThaiDateTime(p.reopenedAt)}
-                {p.reopenedBy?.name ? ` โดย ${p.reopenedBy.name}` : ''}
+                {p.reopenedBy?.name ? ` โดย ${staffDisplayName(p.reopenedBy)}` : ''}
               </p>
               {p.reopenReason && <p>เหตุผล: {p.reopenReason}</p>}
               {p.taxFiled && (

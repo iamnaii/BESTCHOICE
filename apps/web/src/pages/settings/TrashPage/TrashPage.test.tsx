@@ -24,7 +24,7 @@ const TYPES = [
   { type: 'product', label: 'สินค้า', group: 'สินค้า', count: 1, restorable: false, hint: 'กู้ผ่านคำขอพบของคืน' },
 ];
 const ROWS = [
-  { type: 'customer', typeLabel: 'ลูกค้า / ผู้สนใจ', group: 'ลูกค้าและการขาย', id: 'c1', title: 'สมหญิง ทองดี', subtitle: 'โทร 08x-xxx-1234', deletedAt: '2026-10-25T07:02:00.000Z', deletedBy: { id: 'u-ek', name: 'เอก', system: false }, restorable: true, link: '/customers/c1' },
+  { type: 'customer', typeLabel: 'ลูกค้า / ผู้สนใจ', group: 'ลูกค้าและการขาย', id: 'c1', title: 'สมหญิง ทองดี', subtitle: 'โทร 08x-xxx-1234', deletedAt: '2026-10-25T07:02:00.000Z', deletedBy: { id: 'u-ek', name: 'ทดลอง ใจดี', nickname: 'ต้น', system: false }, restorable: true, link: '/customers/c1' },
   { type: 'booking', typeLabel: 'ใบจอง', group: 'ลูกค้าและการขาย', id: 'b1', title: 'BK-20261024-0007 · สมชาย', subtitle: 'ยอด 1,000.00', deletedAt: '2026-10-24T11:40:00.000Z', deletedBy: null, restorable: true },
   { type: 'product', typeLabel: 'สินค้า', group: 'สินค้า', id: 'p1', title: 'Apple · iPhone 14 · 128GB', subtitle: 'IMEI …4421', deletedAt: '2026-10-18T04:30:00.000Z', deletedBy: { id: 'u-owner', name: 'เจ้าของ', system: false }, restorable: false, reason: 'กู้เครื่องผ่านคำขอ "พบของคืน"', actionLabel: 'ขอพบของคืน', link: '/stock/adjustments?request=found&q=35x' },
   { type: 'contract', typeLabel: 'ร่างสัญญา', group: 'ลูกค้าและการขาย', id: 'ct1', title: 'CT-1 · ประสิทธิ์', subtitle: 'ดาวน์ 5,000.00', deletedAt: '2026-10-17T08:48:00.000Z', deletedBy: { id: 'u-sys', name: 'SYSTEM', system: true }, restorable: false, reason: 'ระบบลบเอง (เช่น งวดบิลประจำถูกแทน) — กู้ไม่ได้' },
@@ -57,7 +57,7 @@ describe('TrashPage', () => {
     const customer = await screen.findByRole('row', { name: /สมหญิง ทองดี/ });
     expect(within(customer).getByRole('button', { name: 'กู้คืน' })).toBeInTheDocument();
     expect(within(customer).getByRole('checkbox', { name: /เลือก สมหญิง/ })).toBeInTheDocument();
-    expect(customer).toHaveTextContent('เอก');
+    expect(customer).toHaveTextContent('ทดลอง ใจดี (ต้น)'); // ผู้ลบ = ชื่อ นามสกุล (ชื่อเล่น)
 
     const product = screen.getByRole('row', { name: /iPhone 14/ });
     expect(within(product).getByRole('link', { name: 'ขอพบของคืน' })).toHaveAttribute('href', '/stock/adjustments?request=found&q=35x');

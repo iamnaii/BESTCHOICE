@@ -13,6 +13,7 @@ import {
 } from '../../staff-chat/services/chat-work-access.service';
 import { getBranchScope, hasCrossBranchAccess } from '../../auth/branch-access.util';
 import { CHAT_GATEWAY_TOKEN, IChatGateway } from '../interfaces/chat-gateway.interface';
+import { staffDisplayName } from '@installment/shared';
 
 export const DISPATCH_LEASE_MS = 90_000;
 export async function lockChatDispatch(db: Prisma.TransactionClient) {
@@ -102,7 +103,7 @@ export class ChatDispatchService {
       members: rows.map((row, index) => ({
         position: index + 1,
         name: row.staffId === actor.id || !visibleBranch || row.staff.branchId === visibleBranch
-          ? row.staff.nickname || row.staff.name
+          ? staffDisplayName(row.staff)
           : null,
         isSelf: row.staffId === actor.id,
       })),

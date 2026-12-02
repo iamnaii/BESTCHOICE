@@ -96,7 +96,7 @@ export class BranchReceivingService {
         },
         include: {
           items: true,
-          receivedBy: { select: { id: true, name: true } },
+          receivedBy: { select: { id: true, name: true, nickname: true } },
         },
       });
 
@@ -185,7 +185,7 @@ export class BranchReceivingService {
               toBranch: { select: { id: true, name: true } },
             },
           },
-          receivedBy: { select: { id: true, name: true } },
+          receivedBy: { select: { id: true, name: true, nickname: true } },
           items: true,
         },
         orderBy: { createdAt: 'desc' },
@@ -217,7 +217,7 @@ export class BranchReceivingService {
             toBranch: { select: { id: true, name: true } },
           },
         },
-        receivedBy: { select: { id: true, name: true } },
+        receivedBy: { select: { id: true, name: true, nickname: true } },
         items: true,
       },
     });
@@ -249,7 +249,7 @@ export class BranchReceivingService {
         },
         fromBranch: { select: { id: true, name: true } },
         toBranch: { select: { id: true, name: true } },
-        dispatchedBy: { select: { id: true, name: true } },
+        dispatchedBy: { select: { id: true, name: true, nickname: true } },
       },
       orderBy: { dispatchedAt: 'asc' },
     });

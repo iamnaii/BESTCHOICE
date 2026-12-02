@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { UserPlus, CheckCircle, Bot, X, FileSignature, ArrowRightLeft, ChevronRight, Loader2, Hand } from '@/lib/icons';
 import { useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -88,7 +89,8 @@ export default function SessionActions({
     prefillQuery.data?.suggestedProducts ?? [];
 
   const assignedToMe = session?.assignedStaffId === currentUserId;
-  const assignedStaffName = session?.assignedStaff?.name ?? session?.assignedStaff?.email ?? null;
+  const assignedStaffName =
+    staffDisplayName(session?.assignedStaff) || session?.assignedStaff?.email || null;
 
   // Take-over is the symmetric inverse of "Return to AI Bot": shows only when
   // AI is actively replying (not paused, not in handoff). Once clicked, the
@@ -164,7 +166,12 @@ export default function SessionActions({
                     }}
                     className="flex items-center gap-2 w-full px-3 py-2 text-sm text-left hover:bg-muted transition-colors"
                   >
-                    <span className="truncate flex-1">{staff.name ?? staff.email}</span>
+                    <span
+                      className="truncate flex-1 leading-snug"
+                      title={staffDisplayName(staff) || staff.email}
+                    >
+                      {staffDisplayName(staff) || staff.email}
+                    </span>
                     {typeof staff.activeCount === 'number' && staff.activeCount > 0 && (
                       <span className="shrink-0 text-[10px] text-muted-foreground leading-snug">
                         {staff.activeCount} ห้อง

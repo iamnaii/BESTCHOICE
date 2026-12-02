@@ -15,6 +15,7 @@ import { buildProductCardText } from './product-card-text.util';
 import { shopBaseUrl } from '../../../utils/shop-base-url.util';
 import { evaluateReadiness } from '../../../utils/product-readiness.util';
 import { isChatPlaceholder } from '../../chat-prospects/chat-placeholder';
+import { colorDisplayName } from '@installment/shared';
 
 export type ProductCardPart = 'PHOTO' | 'TEXT';
 
@@ -357,7 +358,7 @@ export class ChatCommerceService {
 
     return {
       productId: product.id,
-      title: [product.brand, product.model, product.storage, product.color]
+      title: [product.brand, product.model, product.storage, colorDisplayName(product.color)]
         .filter(Boolean)
         .join(' ')
         .trim() || product.name,

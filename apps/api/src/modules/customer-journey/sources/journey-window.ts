@@ -146,8 +146,12 @@ export function pickMetadata(
   return Object.keys(picked).length ? picked : undefined;
 }
 
-export function staffActor(user: { id: string; name: string } | null | undefined): EventActor {
-  return user ? { type: 'STAFF', id: user.id, name: user.name } : { type: 'STAFF' };
+export function staffActor(
+  user: { id: string; name: string; nickname?: string | null } | null | undefined,
+): EventActor {
+  return user
+    ? { type: 'STAFF', id: user.id, name: user.name, nickname: user.nickname ?? null }
+    : { type: 'STAFF' };
 }
 
 const ACTOR_TYPES: readonly string[] = ['STAFF', 'CUSTOMER', 'BOT', 'SYSTEM'];

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { colorDisplayName } from '@installment/shared';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import api, { getErrorMessage } from '@/lib/api';
@@ -395,7 +396,7 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void; 
               item.accessoryBrand,
               item.model ? `สำหรับ ${item.model}` : '',
             ].filter(Boolean)
-        : [item.brand, item.model, item.color, item.storage].filter(Boolean);
+        : [item.brand, item.model, colorDisplayName(item.color), item.storage].filter(Boolean);
 
       // Try to find matching pricing template (with storage, then without)
       let defaults = { cash: '', installment: '' };

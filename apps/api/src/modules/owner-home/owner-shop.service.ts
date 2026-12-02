@@ -36,6 +36,8 @@ type SalesRow = {
   period: OwnerPeriod;
   id: string;
   name: string;
+  /** เฉพาะแถวพนักงาน (byEmployee) — แถวสาขาเป็น null */
+  nickname: string | null;
   sales: Money;
   units: bigint;
   bills: bigint;
@@ -128,6 +130,7 @@ export class OwnerShopService {
         CASE WHEN GROUPING(b.id) = 0 THEN b.id ELSE u.id END AS id,
         CASE WHEN GROUPING(b.id) = 0 THEN b.name
           WHEN u.is_system_user THEN 'บัญชีระบบ · ' || u.name ELSE u.name END AS name,
+        CASE WHEN GROUPING(b.id) = 0 THEN NULL ELSE u.nickname END AS nickname,
         COALESCE(SUM(e.net_amount),0) AS sales,
         COALESCE(SUM(e.units),0)::bigint AS units, COUNT(e.id) AS bills,
         COUNT(e.sale_cost) AS known, SUM(e.net_amount-e.sale_cost) AS profit
@@ -137,7 +140,7 @@ export class OwnerShopService {
       LEFT JOIN users u ON u.id = e.salesperson_id
       WHERE c.company_code='SHOP' AND c.deleted_at IS NULL AND b.deleted_at IS NULL
         AND (b.is_active OR e.id IS NOT NULL)
-      GROUP BY w.period, GROUPING SETS ((b.id, b.name), (u.id, u.name, u.is_system_user))
+      GROUP BY w.period, GROUPING SETS ((b.id, b.name), (u.id, u.name, u.nickname, u.is_system_user))
       HAVING (GROUPING(b.id) = 0 AND w.period = 'today') OR (GROUPING(b.id) = 1 AND COUNT(e.id) > 0)
       ORDER BY "byEmployee", CASE WHEN GROUPING(b.id) = 1 THEN SUM(e.net_amount) END DESC,
         CASE WHEN GROUPING(b.id) = 1 THEN SUM(e.units) END DESC, name, id`;
@@ -163,6 +166,7 @@ export class OwnerShopService {
         employeesByPeriod[row.period].push({
           id: row.id,
           name: row.name,
+          nickname: row.nickname ?? null,
           amount: Number(row.sales),
           units: Number(row.units),
         });

@@ -353,7 +353,7 @@ export default function InboxWorkTools({
       {utilities}
       <div className="inbox-rail-user">
         {user && (
-          <div className="inbox-rail-avatar" title={user.name} aria-hidden="true">
+          <div className="inbox-rail-avatar" title={user.displayName} aria-hidden="true">
             {user.name?.charAt(0)}
           </div>
         )}

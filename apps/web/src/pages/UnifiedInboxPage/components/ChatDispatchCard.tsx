@@ -60,7 +60,7 @@ export default function ChatDispatchCard({
                   <span className="text-xs tabular-nums text-muted-foreground" aria-label={`ลำดับที่ ${member.position}`}>{member.position}</span>
                   <span className="inbox-dispatch-avatar" aria-hidden="true">{member.name?.charAt(0) || '–'}</span>
                   <span className="min-w-0">
-                    <span className="block break-words text-sm font-semibold leading-snug">{member.name || 'ทีมสาขาอื่น'}{member.isSelf && <span className="ml-1 font-normal text-muted-foreground">(คุณ)</span>}</span>
+                    <span className="block break-words text-sm font-semibold leading-snug">{member.name || 'ทีมสาขาอื่น'}{member.isSelf && <span className="font-normal text-muted-foreground">{' · คุณ'}</span>}</span>
                     <span className="mt-1 block text-xs leading-snug text-muted-foreground">{member.position === 1 ? 'รับแชทถัดไป' : 'รอรับแชท'}</span>
                   </span>
                 </li>

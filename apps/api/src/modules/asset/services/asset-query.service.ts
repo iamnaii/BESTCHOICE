@@ -45,7 +45,7 @@ export class AssetQueryService {
         orderBy: { purchaseDate: 'desc' },
         include: {
           branch: true,
-          createdBy: { select: { id: true, name: true } },
+          createdBy: { select: { id: true, name: true, nickname: true } },
         },
       }),
       this.prisma.fixedAsset.count({ where }),
@@ -74,15 +74,15 @@ export class AssetQueryService {
       where: { id, deletedAt: null },
       include: {
         branch: true,
-        createdBy: { select: { id: true, name: true } },
-        approver: { select: { id: true, name: true } },
-        postedBy: { select: { id: true, name: true } },
-        reversedBy: { select: { id: true, name: true } },
-        invoiceReceivedBy: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true, nickname: true } },
+        approver: { select: { id: true, name: true, nickname: true } },
+        postedBy: { select: { id: true, name: true, nickname: true } },
+        reversedBy: { select: { id: true, name: true, nickname: true } },
+        invoiceReceivedBy: { select: { id: true, name: true, nickname: true } },
         transferHistory: {
           orderBy: { transferDate: 'desc' },
           take: 10,
-          include: { transferredBy: { select: { id: true, name: true } } },
+          include: { transferredBy: { select: { id: true, name: true, nickname: true } } },
         },
       },
     });
@@ -133,7 +133,7 @@ export class AssetQueryService {
       where: { entity: 'fixed_asset', entityId: assetId },
       orderBy: { createdAt: 'desc' },
       take: 100,
-      include: { user: { select: { id: true, name: true } } },
+      include: { user: { select: { id: true, name: true, nickname: true } } },
     });
   }
 
@@ -452,7 +452,7 @@ export class AssetQueryService {
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
-        include: { user: { select: { id: true, name: true } } },
+        include: { user: { select: { id: true, name: true, nickname: true } } },
       }),
       this.prisma.auditLog.count({ where }),
     ]);

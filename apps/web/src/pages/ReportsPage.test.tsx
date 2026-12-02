@@ -83,7 +83,7 @@ describe('ReportsPage — current API response contracts', () => {
       if (url.startsWith('/reports/aging')) return { data: { '1-30': { count: 2, totalOutstanding: 1234 }, total: { count: 2, totalOutstanding: 1234 } } };
       if (url.startsWith('/reports/revenue-pl')) return { data: { revenue: { interestIncome: 150, lateFeeIncome: 25, totalPaymentsReceived: 3456, paymentCount: 2 } } };
       if (url.startsWith('/reports/high-risk')) return { data: { data: [{ contractNumber: url.includes('page=2') ? 'RISK-51' : 'RISK-01', customer: { name: 'ลูกค้าทดสอบ', phone: '0800000000' }, overdueInstallments: 4, totalOutstanding: 4321 }], total: 51, page: url.includes('page=2') ? 2 : 1, limit: 50 } };
-      if (url.startsWith('/reports/sales-comparison')) return { data: { data: [{ salespersonId: 's1', name: 'ผู้ขายทดสอบ', totalContracts: 8, totalSales: 54321, overdueCount: 1, overdueRate: '12.5' }], total: 1, page: 1, limit: 50 } };
+      if (url.startsWith('/reports/sales-comparison')) return { data: { data: [{ salespersonId: 's1', name: 'ผู้ขาย ทดสอบ', nickname: 'ต้น', totalContracts: 8, totalSales: 54321, overdueCount: 1, overdueRate: '12.5' }], total: 1, page: 1, limit: 50 } };
       if (url.startsWith('/reports/branch-comparison')) return { data: [{ branchId: 'b1', branchName: 'สาขาทดสอบ', newContracts: 3, activeContracts: 7, overdueContracts: 2, paymentsReceived: 6789, inStockProducts: 9 }] };
       if (url.startsWith('/reports/daily-payments')) return { data: { totalPayments: 51, totalAmount: 7654, byMethod: { CASH: { count: 1, total: 1000 }, BANK_TRANSFER: { count: 49, total: 6000 } }, byBranch: { 'สาขาทดสอบ': { count: 50, total: 7000 } }, total: 51, page: 1, limit: 50 } };
       if (url.startsWith('/reports/stock')) return { data: { totalInStock: 6, totalStockValue: 9876, byStatusAndBranch: [{ branch: 'สาขาทดสอบ', status: 'IN_STOCK', count: 6 }] } };
@@ -126,6 +126,7 @@ describe('ReportsPage — current API response contracts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'เปรียบเทียบพนักงาน' }));
     expect(await screen.findByText('12.5%')).toBeVisible();
     expect(screen.getByText('54,321')).toBeVisible();
+    expect(screen.getByText('ผู้ขาย ทดสอบ (ต้น)')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'เปรียบเทียบสาขา' }));
     const row = await screen.findByRole('row', { name: /สาขาทดสอบ/ });
     expect(within(row).getAllByRole('cell').map(c => c.textContent)).toEqual(['สาขาทดสอบ', '3', '7', '2', '6,789', '9']);

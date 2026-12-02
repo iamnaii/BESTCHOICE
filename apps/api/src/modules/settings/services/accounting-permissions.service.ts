@@ -31,7 +31,7 @@ export class AccountingPermissionsService {
           isSystemUser: false,
           role: { in: ACCOUNTING_USER_ROLES },
         },
-        select: { id: true, name: true, role: true },
+        select: { id: true, name: true, nickname: true, role: true },
         orderBy: [{ role: 'asc' }, { name: 'asc' }, { id: 'asc' }],
       }),
       client.systemConfig.findFirst({

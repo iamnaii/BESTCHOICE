@@ -5,6 +5,7 @@ import api from '@/lib/api';
 export interface WorkloadCollector {
   id: string;
   name: string;
+  nickname?: string | null;
 }
 
 export interface WorkloadContract {
@@ -13,7 +14,7 @@ export interface WorkloadContract {
   outstanding: number;
   daysOverdue: number;
   customer: { name?: string | null; phone?: string | null } | null;
-  assignedTo: { id: string; name: string } | null;
+  assignedTo: { id: string; name: string; nickname?: string | null } | null;
 }
 
 interface QueueResponse {
@@ -24,6 +25,7 @@ interface QueueResponse {
 interface UsersListItem {
   id: string;
   name: string;
+  nickname?: string | null;
   role: string;
 }
 
@@ -94,7 +96,7 @@ export function useWorkloadGrid() {
 
   const collectors: WorkloadCollector[] = (collectorsQuery.data?.data ?? [])
     .filter((u) => COLLECTOR_ROLES.includes(u.role))
-    .map((u) => ({ id: u.id, name: u.name }));
+    .map((u) => ({ id: u.id, name: u.name, nickname: u.nickname ?? null }));
 
   const contracts = contractsQuery.data?.data ?? [];
 

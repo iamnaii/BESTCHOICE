@@ -131,6 +131,43 @@ describe('AuthService', () => {
     expect(result).toMatchObject({ user: { role: 'SALES', access: snapshot, accessibleCompanies: ['FINANCE'], primaryCompany: 'FINANCE' } });
   });
 
+  describe('ชื่อเล่น (nickname) ในผลล็อกอิน / refresh / /auth/me — หน้าเว็บจัด "ชื่อ นามสกุล (ชื่อเล่น)" เอง', () => {
+    const withNickname = () => ({ ...mockUser, nickname: 'เทส' });
+    const validRefresh = () =>
+      (prisma.refreshToken.findUnique as jest.Mock).mockResolvedValue({
+        id: 'rt-1',
+        userId: 'user-1',
+        expiresAt: new Date(Date.now() + 60_000),
+        revokedAt: null,
+      });
+
+    it('login คืน user.nickname · ไม่มีชื่อเล่น = null', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue(withNickname());
+      const result = await service.login({ email: mockUser.email, password: 'password123' });
+      expect(result).toMatchObject({ user: { name: 'Test User', nickname: 'เทส' } });
+
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue(mockUser);
+      const plain = await service.login({ email: mockUser.email, password: 'password123' });
+      expect((plain as { user: { nickname: unknown } }).user.nickname).toBeNull();
+    });
+
+    it('refresh คืน user.nickname', async () => {
+      validRefresh();
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue(withNickname());
+      const result = await service.refreshToken('valid');
+      expect(result).toMatchObject({ user: { name: 'Test User', nickname: 'เทส' } });
+    });
+
+    it('/auth/me (getMe) เลือก nickname และคืนในคำตอบ', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue(withNickname());
+      const me = await service.getMe('user-1');
+      expect(prisma.user.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ select: expect.objectContaining({ name: true, nickname: true }) }),
+      );
+      expect(me).toMatchObject({ id: 'user-1', name: 'Test User', nickname: 'เทส' });
+    });
+  });
+
   describe('login', () => {
     it('should return AUTHENTICATED state with tokens on successful login', async () => {
       (prisma.user.findUnique as jest.Mock).mockResolvedValue(mockUser);

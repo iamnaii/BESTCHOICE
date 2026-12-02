@@ -2,6 +2,7 @@ import { Plus } from '@/lib/icons';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { staffDisplayName } from '@installment/shared';
 import api from '@/lib/api';
 import { formatDateShort } from '@/utils/formatters';
 import { toast } from 'sonner';
@@ -47,7 +48,7 @@ interface StockCount {
   completedAt: string | null;
   createdAt: string;
   branch: { id: string; name: string };
-  countedBy: { id: string; name: string };
+  countedBy: { id: string; name: string; nickname?: string | null };
   items?: StockCountItem[];
   _count?: { items: number };
 }
@@ -137,7 +138,7 @@ export default function StockCountPage() {
   const stockCountColumns: Column<StockCount>[] = [
     { key: 'countNumber', label: 'เลขที่', render: (item) => <span className="font-mono text-xs">{item.countNumber}</span> },
     { key: 'branch', label: 'สาขา', render: (item) => item.branch?.name || '-' },
-    { key: 'countedBy', label: 'ผู้ตรวจ', render: (item) => item.countedBy?.name || '-' },
+    { key: 'countedBy', label: 'ผู้ตรวจ', render: (item) => staffDisplayName(item.countedBy) || '-' },
     { key: 'itemCount', label: 'จำนวน', render: (item) => item._count?.items || '-' },
     {
       key: 'status',

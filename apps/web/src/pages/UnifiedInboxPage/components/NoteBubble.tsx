@@ -1,4 +1,5 @@
 import { Pin, PinOff, StickyNote, Trash2 } from '@/lib/icons';
+import { staffDisplayName } from '@installment/shared';
 import { cn } from '@/lib/utils';
 import type { RoomNote } from './timeline';
 
@@ -28,7 +29,7 @@ export default function NoteBubble({
         <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
           <StickyNote className="size-3 text-warning-strong" />
           <span className="font-semibold text-foreground/80">โน้ตภายใน</span>
-          <span>· {note.staff?.name ?? 'พนักงาน'} · {time}</span>
+          <span>· {staffDisplayName(note.staff) || 'พนักงาน'} · {time}</span>
           {isPinned && <span className="ml-1 rounded-full bg-warning/20 px-1.5 py-px text-[10px] font-semibold text-foreground/80">เป็นโน้ตของห้อง</span>}
           <span className="ml-auto flex items-center gap-0.5">
             {isPinned ? (
@@ -42,7 +43,7 @@ export default function NoteBubble({
           </span>
         </div>
         <p className="m-0 whitespace-pre-wrap break-words leading-relaxed text-foreground">{note.content}</p>
-        {!!note.mentions?.length && <p className="mt-1 flex flex-wrap gap-1 text-xs" aria-label="ผู้ที่ถูกกล่าวถึง">{note.mentions.map(mention=><span key={mention.userId} className="rounded bg-warning/20 px-1.5 py-1">@{mention.user.nickname || mention.user.name}</span>)}</p>}
+        {!!note.mentions?.length && <p className="mt-1 flex flex-wrap gap-1 text-xs" aria-label="ผู้ที่ถูกกล่าวถึง">{note.mentions.map(mention=><span key={mention.userId} className="rounded bg-warning/20 px-1.5 py-1">@{staffDisplayName(mention.user)}</span>)}</p>}
         <p className="m-0 mt-1 text-[10px] text-muted-foreground">เห็นเฉพาะทีมงาน ไม่ส่งถึงลูกค้า</p>
       </div>
     </div>

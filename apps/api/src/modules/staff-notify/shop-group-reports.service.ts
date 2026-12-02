@@ -12,6 +12,7 @@ import { completedSaleSql } from '../sales/services/completed-sale-policy';
 import type { StaffEventPayload } from './staff-event-catalog';
 import { StaffNotifyService } from './staff-notify.service';
 import { StaffNotifyRulesService } from './staff-notify-rules.service';
+import { staffDisplayName } from '@installment/shared';
 
 const MINUTE = 60_000;
 const intakeSource = { SUPPLIER: 'รับจากผู้จัดจำหน่าย', TRADE_IN: 'รับซื้อ / เทิร์น', DIRECT_STOCK: 'เพิ่มเข้าสต๊อกโดยตรง', TRANSFER: 'รับโอน' };
@@ -98,11 +99,11 @@ export class ShopGroupReports {
       let receiver: string | undefined;
       const documentId = first.id.split(':')[1];
       if (first.source === 'SUPPLIER') {
-        const receipt = await this.db.goodsReceiving.findUnique({ where: { id: documentId }, select: { receivedBy: { select: { name: true } } } });
-        if (receipt) receiver = `ผู้รับเข้า ${receipt.receivedBy.name}`;
+        const receipt = await this.db.goodsReceiving.findUnique({ where: { id: documentId }, select: { receivedBy: { select: { name: true, nickname: true } } } });
+        if (receipt) receiver = `ผู้รับเข้า ${staffDisplayName(receipt.receivedBy)}`;
       } else if (first.source === 'TRADE_IN') {
-        const trade = await this.db.tradeIn.findUnique({ where: { id: documentId }, select: { idCardVerifiedBy: { select: { name: true } } } });
-        if (trade?.idCardVerifiedBy) receiver = `ผู้รับซื้อ ${trade.idCardVerifiedBy.name}`;
+        const trade = await this.db.tradeIn.findUnique({ where: { id: documentId }, select: { idCardVerifiedBy: { select: { name: true, nickname: true } } } });
+        if (trade?.idCardVerifiedBy) receiver = `ผู้รับซื้อ ${staffDisplayName(trade.idCardVerifiedBy)}`;
       }
       const payload = { ...shopIntakeCard(first.branchName, intakeSource[first.source], batch.length, models, receiver), branchId: first.branchId, dedupeKey: key };
       await this.stage(tx, 'shop.intake', payload, first.documentNumber, now);

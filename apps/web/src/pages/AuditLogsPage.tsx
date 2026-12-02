@@ -1,4 +1,5 @@
 import ScreenTable from '@/components/ui/ScreenTable';
+import { staffDisplayName } from '@installment/shared';
 import { NativeSelect } from '@/components/ui/native-select';
 import { formControlClass, formLabelClass } from '@/components/ui/form-styles';
 import { Fragment, useId as useUiFieldId, useState } from 'react';
@@ -32,7 +33,7 @@ interface AuditLog {
   userAgent: string | null;
   duration: number | null;
   createdAt: string;
-  user: { id: string; name: string; email: string };
+  user: { id: string; name: string; nickname?: string | null; email: string };
 }
 
 interface AuditStats {
@@ -202,14 +203,14 @@ export default function AuditLogsPage() {
                   await exportToExcel({
                     columns: [
                       { header: 'วันที่', key: 'createdAt', width: 20 },
-                      { header: 'ผู้ใช้', key: 'user', width: 20 },
+                      { header: 'ผู้ใช้', key: 'user', width: 24 },
                       { header: "จัดการ", key: 'action', width: 15 },
                       { header: "รายการ", key: 'entity', width: 15 },
                       { header: 'รายละเอียด', key: 'detail', width: 30 },
                     ],
                     data: logs.map((log) => ({
                       createdAt: formatDateTimeSeconds(log.createdAt),
-                      user: log.user?.name || '-',
+                      user: staffDisplayName(log.user) || '-',
                       action: actionLabels[log.action] || log.action,
                       entity: entityLabels[log.entity] || log.entity,
                       detail: log.entityId ? `${log.entity}/${log.entityId.substring(0, 8)}` : '-',
@@ -384,7 +385,7 @@ export default function AuditLogsPage() {
                           {formatDateTimeSeconds(log.createdAt)}
                         </button>
                       </td>
-                      <td className="px-4 py-3 break-words">{log.user?.name || '-'}</td>
+                      <td className="px-4 py-3 break-words leading-snug">{staffDisplayName(log.user) || '-'}</td>
                       <td className="px-4 py-3">
                         {(() => {
                           const cfg = getStatusBadgeProps(log.action, auditActionMap);

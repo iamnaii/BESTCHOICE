@@ -1405,7 +1405,7 @@ export class ContractExchangeService {
         },
         oldProduct: true,
         newProduct: true,
-        requestedBy: { select: { id: true, name: true } },
+        requestedBy: { select: { id: true, name: true, nickname: true } },
       },
       orderBy: { createdAt: 'desc' },
     });

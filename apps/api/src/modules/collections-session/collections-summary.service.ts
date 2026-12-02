@@ -3,6 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { StaffNotifyService } from '../staff-notify/staff-notify.service';
 import { bangkokDateString } from '../../utils/date.util';
 import { collectionsSessionDay } from './collections-session.service';
+import { staffDisplayName } from '@installment/shared';
 
 interface CollectorSummary {
   name: string;
@@ -29,9 +30,9 @@ export class CollectionsSummaryService {
         role: 'SALES',
         deletedAt: null,
       },
-      select: { id: true, name: true },
+      select: { id: true, name: true, nickname: true },
     });
-    const collectorMap = new Map(collectors.map((c) => [c.id, c.name]));
+    const collectorMap = new Map(collectors.map((c) => [c.id, staffDisplayName(c)]));
 
     // Exclude CANCELLED — those are emergency mid-day "ปิด session" rows that
     // got pushed back to pool. Counting them in any total would inflate the

@@ -1,13 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  PERMISSION_CATALOG,
-  type EmployeeAccessBranchOption,
-  type EmployeeAccessHistoryAssignments,
-  type EmployeeAccessHistoryItem,
-  type EmployeeAccessHistoryPosition,
-  type PermissionKey,
-} from '@installment/shared';
+import { PERMISSION_CATALOG, type EmployeeAccessBranchOption, type EmployeeAccessHistoryAssignments, type EmployeeAccessHistoryItem, type EmployeeAccessHistoryPosition, type PermissionKey, staffDisplayName } from '@installment/shared';
 import QueryBoundary from '@/components/QueryBoundary';
 import { Button } from '@/components/ui/button';
 import { formatThaiDateTime } from '@/lib/date';
@@ -48,8 +41,8 @@ export function HistoryTab() {
               {details.items.map((entry) => {
                 const target =
                   entry.entity === 'user'
-                    ? (employees.data?.find(({ id }) => id === entry.entityId)?.name ??
-                      `พนักงาน ${entry.entityId}`)
+                    ? staffDisplayName(employees.data?.find(({ id }) => id === entry.entityId)) ||
+                      `พนักงาน ${entry.entityId}`
                     : entry.action === 'ACCESS_TEMPLATES_CREATED'
                       ? 'แม่แบบตำแหน่ง'
                       : (entry.after?.name ?? entry.before?.name ?? name(entry.entityId));
@@ -64,7 +57,7 @@ export function HistoryTab() {
                       </time>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      {entry.actor?.name ?? 'ไม่ทราบผู้ดำเนินการ'}
+                      {staffDisplayName(entry.actor) || 'ไม่ทราบผู้ดำเนินการ'}
                     </p>
                     <details>
                       <summary className="cursor-pointer text-sm font-medium text-primary">

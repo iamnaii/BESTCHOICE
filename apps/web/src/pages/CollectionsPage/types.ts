@@ -53,7 +53,7 @@ export interface ContractRow {
     hasVerifiedLine: boolean;
   };
   branch: { id: string; name: string };
-  assignedTo: { id: string; name: string } | null;
+  assignedTo: { id: string; name: string; nickname?: string | null } | null;
   outstanding: number;
   daysOverdue: number;
   lastCallResult: string | null;

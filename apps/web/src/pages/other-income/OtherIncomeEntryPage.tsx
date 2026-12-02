@@ -662,7 +662,7 @@ export default function OtherIncomeEntryPage() {
   const docStatus = loadQuery.data?.status ?? 'DRAFT';
   const errorCount = validationMessages.length;
   const canPost = errorCount === 0 && !needsAttachment && journalIssues.length === 0;
-  const userDisplayName = user?.name || user?.email || 'ผู้ใช้ปัจจุบัน';
+  const userDisplayName = user?.displayName || user?.email || 'ผู้ใช้ปัจจุบัน';
 
   return (
     <div className="max-w-5xl mx-auto px-0 py-4 md:p-6 pb-6">

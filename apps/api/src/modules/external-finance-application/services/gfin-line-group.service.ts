@@ -1,6 +1,6 @@
 import { BadGatewayException, BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { DEFAULT_PRECHECK_TEMPLATE, formatPrecheckTemplateErrors, validatePrecheckTemplate } from '@installment/shared';
+import { DEFAULT_PRECHECK_TEMPLATE, formatPrecheckTemplateErrors, validatePrecheckTemplate, staffDisplayName } from '@installment/shared';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { LineFinanceClientService, LineFinanceNotConfiguredError } from '../../chatbot-finance/services/line-finance-client.service';
 import { LineGroupMembershipService } from '../../chatbot-finance/services/line-group-membership.service';
@@ -106,7 +106,12 @@ export class GfinLineGroupService {
   /** ปุ่ม "ส่งข้อความทดสอบ" ในหน้าตั้งค่า (spec §6.5) */
   async sendTestMessage(actor: FinanceActor) {
     const target = await this.requireSendTarget();
-    const name = actor.name ?? (await this.prisma.user.findUnique({ where: { id: actor.id }, select: { name: true } }))?.name ?? 'พนักงาน';
+    const name =
+      (actor.name
+        ? staffDisplayName(actor)
+        : staffDisplayName(
+            await this.prisma.user.findUnique({ where: { id: actor.id }, select: { name: true, nickname: true } }),
+          )) || 'พนักงาน';
     const text = `ทดสอบการเชื่อมต่อจาก BESTCHOICE ✅\nระบบพร้อมส่งชุดเช็ค GFIN เข้ากลุ่มนี้แล้ว (ข้อความ 12 ข้อ + ลิงก์เอกสาร)\nส่งโดย ${name} · ข้อความนี้ไม่ต้องตอบ`;
     const r = await this.pushText(target.groupId, text);
     return { ok: true as const, groupName: target.groupName, requestId: r.requestId };

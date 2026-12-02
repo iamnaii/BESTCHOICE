@@ -70,7 +70,7 @@ export class OverdueQueriesService {
           customer: { select: { id: true, name: true, phone: true, lineIdFinance: true } },
           product: { select: { id: true, name: true, brand: true, model: true, imeiSerial: true } },
           branch: { select: { id: true, name: true } },
-          salesperson: { select: { id: true, name: true } },
+          salesperson: { select: { id: true, name: true, nickname: true } },
           payments: {
             where: { status: { in: ['PENDING', 'OVERDUE', 'PARTIALLY_PAID'] } },
             orderBy: { installmentNo: 'asc' },
@@ -78,7 +78,7 @@ export class OverdueQueriesService {
           callLogs: {
             orderBy: { calledAt: 'desc' },
             take: 3,
-            include: { caller: { select: { id: true, name: true } } },
+            include: { caller: { select: { id: true, name: true, nickname: true } } },
           },
         },
         orderBy: { updatedAt: 'desc' },
@@ -145,11 +145,11 @@ export class OverdueQueriesService {
         customer: true,
         product: { select: { id: true, name: true, brand: true, model: true, imeiSerial: true } },
         branch: { select: { id: true, name: true } },
-        salesperson: { select: { id: true, name: true } },
+        salesperson: { select: { id: true, name: true, nickname: true } },
         payments: { where: { deletedAt: null }, orderBy: { installmentNo: 'asc' } },
         callLogs: {
           orderBy: { calledAt: 'desc' },
-          include: { caller: { select: { id: true, name: true } } },
+          include: { caller: { select: { id: true, name: true, nickname: true } } },
         },
       },
     });
@@ -171,7 +171,7 @@ export class OverdueQueriesService {
         skip: (page - 1) * safeLimit,
         take: safeLimit,
         include: {
-          caller: { select: { id: true, name: true } },
+          caller: { select: { id: true, name: true, nickname: true } },
         },
       }),
       this.prisma.callLog.count({ where }),
@@ -282,7 +282,7 @@ export class OverdueQueriesService {
         financedAmount: true,
         customer: { select: { id: true, name: true, phone: true } },
         branch: { select: { id: true, name: true } },
-        assignedTo: { select: { id: true, name: true } },
+        assignedTo: { select: { id: true, name: true, nickname: true } },
         payments: {
           where: {
             status: { in: ['PENDING', 'OVERDUE', 'PARTIALLY_PAID'] },

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isGfinPickable, gfinStep, slotCounts, needsAttention, pickableAttachedIds, statusBadgeLabel, editableMessageText, staffViewUrl, SLOT_ORDER, REQUIRED_SLOTS } from './gfin';
+import { isGfinPickable, gfinStep, productLabel, slotCounts, needsAttention, pickableAttachedIds, statusBadgeLabel, editableMessageText, staffViewUrl, SLOT_ORDER, REQUIRED_SLOTS } from './gfin';
 // readSeen/markSeen เป็น wrapper ของ localStorage ที่ try/catch — ไม่ต้องเทสต์แยก
 
 const app = (over: Partial<import('./gfin').FinanceApplication> = {}): import('./gfin').FinanceApplication => ({
@@ -74,5 +74,17 @@ describe('statusBadgeLabel / editableMessageText / staffViewUrl (final fix wave)
   it('marks the staff link open with src=staff', () => {
     expect(staffViewUrl('https://x/api/g/t')).toBe('https://x/api/g/t?src=staff');
     expect(staffViewUrl('https://x/api/g/t?a=1')).toBe('https://x/api/g/t?a=1&src=staff');
+  });
+});
+
+describe('productLabel — สี "English (ไทย)" (2 ธ.ค. 2569)', () => {
+  const product = (color: string | null) => ({
+    id: 'p1', name: 'iPhone 13 Pro', brand: 'Apple', model: '13 Pro', storage: '256GB', color,
+    imeiSerial: '355908667841899', category: 'PHONE_USED', status: 'IN_STOCK',
+  }) as NonNullable<import('./gfin').FinanceApplication['product']>;
+  it('สีอังกฤษในตารางต่อชื่อไทยในวงเล็บ · สีไทยแสดงตามเดิม · ไม่มีสีไม่มีช่อง', () => {
+    expect(productLabel(product('Sierra Blue'))).toBe('iPhone 13 Pro · 256GB · Sierra Blue (สีฟ้า)');
+    expect(productLabel(product('สีทอง'))).toBe('iPhone 13 Pro · 256GB · สีทอง');
+    expect(productLabel(product(null))).toBe('iPhone 13 Pro · 256GB');
   });
 });

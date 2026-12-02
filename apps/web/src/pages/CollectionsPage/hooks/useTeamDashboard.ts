@@ -4,6 +4,7 @@ import api from '@/lib/api';
 export interface CollectorStatus {
   id: string;
   name: string;
+  nickname?: string | null;
   isActive: boolean;
   callsToday: number;
   assignmentsToday: number;

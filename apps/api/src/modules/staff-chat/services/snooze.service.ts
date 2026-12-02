@@ -106,7 +106,7 @@ export class SnoozeService {
       where: { roomId },
       include: {
         staff: {
-          select: { id: true, name: true },
+          select: { id: true, name: true, nickname: true },
         },
       },
       orderBy: { createdAt: 'desc' },

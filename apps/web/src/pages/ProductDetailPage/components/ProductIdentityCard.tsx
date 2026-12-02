@@ -1,13 +1,12 @@
 import { DeviceDisclosureSummary, type DeviceDisclosureInfo } from '@/components/product/DeviceDisclosureSummary';
 import { useQuery } from '@tanstack/react-query';
-import { PARTS_HISTORY_SHORT_LABEL } from '@installment/shared';
+import { PARTS_HISTORY_SHORT_LABEL, colorDisplayName } from '@installment/shared';
 import { ChevronRight, Copy, ImageIcon, Smartphone } from '@/lib/icons';
 import { toast } from 'sonner';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { IPHONE_COLORS } from '@/components/product/VariantSelector';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
 import { categoryLabels } from '@/lib/constants';
 import { formatDateShort } from '@/utils/formatters';
@@ -55,12 +54,9 @@ interface PhotoData {
   photos?: Partial<Record<Angle, string | null>>;
 }
 
-/** product.color เก็บค่าอังกฤษดิบ — แปลงเป็น "สีดำ" เมื่อ map ได้ (เหมือน buildCustomerSummary) */
+/** product.color เก็บค่าอังกฤษดิบ — แสดง "Sierra Blue (สีฟ้า)" ผ่าน `colorDisplayName` (เหมือน buildCustomerSummary) */
 function colorLabel(color: string | null): string | null {
-  const raw = (color ?? '').trim();
-  if (!raw) return null;
-  const match = IPHONE_COLORS.find((c) => c.value === raw);
-  return match ? `สี${match.label}` : raw;
+  return colorDisplayName(color);
 }
 
 function Field({ label, value, mono, span }: { label: string; value: string | null | undefined; mono?: boolean; span?: number }) {

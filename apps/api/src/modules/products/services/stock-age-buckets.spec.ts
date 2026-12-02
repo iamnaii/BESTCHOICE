@@ -42,8 +42,9 @@ describe('ready-stock age bands', () => {
     const products = [pro, largest, black, unknown, pro, larger, older, white, black, pro];
     const expected = [
       ['iPhone 8 64GB', 1], [white.name, 1], [black.name, 2],
-      ['iPhone 13 512GB Blue', 1], ['iPhone 13 1 TB Blue', 1], ['iPhone 13', 1],
-      ['iPhone 13 Pro 64GB Gold', 3],
+      // สีอังกฤษบนป้าย = "English (ไทย)" (colorDisplayName · 2 ธ.ค. 2569)
+      ['iPhone 13 512GB Blue (สีน้ำเงิน)', 1], ['iPhone 13 1 TB Blue (สีน้ำเงิน)', 1], ['iPhone 13', 1],
+      ['iPhone 13 Pro 64GB Gold (สีทอง)', 3],
     ];
     for (const rows of [products, [...products].reverse()]) {
       const [band] = stockAgeBuckets(rows, now);

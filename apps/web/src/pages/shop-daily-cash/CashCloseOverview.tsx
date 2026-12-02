@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import ScreenTable from '@/components/ui/ScreenTable';
 import { useEffect, useRef, useState } from 'react';
 import { getErrorMessage } from '@/lib/api';
@@ -230,10 +231,10 @@ function StateCell({ row }: { row: CashCloseOverviewRow }) {
     <div className="flex flex-col items-start gap-1">
       <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold leading-snug ${DAY_STATE_BADGE[row.state]}`}>{DAY_STATE_LABEL[row.state]}</span>
       <span className={`text-xs leading-snug ${isAlarm(row.state) ? 'text-destructive' : 'text-muted-foreground'}`}>
-        {close && close.moneyState === 'AWAITING_CONFIRM' && <>{close.countedBy.name} ส่งยอด {timeOf(close.countedAt)}</>}
+        {close && close.moneyState === 'AWAITING_CONFIRM' && <>{staffDisplayName(close.countedBy)} ส่งยอด {timeOf(close.countedAt)}</>}
         {close && close.moneyState !== 'AWAITING_CONFIRM' && (
           <>
-            {close.destination ? DESTINATION_LABEL[close.destination] : 'ปิดยอดแล้ว'}{close.confirmedAt ? ` ${timeOf(close.confirmedAt)}` : ''} · ส่ง {close.countedBy.name} · รับ {close.confirmedBy?.name ?? '-'}
+            {close.destination ? DESTINATION_LABEL[close.destination] : 'ปิดยอดแล้ว'}{close.confirmedAt ? ` ${timeOf(close.confirmedAt)}` : ''} · ส่ง {staffDisplayName(close.countedBy)} · รับ {staffDisplayName(close.confirmedBy) || '-'}
             {close.moneyState === 'AT_BRANCH' && ' — รอบันทึกนำฝาก'}
             {close.hasDepositSlip && <> · <EvidenceImageLink path={`/shop-tenders/cash-close/${close.id}/deposit-slip`} title={`สลิปฝากเงิน ${close.branchName}`} label="มีสลิป" /></>}
           </>

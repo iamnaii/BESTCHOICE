@@ -145,7 +145,7 @@ export class AccessAfterSalesStreams {
           select: { name: true, phone: true, lineIdShop: true },
         }),
         tx.branch.findUniqueOrThrow({ where: { id: row.branchId }, select: { name: true } }),
-        tx.user.findUniqueOrThrow({ where: { id: row.receivedById }, select: { name: true } }),
+        tx.user.findUniqueOrThrow({ where: { id: row.receivedById }, select: { name: true, nickname: true } }),
         row.productId
           ? tx.product.findUniqueOrThrow({ where: { id: row.productId }, select: productSelect })
           : null,

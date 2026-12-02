@@ -32,6 +32,15 @@ describe('buildProductCardText', () => {
     expect(text).toContain('https://www.bestchoicephone.com/products/p1');
   });
 
+  it('สีอังกฤษในหัวการ์ด = "English (ไทย)" (colorDisplayName · 2 ธ.ค. 2569)', () => {
+    const text = buildProductCardText(
+      { ...USED, color: 'Sierra Blue' },
+      { cashPrice: 19500, installmentPrice: null, months: null, monthlyPayment: null, downAmount: null },
+      null,
+    );
+    expect(text.split('\n')[0]).toBe('📱 Apple iPhone 13 128GB Sierra Blue (สีฟ้า)');
+  });
+
   it('ไม่มีราคาผ่อน → ไม่มีบรรทัดผ่อน และห้ามมีข้อความ 12 งวดตายตัว', () => {
     const text = buildProductCardText(
       { ...USED, category: 'PHONE_NEW', conditionGrade: null, batteryHealth: null },

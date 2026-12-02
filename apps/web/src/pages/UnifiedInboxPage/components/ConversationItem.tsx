@@ -1,4 +1,5 @@
 import { memo, useState } from 'react';
+import { staffDisplayName, staffShortName } from '@installment/shared';
 import { CalendarClock, Pin } from '@/lib/icons';
 import { cn } from '@/lib/utils';
 import { formatChatTimestamp, formatWaitDuration } from '@/lib/chat-time';
@@ -100,7 +101,7 @@ interface ConversationItemProps {
     /** ข้อความล่าสุดของลูกค้า — ฐานนับหน้าต่าง 24 ชม. ของ Facebook */
     lastCustomerAt?: string | null;
     customer?: { id: string; name: string; phone?: string; avatarUrl?: string | null; lineAvatarUrl?: string | null } | null;
-    assignedTo?: { id: string; name: string; avatarUrl?: string | null } | null;
+    assignedTo?: { id: string; name: string; nickname?: string | null; avatarUrl?: string | null } | null;
     tags?: { tag: string }[];
     messages?: { text?: string | null; role: string; createdAt: string }[];
     searchMatch?: { id: string; text: string; role: string; createdAt: string } | null;
@@ -333,8 +334,12 @@ function ConversationItem({ session, isActive, onSelect, onPin, aiSettings, sear
                   );
                 })()}
                 {session.assignedTo && (
-                  <span className="text-[11px] text-muted-foreground ml-auto truncate max-w-[80px]">
-                    {session.assignedTo.name}
+                  <span
+                    className="text-[11px] text-muted-foreground ml-auto truncate max-w-[80px]"
+                    title={staffDisplayName(session.assignedTo)}
+                  >
+                    {/* ช่อง 80px — "ชื่อต้น (ชื่อเล่น)" · ชื่อเต็มอยู่ใน title */}
+                    {staffShortName(session.assignedTo)}
                   </span>
                 )}
               </div>

@@ -18,6 +18,7 @@ import AnimatedCounter from '@/components/ui/animated-counter';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { formatDateShortThai, formatDateShort } from '@/utils/formatters';
+import { staffDisplayName } from '@installment/shared';
 import ThaiDateInput from '@/components/ui/ThaiDateInput';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { getStatusBadgeProps, financeReceivableStatusMap, interCompanyStatusMap } from '@/lib/status-badges';
@@ -38,7 +39,7 @@ interface FinanceReceivable {
     financeAmount: string | null; downPaymentAmount: string | null; createdAt: string;
     customer: { id: string; name: string; phone: string | null };
     product: { id: string; name: string; brand: string | null };
-    salesperson: { id: string; name: string };
+    salesperson: { id: string; name: string; nickname?: string | null };
   };
   branch: { id: string; name: string };
   recordedBy: { id: string; name: string } | null;
@@ -551,7 +552,7 @@ export default function FinanceReceivablePage() {
               <div className="space-y-2">
                 <div className="text-xs text-muted-foreground">สินค้า</div>
                 <div className="font-medium">{selectedRecord.sale.product.name}</div>
-                <div className="text-sm text-muted-foreground">พนักงาน: {selectedRecord.sale.salesperson.name}</div>
+                <div className="text-sm text-muted-foreground">พนักงาน: {staffDisplayName(selectedRecord.sale.salesperson)}</div>
               </div>
             </div>
             <div className="border-t pt-3 space-y-2">

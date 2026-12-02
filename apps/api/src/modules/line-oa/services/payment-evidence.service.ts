@@ -93,7 +93,7 @@ export class PaymentEvidenceService {
             customer: { select: { name: true, phone: true } },
           },
         },
-        reviewedBy: { select: { name: true } },
+        reviewedBy: { select: { name: true, nickname: true } },
       },
     });
 

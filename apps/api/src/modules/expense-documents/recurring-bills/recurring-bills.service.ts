@@ -30,6 +30,7 @@ import {
   type RecurrenceKind,
   type RecurringBillViewStatus,
   type RecurringRule,
+  staffDisplayName,
 } from '@installment/shared';
 import { AuditService } from '../../audit/audit.service';
 import { getBranchScope } from '../../auth/branch-access.util';
@@ -717,8 +718,8 @@ export class RecurringBillsService {
         template: { include: { branch: { select: { id: true, name: true } } } },
         expenseDocument: { select: OCCURRENCE_DOCUMENT_SELECT },
         todo: { select: { id: true, status: true, deletedAt: true } },
-        paidBy: { select: { name: true } },
-        skippedBy: { select: { name: true } },
+        paidBy: { select: { name: true, nickname: true } },
+        skippedBy: { select: { name: true, nickname: true } },
       },
       orderBy: { dueDate: 'asc' },
     })) as unknown as OccurrenceRow[];
@@ -802,10 +803,10 @@ export class RecurringBillsService {
       todoId: r.todoId,
       paidAt: r.paidAt ? r.paidAt.toISOString() : null,
       paidById: r.paidById,
-      paidByName: r.paidBy?.name ?? null,
+      paidByName: staffDisplayName(r.paidBy) || null,
       paidNote: r.paidNote ?? null,
       skipReason: r.skipReason ?? null,
-      skippedByName: r.skippedBy?.name ?? null,
+      skippedByName: staffDisplayName(r.skippedBy) || null,
       skippedAt: r.skippedAt ? r.skippedAt.toISOString() : null,
       windowOpensOn: rule ? bkkMidnightOf(reminderWindowOpens(rule, r.periodKey, Math.max(0, tpl.reminderLeadDays ?? 3))).toISOString() : null,
     };

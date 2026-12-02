@@ -54,6 +54,15 @@ describe('VoucherHtmlBuilder', () => {
     expect(builder.buildHtml({ ...voucher, deviceLabel: serialOnly })).toContain('Serial Number: &lt;SN&amp;81&gt;');
   });
 
+  it('prints the device colour as "English (ไทย)" — Thai values unchanged, unknown English labelled (2 ธ.ค. 2569)', () => {
+    const device = { deviceBrand: 'Apple', deviceModel: 'iPhone 13', deviceStorage: '128GB', imei: '359000000000082' };
+    expect(builder.buildDeviceLabel({ ...device, deviceColor: 'Sierra Blue' }).split('\n')[1]).toBe('Sierra Blue (สีฟ้า)');
+    expect(builder.buildDeviceLabel({ ...device, deviceColor: 'ดำ' }).split('\n')[1]).toBe('สีดำ');
+    expect(builder.buildDeviceLabel({ ...device, deviceColor: 'สีขาว' }).split('\n')[1]).toBe('สีขาว');
+    expect(builder.buildDeviceLabel({ ...device, deviceColor: 'Aurora' }).split('\n')[1]).toBe('สี Aurora');
+    expect(builder.buildDeviceLabel({ ...device, deviceColor: null }).split('\n')[1]).toBe('IMEI: 359000000000082');
+  });
+
   it('renders saved signatures or leaves a signing space for each party', () => {
     const unsigned = builder.buildHtml(voucher);
     expect(unsigned.match(/ลงชื่อ \.{48}/g)).toHaveLength(2);

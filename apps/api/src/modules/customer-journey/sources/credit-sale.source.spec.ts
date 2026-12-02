@@ -26,7 +26,7 @@ describe('creditSource', () => {
   it('OWNER: เปิดตรวจ (ผู้เปิดจาก entry) · สเตทเม้นจากแชท · ผลตัดสิน · วงเงิน — ไม่คัด overrideReason', async () => {
     const events = await creditSource(creditDb() as unknown as PrismaService, ['c1'], { limit: 30 }, OWNER);
     expect(events.map((e) => e.id)).toEqual(['creditapproval-ap1', 'creditdecision-al1', 'credit-cc-chat', 'statement-rca1', 'credit-cc-shop']);
-    expect(byId(events, 'credit-cc-shop')).toEqual({ id: 'credit-cc-shop', type: 'CREDIT_CHECK_OPENED', group: 'credit', stage: 'CREDIT', timestamp: '2026-09-01T03:00:00.000Z', title: 'เปิดตรวจเครดิต (ที่ร้าน)', actor: { type: 'STAFF', ...u1 }, reliability: 'exact', origin: 'SOURCE' });
+    expect(byId(events, 'credit-cc-shop')).toEqual({ id: 'credit-cc-shop', type: 'CREDIT_CHECK_OPENED', group: 'credit', stage: 'CREDIT', timestamp: '2026-09-01T03:00:00.000Z', title: 'เปิดตรวจเครดิต (ที่ร้าน)', actor: { type: 'STAFF', ...u1, nickname: null }, reliability: 'exact', origin: 'SOURCE' });
     expect(byId(events, 'credit-cc-chat')).toMatchObject({ title: 'เปิดตรวจเครดิต (จากสเตทเม้นในแชท)', actor: null, reliability: 'approximate', href: '/inbox/r1' });
     expect(byId(events, 'statement-rca1')).toMatchObject({ type: 'CHAT_STATEMENT_ANALYZED', href: '/inbox/r1' });
     expect(byId(events, 'creditdecision-al1')).toMatchObject({ title: 'ไม่อนุมัติเครดิต', actor: { type: 'STAFF', ...u9 }, metadata: { status: 'REJECTED' } });

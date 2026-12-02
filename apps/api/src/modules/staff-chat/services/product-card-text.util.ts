@@ -1,4 +1,5 @@
 import type { ProductQuote } from './product-quote.service';
+import { colorDisplayName } from '@installment/shared';
 
 export interface ProductCardFacts {
   name: string;
@@ -45,7 +46,7 @@ export function buildProductCardText(
   shareUrl: string | null,
 ): string {
   const title =
-    [p.brand, p.model, p.storage, p.color].filter(Boolean).join(' ').trim() || p.name;
+    [p.brand, p.model, p.storage, colorDisplayName(p.color)].filter(Boolean).join(' ').trim() || p.name;
   const lines: string[] = [`📱 ${title}`];
 
   lines.push(

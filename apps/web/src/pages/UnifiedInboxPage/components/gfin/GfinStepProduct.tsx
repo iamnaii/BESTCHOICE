@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { colorDisplayName } from '@installment/shared';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -36,7 +37,7 @@ export default function GfinStepProduct({ gfin, onBack, onNext }: { gfin: Financ
         <>
           <Input aria-label="ค้นหาเครื่องในสต๊อก" placeholder="พิมพ์ IMEI ท้าย 4 ตัว หรือชื่อรุ่น" value={q} onChange={e => setQ(e.target.value)} />
           <ul className="m-0 mt-2 max-h-56 list-none overflow-y-auto p-0">
-            {hits.map(h => <li key={h.id}><button type="button" disabled={gfin.busy} onClick={() => quietly(pick(h))} className="w-full rounded-md px-2 py-1.5 text-left text-xs leading-snug hover:bg-muted"><span className="font-semibold">{[h.name, h.storage, h.color].filter(Boolean).join(' · ')}</span><br /><span className="text-muted-foreground">{HAND(h.category)} · {STATUS[h.status]}{h.branchName ? ` · ${h.branchName}` : ''}</span></button></li>)}
+            {hits.map(h => <li key={h.id}><button type="button" disabled={gfin.busy} onClick={() => quietly(pick(h))} className="w-full rounded-md px-2 py-1.5 text-left text-xs leading-snug hover:bg-muted"><span className="font-semibold">{[h.name, h.storage, colorDisplayName(h.color)].filter(Boolean).join(' · ')}</span><br /><span className="text-muted-foreground">{HAND(h.category)} · {STATUS[h.status]}{h.branchName ? ` · ${h.branchName}` : ''}</span></button></li>)}
             {search.isSuccess && hits.length === 0 && <li className="px-2 py-1.5 text-xs text-muted-foreground">ไม่พบเครื่องพร้อมขาย/จองที่ตรงคำค้น</li>}
           </ul>
         </>

@@ -65,6 +65,7 @@ import { CHAT_EVENTS, CHAT_ROOMS } from '../chat-engine/constants/chat-events';
 import { SamePersonService } from '../chat-prospects/same-person.service';
 import { isChatPlaceholder } from '../chat-prospects/chat-placeholder';
 import { reportAsOf, reportDayStart } from '../../utils/date.util';
+import { staffDisplayName } from '@installment/shared';
 
 @Controller('staff-chat')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -166,7 +167,7 @@ export class StaffChatController {
       // และหน้าจอเดิมไม่แสดงอะไรเลย (ดู index.tsx: sessionQuery ไม่มี error handling)
       throw new ForbiddenException(
         found.assignedTo?.name
-          ? `ห้องนี้ ${found.assignedTo.name} กำลังดูแลอยู่ — ขอให้เขาโอนให้ก่อนจึงจะเปิดได้`
+          ? `ห้องนี้ ${staffDisplayName(found.assignedTo)} กำลังดูแลอยู่ — ขอให้เขาโอนให้ก่อนจึงจะเปิดได้`
           : 'ไม่มีสิทธิ์เข้าถึงห้องแชทนี้',
       );
     }

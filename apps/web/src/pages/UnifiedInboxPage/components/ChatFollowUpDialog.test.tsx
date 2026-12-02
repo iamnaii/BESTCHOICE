@@ -188,12 +188,15 @@ describe('Chat follow-up form', () => {
     expect(assignee).toHaveTextContent('เลือกผู้รับผิดชอบ');
     expect(save).toBeDisabled();
 
-    // the label shows the nickname; the full name is a search keyword
-    await pickComboOption(user, 'ผู้รับผิดชอบงาน', 'ชาย · สาขาลาดพร้าว · SALES · 0000s2', {
-      search: 'สมชาย',
-    });
+    // ป้าย = "ชื่อ นามสกุล (ชื่อเล่น)" · ค่าที่ส่งยังเป็น id
+    await pickComboOption(
+      user,
+      'ผู้รับผิดชอบงาน',
+      'สมชาย ใจดี (ชาย) · สาขาลาดพร้าว · SALES · 0000s2',
+      { search: 'สมชาย' },
+    );
 
-    expect(assignee).toHaveTextContent('ชาย · สาขาลาดพร้าว · SALES · 0000s2');
+    expect(assignee).toHaveTextContent('สมชาย ใจดี (ชาย) · สาขาลาดพร้าว · SALES · 0000s2');
     await waitFor(() => expect(save).toBeEnabled());
     await user.click(save);
     await waitFor(() =>

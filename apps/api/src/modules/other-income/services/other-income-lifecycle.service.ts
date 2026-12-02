@@ -996,8 +996,8 @@ export class OtherIncomeLifecycleService {
         reverses: { select: { id: true, docNumber: true } },
         // Maker + approver name surfaced into the InternalControlBar so we don't
         // mis-attribute the bar to the currently-logged-in viewer (PDF Section 5).
-        createdBy: { select: { id: true, name: true, email: true } },
-        approver: { select: { id: true, name: true, email: true } },
+        createdBy: { select: { id: true, name: true, nickname: true, email: true } },
+        approver: { select: { id: true, name: true, nickname: true, email: true } },
       },
     });
     if (!doc) throw new NotFoundException(`OtherIncome ${id} not found`);

@@ -1,4 +1,5 @@
 import { useId, useRef, useState, useSyncExternalStore } from 'react';
+import { staffDisplayName } from '@installment/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Lock, X } from '@/lib/icons';
 import api from '@/lib/api';
@@ -12,6 +13,7 @@ export interface NoteDraft {
 export interface MentionPerson {
   id: string;
   name: string;
+  nickname?: string | null;
   role?: string;
   detail?: string;
 }
@@ -104,7 +106,9 @@ export function NoteMentionComposer({
   const candidates = people.filter(
     (p) =>
       !selected.some((s) => s.id === p.id) &&
-      `${p.name} ${p.detail ?? ''}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
+      `${p.name} ${p.nickname ?? ''} ${p.detail ?? ''}`
+        .toLocaleLowerCase()
+        .includes(search.toLocaleLowerCase()),
   );
   const choose = (person: MentionPerson) => {
     if (selected.length >= 20) return;
@@ -184,13 +188,13 @@ export function NoteMentionComposer({
                   key={p.id}
                   className="inline-flex max-w-full items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs"
                 >
-                  <span className="break-words">
-                    {p.name}
+                  <span className="break-words leading-snug">
+                    {staffDisplayName(p)}
                     {p.detail && ` · ${p.detail}`}
                   </span>
                   <button data-ui-control="button" data-ui-icon="true"
                     type="button"
-                    aria-label={`ลบผู้รับ ${p.name} ${p.detail ?? ''}`}
+                    aria-label={`ลบผู้รับ ${staffDisplayName(p)} ${p.detail ?? ''}`}
                     className="inline-flex size-11 shrink-0 items-center justify-center rounded hover:bg-muted"
                     onClick={() => setSelected((s) => s.filter((item) => item.id !== p.id))}
                   >
@@ -266,7 +270,7 @@ export function NoteMentionComposer({
                       onClick={() => choose(p)}
                       className={`cursor-pointer rounded p-2 text-sm ${index === active ? 'bg-accent' : ''}`}
                     >
-                      {p.name}
+                      {staffDisplayName(p)}
                       {p.detail && (
                         <span className="ml-2 text-xs text-muted-foreground">{p.detail}</span>
                       )}

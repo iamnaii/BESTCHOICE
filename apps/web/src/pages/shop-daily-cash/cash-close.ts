@@ -3,7 +3,8 @@
 export type CashCloseStatus = 'PENDING_CONFIRM' | 'CONFIRMED' | 'SENT_BACK';
 export type CashDestination = 'OWNER_HOLD' | 'BANK_DEPOSIT' | 'BRANCH_SAFE';
 
-interface Person { id: string; name: string }
+/** พนักงาน — `name` = ชื่อจริงดิบ · บนจอใช้ `staffDisplayName` ("ชื่อ นามสกุล (ชื่อเล่น)") */
+interface Person { id: string; name: string; nickname?: string | null }
 
 export interface CashClose {
   id: string; branchId: string; branchName: string; status: CashCloseStatus; attemptNo: number;
@@ -26,7 +27,7 @@ export interface CashCloseStatusResponse {
   closes: CashClose[];
   awaitingConfirm: CashClose[];
   /** สิ่งที่สาขาต้องมีก่อนปิดยอดได้ + ชื่อคนที่นับเงินได้ */
-  readiness: { hasDrawerAccount: boolean; floatAmount: number; counters: { id: string; name: string; role: string }[] };
+  readiness: { hasDrawerAccount: boolean; floatAmount: number; counters: { id: string; name: string; nickname?: string | null; role: string }[] };
   holdings: CashHolding[];
   permissions: { canCount: boolean; canConfirm: boolean; viewerId: string; viewerRole?: string };
 }

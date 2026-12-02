@@ -37,6 +37,7 @@ export class AppointmentScheduleService {
       select: {
         id: true,
         name: true,
+        nickname: true,
         branchId: true,
         role: true,
         accessibleCompanies: true,
@@ -49,7 +50,7 @@ export class AppointmentScheduleService {
       branches,
       staff: staff
         .filter((s) => staffIsAvailable(s, s.branchId!))
-        .map(({ id, name, branchId }) => ({ id, name, branchId })),
+        .map(({ id, name, nickname, branchId }) => ({ id, name, nickname, branchId })),
       canManage: user.role !== 'SALES',
     };
   }
@@ -58,7 +59,7 @@ export class AppointmentScheduleService {
     const [from, to] = dayBounds(day);
     return this.db.staffAppointmentWindow.findMany({
       where: { branchId, deletedAt: null, startsAt: { gte: from, lt: to } },
-      include: { staff: { select: { id: true, name: true, isActive: true } } },
+      include: { staff: { select: { id: true, name: true, nickname: true, isActive: true } } },
       orderBy: { startsAt: 'asc' },
     });
   }

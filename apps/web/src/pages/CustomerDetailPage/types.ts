@@ -84,7 +84,7 @@ export interface CustomerDetail {
   installmentBalance: CustomerInstallmentBalance | null;
   chatRooms: CustomerChatRoom[];
   lastContactAt: string | null;
-  assignedTo: { id: string; name: string } | null;
+  assignedTo: { id: string; name: string; nickname?: string | null } | null;
   openContracts: ContractProgress[];
 }
 
@@ -112,7 +112,7 @@ export interface AuditLog {
   entityId: string;
   oldValue: unknown;
   newValue: unknown;
-  user: { id: string; name: string; email: string };
+  user: { id: string; name: string; nickname?: string | null; email: string };
   createdAt: string;
 }
 

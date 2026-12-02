@@ -42,6 +42,7 @@ import { DeviceReturnNotifyService } from './device-return-notify.service';
 import { CreateDeviceReturnDto } from './dto/create-device-return.dto';
 import { ConfirmDeviceReturnDto } from './dto/confirm-device-return.dto';
 import { RejectDeviceReturnDto } from './dto/reject-device-return.dto';
+import { StaffRef } from '../../common/helpers/staff-ref-select';
 
 // ───────────────────────────── ข้อความคงที่ (ใช้ซ้ำใน preview.eligibility + create) ─────────────────────────────
 export const NOT_RETURNABLE_MSG = 'สัญญานี้ไม่อยู่ในสถานะที่รับเครื่องคืนได้';
@@ -116,7 +117,7 @@ type EligibilityCheck =
 /** include ของแถวใบ — รูปเดียวที่ทุก endpoint คืน (เว็บ Phase 3 อ่านรูปนี้) */
 export const DEVICE_RETURN_LIST_INCLUDE = {
   receivingBranch: { select: { id: true, name: true } },
-  receivedBy: { select: { id: true, name: true } },
+  receivedBy: { select: { id: true, name: true, nickname: true } },
   contract: {
     select: {
       id: true,
@@ -146,7 +147,7 @@ export interface DeviceReturnRow {
   lineNotifyStatus: string | null;
   lineNotifiedAt: Date | null;
   receivingBranch: { id: string; name: string };
-  receivedBy: { id: string; name: string };
+  receivedBy: StaffRef;
   contract: {
     id: string;
     contractNumber: string;
@@ -155,7 +156,7 @@ export interface DeviceReturnRow {
     product: { id: string; brand: string; model: string; imeiSerial: string | null };
   };
   confirmedAt: Date | null;
-  confirmedBy: { id: string; name: string } | null;
+  confirmedBy: StaffRef | null;
   repossessionId: string | null;
   rejectReason: string | null;
   createdAt: Date;
@@ -931,7 +932,7 @@ export class DeviceReturnsService {
     const confirmers = confirmerIds.length
       ? await this.prisma.user.findMany({
           where: { id: { in: confirmerIds } },
-          select: { id: true, name: true },
+          select: { id: true, name: true, nickname: true },
         })
       : [];
     const byId = new Map(confirmers.map((u) => [u.id, u]));

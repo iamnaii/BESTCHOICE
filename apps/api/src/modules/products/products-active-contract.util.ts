@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 /**
  * สรุปสัญญาที่ผูกกับเครื่อง — แนบไปกับ GET /products/:id เมื่อเครื่องขายผ่อนแล้ว
  * (หน้ารายละเอียดสินค้าใช้แสดงการ์ดสัญญาแทนเครื่องคำนวณค่างวด — spec 2026-09-11 §4)
@@ -53,7 +54,7 @@ export interface ActiveContractRow {
   totalMonths: number;
   monthlyPayment: { toString(): string };
   customer: { name: string } | null;
-  salesperson: { name: string } | null;
+  salesperson: { name: string; nickname?: string | null } | null;
   payments: ContractPaymentLike[];
 }
 
@@ -65,7 +66,7 @@ export function toActiveContractSummary(row: ActiveContractRow): ActiveContractS
     status: row.status,
     createdAt: row.createdAt,
     customerName: row.customer?.name ?? '',
-    salespersonName: row.salesperson?.name ?? '',
+    salespersonName: staffDisplayName(row.salesperson),
     sellingPrice: row.sellingPrice.toString(),
     downPayment: row.downPayment.toString(),
     totalMonths: row.totalMonths,

@@ -69,7 +69,7 @@ describe('Scoped actionable analytics', () => {
               branches: [],
               staff: [
                 { id: 'staff-0000-aaaa01', name: 'สมชาย ตอบไว' },
-                { id: 'staff-0000-bbbb02', name: 'สมหญิง ปิดการขาย' },
+                { id: 'staff-0000-bbbb02', name: 'สมหญิง ปิดการขาย', nickname: 'หญิง' },
               ],
             },
           })
@@ -80,8 +80,8 @@ describe('Scoped actionable analytics', () => {
     const staff = screen.getByRole('combobox', { name: 'พนักงาน' });
     expect(staff).toHaveTextContent('ทุกคน');
 
-    await pickComboOption(user, 'พนักงาน', 'สมหญิง ปิดการขาย · bbbb02', { search: 'หญิง' });
-    expect(staff).toHaveTextContent('สมหญิง ปิดการขาย · bbbb02');
+    await pickComboOption(user, 'พนักงาน', 'สมหญิง ปิดการขาย (หญิง) · bbbb02', { search: 'หญิง' });
+    expect(staff).toHaveTextContent('สมหญิง ปิดการขาย (หญิง) · bbbb02');
     const withStaff = expect.objectContaining({
       params: expect.objectContaining({ staffId: 'staff-0000-bbbb02' }),
     });

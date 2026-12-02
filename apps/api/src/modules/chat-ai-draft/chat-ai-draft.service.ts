@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MessageRole, MessageType } from '@prisma/client';
 import { IChatGateway, CHAT_GATEWAY_TOKEN } from '../chat-engine/interfaces/chat-gateway.interface';
+import { staffDisplayName } from '@installment/shared';
 
 /**
  * Take-over / release-to-AI controls for the staff inboxes.
@@ -67,8 +68,8 @@ export class ChatAiDraftService {
   }
 
   private async staffName(staffId: string): Promise<string> {
-    const u = await this.prisma.user.findUnique({ where: { id: staffId }, select: { name: true } });
-    return u?.name || 'พนักงาน';
+    const u = await this.prisma.user.findUnique({ where: { id: staffId }, select: { name: true, nickname: true } });
+    return staffDisplayName(u) || 'พนักงาน';
   }
 
   /**

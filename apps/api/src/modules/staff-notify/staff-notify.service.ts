@@ -12,6 +12,7 @@ import { bangkokDateString, bangkokMidnight } from '../../utils/date.util';
 import { StaffLineConfigService } from './staff-line-config.service';
 import { StaffNotifyRulesService } from './staff-notify-rules.service';
 import { catalogItem, type StaffEventKey, type StaffEventPayload, type StaffNotifyRule } from './staff-event-catalog';
+import { staffDisplayName } from '@installment/shared';
 
 export const STAFF_LINE_CHANNEL_KEY = 'line-staff' as const;
 const BRANCH_ROLES = new Set(['BRANCH_MANAGER', 'SALES']);
@@ -154,8 +155,8 @@ export class StaffNotifyService {
     const where = extra.length > 0 ? { ...base, OR: [{ role: { in: rule.roles } }, { id: { in: extra } }] } : { ...base, role: { in: rule.roles } };
     const users = (await (tx ?? this.prisma).user.findMany({
       where: where as never,
-      select: { id: true, name: true, role: true, branchId: true, lineStaffUserId: true, phone: true },
-    })) as Array<{ id: string; name: string; role: string; branchId: string | null; lineStaffUserId: string | null; phone: string | null }>;
+      select: { id: true, name: true, nickname: true, role: true, branchId: true, lineStaffUserId: true, phone: true },
+    })) as Array<{ id: string; name: string; nickname: string | null; role: string; branchId: string | null; lineStaffUserId: string | null; phone: string | null }>;
     const out = new Map<string, StaffRecipient>();
     for (const u of users) {
       if (!u.lineStaffUserId) continue;
@@ -163,7 +164,7 @@ export class StaffNotifyService {
       const viaExtra = extra.includes(u.id);
       if (viaRole && rule.branchScoped && payload.branchId && BRANCH_ROLES.has(u.role) && u.branchId !== payload.branchId && !viaExtra) continue;
       if (!viaRole && !viaExtra) continue;
-      if (!out.has(u.lineStaffUserId)) out.set(u.lineStaffUserId, { userId: u.id, lineId: u.lineStaffUserId, name: u.name, phone: u.phone });
+      if (!out.has(u.lineStaffUserId)) out.set(u.lineStaffUserId, { userId: u.id, lineId: u.lineStaffUserId, name: staffDisplayName(u), phone: u.phone });
     }
     if (rule.includeGroup) {
       const targets = await this.lineConfig.groupTargets(tx);
@@ -175,15 +176,15 @@ export class StaffNotifyService {
   }
 
   /** พนักงานที่กติกาเปิดอยู่ชี้ถึง (ตามบทบาท) แต่ยังไม่ผูก LINE — ให้หน้าตั้งค่าโชว์รายชื่อ */
-  async listUnlinkedUsers(rules: Record<string, StaffNotifyRule>): Promise<Array<{ id: string; name: string; role: string; branchName: string | null }>> {
+  async listUnlinkedUsers(rules: Record<string, StaffNotifyRule>): Promise<Array<{ id: string; name: string; nickname: string | null; role: string; branchName: string | null }>> {
     const roles = [...new Set(Object.values(rules).filter((r) => r.enabled).flatMap((r) => r.roles))];
     if (roles.length === 0) return [];
     const users = (await this.prisma.user.findMany({
       where: { isActive: true, deletedAt: null, isSystemUser: false, lineStaffUserId: null, role: { in: roles as never } },
-      select: { id: true, name: true, role: true, branch: { select: { name: true } } },
+      select: { id: true, name: true, nickname: true, role: true, branch: { select: { name: true } } },
       orderBy: [{ role: 'asc' }, { name: 'asc' }],
-    })) as Array<{ id: string; name: string; role: string; branch: { name: string | null } | null }>;
-    return users.map((u) => ({ id: u.id, name: u.name, role: u.role, branchName: u.branch?.name ?? null }));
+    })) as Array<{ id: string; name: string; nickname: string | null; role: string; branch: { name: string | null } | null }>;
+    return users.map((u) => ({ id: u.id, name: u.name, nickname: u.nickname, role: u.role, branchName: u.branch?.name ?? null }));
   }
 
   /** ข้อความที่ใช้ไปเดือนนี้ (นับ SENT ต่อผู้รับ) เทียบเพดาน */
@@ -232,12 +233,13 @@ export class StaffNotifyService {
   }
 
   private async loadLinkedUser(userId: string): Promise<{ id: string; name: string; lineStaffUserId: string }> {
-    const u = (await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, lineStaffUserId: true, isActive: true, deletedAt: true } })) as
-      | { id: string; name: string; lineStaffUserId: string | null; isActive: boolean; deletedAt: Date | null }
+    const u = (await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, nickname: true, lineStaffUserId: true, isActive: true, deletedAt: true } })) as
+      | { id: string; name: string; nickname: string | null; lineStaffUserId: string | null; isActive: boolean; deletedAt: Date | null }
       | null;
     if (!u || u.deletedAt) throw new BadRequestException('ไม่พบผู้ใช้');
-    if (!u.lineStaffUserId) throw new BadRequestException(`"${u.name}" ยังไม่ได้ผูก LINE — สร้างรหัสผูก LINE ที่หน้าผู้ใช้ก่อน`);
-    return { id: u.id, name: u.name, lineStaffUserId: u.lineStaffUserId };
+    // name ที่คืน = ชื่อบนจอ "ชื่อ นามสกุล (ชื่อเล่น)" — ใช้ในข้อความทดสอบ/ข้อความ error เท่านั้น
+    if (!u.lineStaffUserId) throw new BadRequestException(`"${staffDisplayName(u)}" ยังไม่ได้ผูก LINE — สร้างรหัสผูก LINE ที่หน้าผู้ใช้ก่อน`);
+    return { id: u.id, name: staffDisplayName(u), lineStaffUserId: u.lineStaffUserId };
   }
 
   private async alreadySent(lineId: string, relatedId: string, since: Date): Promise<boolean> {

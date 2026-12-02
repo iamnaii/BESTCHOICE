@@ -19,6 +19,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import QueryBoundary from '@/components/QueryBoundary';
+import { staffDisplayName } from '@installment/shared';
 import {
   useWorkloadGrid,
   type AutoBalancePreview,
@@ -89,7 +90,7 @@ export default function WorkloadGrid() {
       contracts: [],
     });
     for (const c of collectors) {
-      byId.set(c.id, { collectorId: c.id, name: c.name, contracts: [] });
+      byId.set(c.id, { collectorId: c.id, name: staffDisplayName(c), contracts: [] });
     }
     for (const ct of contracts) {
       const col = ct.assignedTo?.id ?? UNASSIGNED_ID;
@@ -234,7 +235,7 @@ export default function WorkloadGrid() {
                       }`}
                     >
                       <div className="flex items-center justify-between mb-2 px-1">
-                        <div className="text-xs font-semibold leading-snug truncate">
+                        <div className="text-xs font-semibold leading-snug truncate" title={col.name}>
                           {col.name}
                         </div>
                         <div className="text-xs text-muted-foreground tabular-nums">

@@ -621,4 +621,66 @@ describe('AfterSalesDocumentService.render', () => {
       );
     });
   });
+
+  describe('ชื่อพนักงานบนเอกสาร — ช่อง "พนักงาน" = ชื่อ (ชื่อเล่น) · ใต้เส้นลายเซ็น = ชื่อจริงตามบัตร', () => {
+    const receiver = { id: 'u-2', name: 'สุดา ใจดี', nickname: 'ดา' };
+    const printer = { name: 'นิภา สายใจ', nickname: 'นิ' };
+    const metaRow = (value: string) => `<span>พนักงาน</span><span>${value}</span>`;
+
+    it('ใบรับฝาก: ช่องพนักงาน "สุดา ใจดี (ดา)" · ลายเซ็นพนักงาน "( สุดา ใจดี )"', async () => {
+      const t = setup(caseDetail({ receivedBy: receiver }));
+      t.prisma.user.findUnique.mockResolvedValue(printer);
+      await t.svc.render(CASE_ID, 'RECEIPT', user);
+      expect(t.html()).toContain(metaRow('สุดา ใจดี (ดา)'));
+      expect(t.html()).toContain('พนักงาน — ( สุดา ใจดี )');
+      expect(t.html()).not.toContain('( สุดา ใจดี (ดา) )');
+    });
+
+    it('ใบส่งมอบหลังซ่อม: ช่องพนักงาน "นิภา สายใจ (นิ)" · ลายเซ็นผู้ส่งมอบ "( นิภา สายใจ )"', async () => {
+      const t = setup(caseDetail({ receivedBy: receiver, stage: 'READY_FOR_PICKUP' }));
+      t.prisma.user.findUnique.mockResolvedValue(printer);
+      await t.svc.render(CASE_ID, 'HANDOVER', user);
+      expect(t.html()).toContain(metaRow('นิภา สายใจ (นิ)'));
+      expect(t.html()).toContain('พนักงานผู้ส่งมอบ — ( นิภา สายใจ )');
+      expect(t.html()).not.toContain('( นิภา สายใจ (นิ) )');
+    });
+
+    it('เคสขายสด ใบรับคืน + ใบส่งมอบเครื่องทดแทน: ลายเซ็นผู้รับคืน/ผู้ส่งมอบเป็นชื่อจริง · ช่องพนักงานมีชื่อเล่น', async () => {
+      const t = setup(
+        caseDetail({
+          receivedBy: receiver,
+          source: 'CASH_SALE',
+          contractId: null,
+          saleId: 'sale-1',
+          outcome: 'CASH_SAME_MODEL_EXCHANGE',
+          stage: 'CLOSED',
+          closedAt: new Date('2026-10-14T04:00:00.000Z'),
+          approvedById: 'u-9',
+          repairTicket: null,
+          exchange: {
+            kind: 'SAME_MODEL',
+            mode: null,
+            oldProduct: { brand: 'Apple', model: 'iPhone 13', storage: '128GB', imeiSerial: '359000000000001' },
+            newProduct: { id: 'p-new', brand: 'Apple', model: 'iPhone 13', storage: '128GB', imeiSerial: '359000000000002' },
+            replacementContract: null,
+          },
+          timeline: [],
+        }),
+      );
+      t.prisma.user.findUnique.mockResolvedValue(printer);
+      t.prisma.sale.findUnique.mockResolvedValue({
+        saleNumber: 'SL-0001',
+        saleType: 'CASH',
+        financeCompany: null,
+        createdAt: new Date('2026-10-09T05:00:00.000Z'),
+        shopWarrantyStartDate: new Date('2026-10-14T04:00:00.000Z'),
+        shopWarrantyEndDate: new Date('2026-12-13T04:00:00.000Z'),
+      });
+      await t.svc.renderCashExchangeDocs(CASE_ID, user);
+      expect(t.html()).toContain(metaRow('นิภา สายใจ (นิ)'));
+      expect(t.html()).toContain('พนักงานผู้รับคืน — ( นิภา สายใจ )');
+      expect(t.html()).toContain('พนักงานผู้ส่งมอบ — ( นิภา สายใจ )');
+      expect(t.html()).not.toContain('( นิภา สายใจ (นิ) )');
+    });
+  });
 });

@@ -634,7 +634,7 @@ export class CustomerAnalyticsService {
         calledAt: true,
         result: true,
         notes: true,
-        caller: { select: { name: true } },
+        caller: { select: { name: true, nickname: true } },
         contract: { select: { contractNumber: true } },
       },
     });
@@ -651,7 +651,7 @@ export class CustomerAnalyticsService {
         totalMessages: true,
         lastMessageAt: true,
         createdAt: true,
-        assignedTo: { select: { name: true } },
+        assignedTo: { select: { name: true, nickname: true } },
       },
     });
 

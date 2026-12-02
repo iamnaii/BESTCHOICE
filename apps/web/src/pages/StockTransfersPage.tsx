@@ -1,6 +1,6 @@
 import { ChevronRight as InlineChevronRightIcon } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
-import { isStockInventoryScope } from '@installment/shared';
+import { colorDisplayName, isStockInventoryScope, staffDisplayName } from '@installment/shared';
 import { inventoryScopeLabels } from './StockPage/components/InventoryScopeFilter';
 import ScreenTable from '@/components/ui/ScreenTable';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -42,9 +42,9 @@ interface StockTransfer {
   status: string;
   notes: string | null;
   trackingNote: string | null;
-  confirmedBy: { id: string; name: string } | null;
+  confirmedBy: { id: string; name: string; nickname?: string | null } | null;
   confirmedAt: string | null;
-  dispatchedBy: { id: string; name: string } | null;
+  dispatchedBy: { id: string; name: string; nickname?: string | null } | null;
   dispatchedAt: string | null;
   expectedDeliveryDate: string | null;
   createdAt: string;
@@ -302,8 +302,8 @@ export default function StockTransfersPage() {
     status: string;
     createdAt: string;
     dispatchedAt: string | null;
-    dispatchedBy: { id: string; name: string } | null;
-    confirmedBy: { id: string; name: string } | null;
+    dispatchedBy: { id: string; name: string; nickname?: string | null } | null;
+    confirmedBy: { id: string; name: string; nickname?: string | null } | null;
     confirmedAt: string | null;
     notes: string | null;
     trackingNote: string | null;
@@ -529,7 +529,7 @@ export default function StockTransfersPage() {
                                     {t.product.imeiSerial || t.product.serialNumber || '-'}
                                   </td>
                                   <td className="px-4 py-2 text-xs text-muted-foreground">
-                                    {[t.product.color, t.product.storage].filter(Boolean).join(' / ') || '-'}
+                                    {[colorDisplayName(t.product.color), t.product.storage].filter(Boolean).join(' / ') || '-'}
                                   </td>
                                   <td className="px-4 py-2">
                                     <Badge variant={itemCfg.variant} appearance={itemCfg.appearance} size="sm">{itemCfg.label}</Badge>
@@ -544,9 +544,9 @@ export default function StockTransfersPage() {
                         </ScreenTable>
                         {/* Batch footer info */}
                         <div className="px-4 py-2 bg-muted text-xs text-muted-foreground flex gap-4 flex-wrap">
-                          {batch.dispatchedBy && <span>จัดส่งโดย: {batch.dispatchedBy.name}</span>}
+                          {batch.dispatchedBy && <span>จัดส่งโดย: {staffDisplayName(batch.dispatchedBy)}</span>}
                           {batch.dispatchedAt && <span>วันจัดส่ง: {formatDateTime(batch.dispatchedAt)}</span>}
-                          {batch.confirmedBy && <span>ยืนยันโดย: {batch.confirmedBy.name}</span>}
+                          {batch.confirmedBy && <span>ยืนยันโดย: {staffDisplayName(batch.confirmedBy)}</span>}
                           {batch.confirmedAt && <span>วันยืนยัน: {formatDateTime(batch.confirmedAt)}</span>}
                         </div>
                       </div>
@@ -650,7 +650,7 @@ export default function StockTransfersPage() {
                                   {t.product.imeiSerial || t.product.serialNumber || '-'}
                                 </td>
                                 <td className="px-4 py-2 text-xs text-muted-foreground">
-                                  {[t.product.color, t.product.storage].filter(Boolean).join(' / ') || '-'}
+                                  {[colorDisplayName(t.product.color), t.product.storage].filter(Boolean).join(' / ') || '-'}
                                 </td>
                               </tr>
                             ))}
@@ -701,14 +701,14 @@ export default function StockTransfersPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {historyList.map((r: { id: string; status: string; createdAt: string; transfer?: { product?: { name: string; imeiSerial?: string }; fromBranch?: { name: string } }; receivedBy?: { name: string } }) => (
+                  {historyList.map((r: { id: string; status: string; createdAt: string; transfer?: { product?: { name: string; imeiSerial?: string }; fromBranch?: { name: string } }; receivedBy?: { name: string; nickname?: string | null } }) => (
                     <tr key={r.id} className="hover:bg-muted/50">
                       <td className="px-4 py-3">
                         <div className="font-medium">{r.transfer?.product?.name || '-'}</div>
                         <div className="text-xs text-muted-foreground font-mono">{r.transfer?.product?.imeiSerial || ''}</div>
                       </td>
                       <td className="px-4 py-3">{r.transfer?.fromBranch?.name || '-'}</td>
-                      <td className="px-4 py-3">{r.receivedBy?.name || '-'}</td>
+                      <td className="px-4 py-3">{staffDisplayName(r.receivedBy) || '-'}</td>
                       <td className="px-4 py-3 text-center">
                         <Badge variant={r.status === 'COMPLETED' ? 'success' : 'destructive'} appearance="light" size="sm">
                           {r.status === 'COMPLETED' ? 'ผ่าน' : 'ไม่ผ่าน'}
@@ -770,7 +770,7 @@ export default function StockTransfersPage() {
                       <div className="flex-1">
                         <div className="font-semibold text-foreground text-sm">{t.product.brand} {t.product.model}</div>
                         <div className="text-xs text-muted-foreground space-y-0.5">
-                          {t.product.color && <span>สี: {t.product.color} </span>}
+                          {t.product.color && <span>สี: {colorDisplayName(t.product.color)} </span>}
                           {t.product.storage && <span>ความจุ: {t.product.storage}</span>}
                           {t.product.imeiSerial && <div className="font-mono">IMEI: {t.product.imeiSerial}</div>}
                           {t.product.serialNumber && <div className="font-mono">S/N: {t.product.serialNumber}</div>}
@@ -796,7 +796,7 @@ export default function StockTransfersPage() {
                 {first.dispatchedBy && (
                   <div>
                     <span className="text-muted-foreground">จัดส่งโดย:</span>
-                    <span className="ml-2 font-medium">{first.dispatchedBy.name}</span>
+                    <span className="ml-2 font-medium">{staffDisplayName(first.dispatchedBy)}</span>
                   </div>
                 )}
               </div>
@@ -854,7 +854,7 @@ export default function StockTransfersPage() {
                         <div className="font-medium text-sm">{t.product.brand} {t.product.model}</div>
                         <div className="text-xs text-muted-foreground">
                           {t.product.imeiSerial && <span className="font-mono">IMEI: {t.product.imeiSerial} </span>}
-                          {t.product.color && <span>สี: {t.product.color} </span>}
+                          {t.product.color && <span>สี: {colorDisplayName(t.product.color)} </span>}
                           {t.product.storage && <span>{t.product.storage}</span>}
                         </div>
                       </div>

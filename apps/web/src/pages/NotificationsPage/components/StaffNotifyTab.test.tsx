@@ -53,7 +53,7 @@ const settings = (over: Record<string, unknown> = {}) => ({
   rules: RULES,
   unlinkedUsers: [
     { id: 'u-somying', name: 'สมหญิง', role: 'ACCOUNTANT', branchName: null },
-    { id: 'u-ek', name: 'เอก', role: 'BRANCH_MANAGER', branchName: 'บางนา' },
+    { id: 'u-ek', name: 'ทดลอง ใจดี', nickname: 'ต้น', role: 'BRANCH_MANAGER', branchName: 'บางนา' },
   ],
   ...over,
 });
@@ -82,7 +82,9 @@ describe('StaffNotifyTab', () => {
     expect(screen.getByText(/กลุ่ม LINE ที่ใช้ส่งได้/)).toHaveTextContent('3 กลุ่ม');
     const unlinked = screen.getByText('2 คน').closest('section')!;
     expect(within(unlinked).getByRole('link', { name: /สมหญิง/ })).toHaveAttribute('href', '/users/u-somying');
-    expect(within(unlinked).getByRole('link', { name: /เอก/ })).toHaveTextContent('ผจก.สาขา บางนา');
+    // ชื่อ นามสกุล (ชื่อเล่น) · บทบาท สาขา — บทบาทคั่นด้วยจุดกลาง ไม่ใช่วงเล็บชุดที่สอง
+    expect(within(unlinked).getByRole('link', { name: /ทดลอง ใจดี/ })).toHaveTextContent('ทดลอง ใจดี (ต้น) · ผจก.สาขา บางนา');
+    expect(within(unlinked).getByRole('link', { name: /สมหญิง/ })).toHaveTextContent('สมหญิง · บัญชี');
     expect(screen.getByLabelText('ของต่ำกว่าจุดสั่งซื้อซ้ำ — ผจก.สาขา')).toBeChecked();
     expect(screen.getByLabelText('ของต่ำกว่าจุดสั่งซื้อซ้ำ — บัญชี')).not.toBeChecked();
     expect(screen.getByLabelText('ของต่ำกว่าจุดสั่งซื้อซ้ำ — เฉพาะสาขาที่เกี่ยว')).toBeChecked();

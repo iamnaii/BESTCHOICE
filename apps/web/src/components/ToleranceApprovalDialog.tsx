@@ -72,7 +72,7 @@ export function ToleranceApprovalDialog({
               )}
               {canApprove && (
                 <p className="text-muted-foreground text-xs pt-1">
-                  อนุมัติโดย: <span className="font-medium text-foreground">{user?.name}</span> ({user?.role})
+                  อนุมัติโดย: <span className="font-medium text-foreground">{user?.displayName}</span> · {user?.role}
                 </p>
               )}
             </div>

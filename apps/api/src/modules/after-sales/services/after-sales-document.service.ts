@@ -38,6 +38,7 @@ import {
 import { dropOffOutcome } from '../utils/after-sales-outcomes.util';
 import { addDays } from 'date-fns';
 import { shopWarrantyDatesFor } from '../../sales/services/sale-shop-warranty.util';
+import { staffDisplayName, colorDisplayName } from '@installment/shared';
 
 type ReqUser = { id: string; role: string; branchId?: string | null };
 type CaseDetail = Awaited<ReturnType<AfterSalesQueryService['getCase']>>;
@@ -187,7 +188,7 @@ export class AfterSalesDocumentService {
           where: { id: c.id },
           select: { photoKeys: true, deliveredAccessories: true },
         }),
-        this.prisma.user.findUnique({ where: { id: user.id }, select: { name: true } }),
+        this.prisma.user.findUnique({ where: { id: user.id }, select: { name: true, nickname: true } }),
         this.loadCompany(c.branchId),
         c.contractId
           ? this.prisma.contract.findUnique({
@@ -236,7 +237,7 @@ export class AfterSalesDocumentService {
           : null,
         // PR 5 — ผู้ยืนยันเปลี่ยนเครื่อง (พิมพ์บนใบรับคืน)
         c.approvedById
-          ? this.prisma.user.findUnique({ where: { id: c.approvedById }, select: { name: true } })
+          ? this.prisma.user.findUnique({ where: { id: c.approvedById }, select: { name: true, nickname: true } })
           : null,
       ]);
     const photos = kind === 'RECEIPT' ? await this.loadPhotos(row.photoKeys) : [];
@@ -257,9 +258,11 @@ export class AfterSalesDocumentService {
       caseNumber: c.caseNumber,
       branchName: c.branch.name,
       receivedAt: c.receivedAt,
-      receivedByName: c.receivedBy.name,
+      receivedByName: staffDisplayName(c.receivedBy),
+      receivedBySignName: c.receivedBy.name.trim(),
       printedAt,
-      printedByName: printer?.name ?? '—',
+      printedByName: staffDisplayName(printer) || '—',
+      printedBySignName: printer?.name?.trim() || '—',
       customerName: c.customer.name,
       customerPhone: c.customer.phone ?? null,
       lineLinked: c.lineLinked === true,
@@ -268,7 +271,7 @@ export class AfterSalesDocumentService {
       saleNumber: sale?.saleNumber ?? null,
       deviceLabel: label(
         [c.deviceBrand, c.deviceModel].filter(Boolean).join(' ') || 'ไม่ระบุรุ่น',
-        product?.color,
+        colorDisplayName(product?.color),
         product ? CONDITION_TEXT[product.category] : null,
       ),
       deviceImei: c.deviceImei,
@@ -338,7 +341,7 @@ export class AfterSalesDocumentService {
                   [ex.newProduct.brand, ex.newProduct.model, ex.newProduct.storage]
                     .filter(Boolean)
                     .join(' '),
-                  newProduct?.color,
+                  colorDisplayName(newProduct?.color),
                 )
               : null,
             newImei: ex.newProduct?.imeiSerial ?? null,
@@ -369,7 +372,7 @@ export class AfterSalesDocumentService {
                     : null,
             deliveredNote: c.timeline.find((e) => e.kind === 'DELIVERED')?.note ?? null,
             deliveredAccessories: (row.deliveredAccessories as DeliveredAccessories | null | undefined) ?? null,
-            approvedByName: approver?.name ?? null,
+            approvedByName: staffDisplayName(approver) || null,
             approvedAt: c.approvedAt ?? null,
             repairTicketNumber: t?.ticketNumber ?? null,
           }

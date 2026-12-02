@@ -23,6 +23,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ArrowRight, Camera, FileText, Printer, Smartphone, UserRound, X } from '@/lib/icons';
+import { colorDisplayName, staffDisplayName } from '@installment/shared';
 import type { TradeIn } from '../types';
 
 interface Props {
@@ -104,7 +105,7 @@ export default function TradeInDetailDialog({ id, onClose, onVoucher, voucherLoa
                         <p className="text-muted-foreground">
                           {[
                             data.deviceStorage,
-                            data.deviceColor,
+                            colorDisplayName(data.deviceColor),
                             data.deviceCondition && `เกรด ${data.deviceCondition}`,
                             data.batteryHealth != null && `แบตเตอรี่ ${data.batteryHealth}%`,
                           ]
@@ -181,7 +182,7 @@ export default function TradeInDetailDialog({ id, onClose, onVoucher, voucherLoa
                       <DetailField label="วันที่ทำรายการ">{dateTime(data.createdAt)}</DetailField>
                       <DetailField label="สาขาที่รับเครื่อง">{data.branch?.name}</DetailField>
                       <DetailField label="ผู้รับซื้อ">
-                        {data.idCardVerifiedBy?.name || data.appraisedBy?.name}
+                        {staffDisplayName(data.idCardVerifiedBy) || staffDisplayName(data.appraisedBy)}
                       </DetailField>
                       <DetailField label="วิธีจ่าย">{paymentLabel}</DetailField>
                       <DetailField label="วันที่ตรวจบัตรและรับเครื่อง">

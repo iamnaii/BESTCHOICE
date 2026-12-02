@@ -65,7 +65,7 @@ interface CreditCheckRow {
   createdAt: string;
   customer: { id: string; name: string; phone: string | null; occupation: string | null } | null;
   contract: { id: string; contractNumber: string } | null;
-  checkedBy: { id: string; name: string } | null;
+  checkedBy: { id: string; name: string; nickname?: string | null } | null;
 }
 
 interface CreditCheckResponse {

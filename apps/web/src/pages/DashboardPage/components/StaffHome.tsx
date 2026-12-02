@@ -17,7 +17,7 @@ export default function StaffHome() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="เริ่มงานวันนี้"
-        subtitle={`สวัสดี ${user?.name ?? ''}${user?.branchName ? ` · ${user.branchName}` : ''}`}
+        subtitle={`สวัสดี ${user?.displayName ?? ''}${user?.branchName ? ` · ${user.branchName}` : ''}`}
         action={
           <Button variant="outline" className="min-h-11" onClick={openSearch}>
             <Search className="size-4" aria-hidden="true" />

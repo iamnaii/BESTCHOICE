@@ -224,6 +224,7 @@ export type InterCoBatchStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'POSTED' | 'REVE
 export interface BatchUserRef {
   id: string;
   name: string;
+  nickname?: string | null;
 }
 
 /** Row shape from `GET /interco-settlement/batches` (list). */

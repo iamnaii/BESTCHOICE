@@ -1,3 +1,4 @@
+import { colorDisplayName } from '@installment/shared';
 import { productCatalog, type ModelInfo } from '@/data/productCatalog';
 import type { ItemForm } from './types';
 
@@ -109,5 +110,5 @@ export function itemLabel(i: ItemForm): string {
     }
     return [i.accessoryType, i.accessoryBrand, i.model].filter(Boolean).join(' ');
   }
-  return [i.brand, i.model, i.color, i.storage].filter(Boolean).join(' ');
+  return [i.brand, i.model, colorDisplayName(i.color), i.storage].filter(Boolean).join(' ');
 }

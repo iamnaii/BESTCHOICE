@@ -5,6 +5,7 @@ export type AdjustmentStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'C
 export interface NamedUser {
   id: string;
   name: string;
+  nickname?: string | null;
 }
 
 export interface StockAdjustmentRow {

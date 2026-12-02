@@ -56,6 +56,7 @@ export interface AgingSummary {
 export interface StaffSalesMetric {
   salespersonId: string;
   name: string;
+  nickname?: string | null;
   branch: string;
   totalContracts: number;
   totalSales: number;

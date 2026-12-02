@@ -230,6 +230,19 @@ describe('ApprovalTable — คอลัมน์ (mockup C)', () => {
     expect(row3.getByText(/ยังไม่เลือก/)).toBeInTheDocument();
   });
 
+  // ชื่อพนักงาน = "ชื่อ นามสกุล (ชื่อเล่น)" (คำตัดสินเจ้าของ 2 ธ.ค. 2569) · ไม่มีคำขอ → ใช้ผู้รับเรื่อง
+  it('ผู้ยื่นแสดง "ชื่อ นามสกุล (ชื่อเล่น)" ทั้งผู้ขอและผู้รับเรื่อง (fallback)', () => {
+    const requester = { id: 'u-9', name: 'ทดลอง ใจดี', nickname: 'ต้น' };
+    const receiver = { id: 'u-8', name: 'สมมุติ ตั้งใจ', nickname: 'ฝน' };
+    const base = pricedRow();
+    renderTable('OWNER', [
+      pricedRow({ receivedBy: receiver, exchange: { ...base.exchange!, requestedBy: requester } }),
+      sameModelRow({ receivedBy: receiver, exchange: { ...sameModelRow().exchange!, requestedBy: null } }),
+    ]);
+    expect(rowByCase('AS-20260924-0001').getByText('ทดลอง ใจดี (ต้น)')).toBeInTheDocument();
+    expect(rowByCase('AS-20260924-0002').getByText('สมมุติ ตั้งใจ (ฝน)')).toBeInTheDocument();
+  });
+
   it('การกระทำเรียก onAction พร้อม row และ action ที่ถูกต้อง (confirm/reject/open — ไม่มี approve ตั้งแต่ปิดเมนู)', async () => {
     const { onAction } = renderTable('OWNER');
     const row2 = rowByCase('AS-20260924-0002');

@@ -7,6 +7,7 @@ import { roundBaht } from '../../../utils/installment.util';
 import { loadLateFeeConfig, resolveLivePaymentLateFee } from '../../../utils/late-fee.util';
 import { collectAccountCodes, toContractJeView } from '../../journal/contract-je-view.util';
 import { loadLateFeePaidByPaymentIds, loadPostedPaymentReceiptTotals } from './payment-late-fee-paid.util';
+import { staffDisplayName } from '@installment/shared';
 
 /**
  * Build a Prisma `dueDate` range filter from BKK-local YYYY-MM-DD bounds.
@@ -107,8 +108,9 @@ export class PaymentQueryService {
       )?.entryNumber ?? null;
     const userName = async (id: string | null | undefined) =>
       id
-        ? ((await this.prisma.user.findUnique({ where: { id }, select: { name: true } }))?.name ??
-          null)
+        ? staffDisplayName(
+            await this.prisma.user.findUnique({ where: { id }, select: { name: true, nickname: true } }),
+          ) || null
         : null;
     const empty = {
       amount: null,
@@ -126,7 +128,7 @@ export class PaymentQueryService {
         repossessedDate: true,
         closingAmount: true,
         appraisalPrice: true,
-        appraisedBy: { select: { name: true } },
+        appraisedBy: { select: { name: true, nickname: true } },
         deviceReturn: { select: { docNumber: true, confirmedAt: true, confirmedById: true } },
       },
     });
@@ -141,8 +143,7 @@ export class PaymentQueryService {
         entryNumber: await entryNumberOf('repossession'),
         byName:
           (await userName(repossession.deviceReturn?.confirmedById)) ??
-          repossession.appraisedBy?.name ??
-          null,
+          (staffDisplayName(repossession.appraisedBy) || null),
       };
     }
     if (contract.status === 'EARLY_PAYOFF') {
@@ -184,8 +185,8 @@ export class PaymentQueryService {
         skip: (page - 1) * limit,
         take: limit,
         include: {
-          recordedBy: { select: { id: true, name: true } },
-          waivedApprovedBy: { select: { id: true, name: true } },
+          recordedBy: { select: { id: true, name: true, nickname: true } },
+          waivedApprovedBy: { select: { id: true, name: true, nickname: true } },
         },
       }),
       this.prisma.payment.count({ where }),
@@ -195,7 +196,7 @@ export class PaymentQueryService {
     // `waivedApprovedByName` — the receipt-history modal's ผู้อนุมัติ column.
     const enriched = data.map(({ waivedApprovedBy, ...p }) => ({
       ...p,
-      waivedApprovedByName: waivedApprovedBy?.name ?? null,
+      waivedApprovedByName: staffDisplayName(waivedApprovedBy) || null,
     }));
 
     // `contract` block is additive (existing callers read `.data`) — drives the
@@ -798,10 +799,10 @@ export class PaymentQueryService {
     const issuers = issuerIds.length
       ? await this.prisma.user.findMany({
           where: { id: { in: issuerIds } },
-          select: { id: true, name: true },
+          select: { id: true, name: true, nickname: true },
         })
       : [];
-    const issuerName = new Map(issuers.map((u) => [u.id, u.name]));
+    const issuerName = new Map(issuers.map((u) => [u.id, staffDisplayName(u)]));
 
     // W6 fix (kept): 2-dp precision preserved — a day collecting 152.50 + 99.17
     // must not round to whole baht for the summary card.
@@ -940,10 +941,10 @@ export class PaymentQueryService {
     const issuers = issuerIds.length
       ? await this.prisma.user.findMany({
           where: { id: { in: issuerIds } },
-          select: { id: true, name: true },
+          select: { id: true, name: true, nickname: true },
         })
       : [];
-    const issuerName = new Map(issuers.map((u) => [u.id, u.name]));
+    const issuerName = new Map(issuers.map((u) => [u.id, staffDisplayName(u)]));
 
     return {
       from,

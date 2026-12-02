@@ -6,6 +6,7 @@ const IDLE_HOURS_THRESHOLD = 2;
 export interface CollectorStatus {
   id: string;
   name: string;
+  nickname: string | null;
   isActive: boolean;
   callsToday: number;
   assignmentsToday: number;
@@ -48,7 +49,7 @@ export class TeamDashboardService {
         deletedAt: null,
         ...(branchScope ? { branchId: { in: branchScope } } : {}),
       },
-      select: { id: true, name: true, collectionsActive: true },
+      select: { id: true, name: true, nickname: true, collectionsActive: true },
     });
 
     const collectorIds = collectors.map((c) => c.id);
@@ -149,6 +150,7 @@ export class TeamDashboardService {
       return {
         id: c.id,
         name: c.name,
+        nickname: c.nickname,
         isActive: c.collectionsActive,
         callsToday,
         assignmentsToday: assignments,

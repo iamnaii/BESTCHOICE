@@ -88,3 +88,32 @@ describe('Handoff actions', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'จบงาน' })).toBeEnabled());
   });
 });
+describe('ชื่อพนักงาน "ชื่อ นามสกุล (ชื่อเล่น)" (2 ธ.ค. 2569)', () => {
+  it('ผู้รับงาน · ผู้ฝาก · ผู้บันทึกการทำงาน แสดงชื่อเต็ม + ชื่อเล่น ไม่ใช่ชื่อเล่นอย่างเดียว', async () => {
+    const named = {
+      ...task,
+      assignee: { name: 'สมชาย ใจดี', nickname: 'บี' },
+      createdBy: { name: 'สมหญิง รักงาน', nickname: 'เอ' },
+    };
+    mocks.api.get.mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.endsWith('/comments')
+          ? [
+              {
+                id: 'c1',
+                todoId: 'task',
+                userId: 'receiver',
+                content: 'โทรหาลูกค้าแล้ว',
+                createdAt: '2026-12-01T03:00:00.000Z',
+                user: { id: 'receiver', name: 'สมชาย ใจดี', nickname: 'บี' },
+              },
+            ]
+          : named,
+      }),
+    );
+    view();
+    expect(await screen.findByText('ผู้รับงาน: สมชาย ใจดี (บี)')).toBeInTheDocument();
+    expect(screen.getByText('ผู้ฝาก: สมหญิง รักงาน (เอ)')).toBeInTheDocument();
+    expect(await screen.findByText(/^สมชาย ใจดี \(บี\) · /)).toBeInTheDocument();
+  });
+});

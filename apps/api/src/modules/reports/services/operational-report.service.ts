@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { reportDayEnd, reportDayStart } from '../../../utils/date.util';
+import { staffDisplayName } from '@installment/shared';
 
 /**
  * Operational-domain read reports extracted from ReportsService
@@ -149,7 +150,7 @@ export class OperationalReportService {
         customer: { select: { name: true, phone: true } },
         product: { select: { name: true, brand: true, model: true, imeiSerial: true } },
         branch: { select: { name: true } },
-        salesperson: { select: { name: true } },
+        salesperson: { select: { name: true, nickname: true } },
         payments: { select: { installmentNo: true, amountDue: true, amountPaid: true, status: true, dueDate: true, paidDate: true, lateFee: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -164,7 +165,7 @@ export class OperationalReportService {
       productName: `${c.product.brand} ${c.product.model}`,
       imei: c.product.imeiSerial,
       branch: c.branch.name,
-      salesperson: c.salesperson.name,
+      salesperson: staffDisplayName(c.salesperson),
       sellingPrice: new Prisma.Decimal(c.sellingPrice ?? 0).toNumber(),
       downPayment: new Prisma.Decimal(c.downPayment ?? 0).toNumber(),
       interestRate: new Prisma.Decimal(c.interestRate ?? 0).toNumber(),

@@ -1,5 +1,5 @@
 import { getBranchScope } from '../auth/branch-access.util';
-import { hasCompanyAccess } from '@installment/shared';
+import { hasCompanyAccess, staffDisplayName } from '@installment/shared';
 import { openWorkEvidence } from './chat-open-work.sql';
 import { workEvidence } from './chat-work-metrics.sql';
 import { syncClosedServiceWork } from '../staff-chat/services/chat-service-case-state';
@@ -153,7 +153,7 @@ export class ChatAnalyticsV2Service {
         // Only acknowledged human replies appear in performance rows. Owner at open is a separate drilldown field.
         const rows = await tx.$queryRaw<
           (ChatStaffMetrics & { total: number })[]
-        >`${evidence} SELECT first_human_staff_id AS "staffId", COALESCE(MAX(u.name),CASE WHEN first_human_staff_id IS NULL THEN 'ไม่ทราบผู้ตอบ' ELSE 'พนักงานเดิม' END) AS name, ${responseAggregate}, COUNT(*) OVER()::integer AS total FROM live LEFT JOIN users u ON u.id=live.first_human_staff_id WHERE human_at IS NOT NULL GROUP BY first_human_staff_id ORDER BY first_human_staff_id NULLS LAST LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}`;
+        >`${evidence} SELECT first_human_staff_id AS "staffId", COALESCE(MAX(u.name),CASE WHEN first_human_staff_id IS NULL THEN 'ไม่ทราบผู้ตอบ' ELSE 'พนักงานเดิม' END) AS name, MAX(u.nickname) AS nickname, ${responseAggregate}, COUNT(*) OVER()::integer AS total FROM live LEFT JOIN users u ON u.id=live.first_human_staff_id WHERE human_at IS NOT NULL GROUP BY first_human_staff_id ORDER BY first_human_staff_id NULLS LAST LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}`;
         // A separate grouped count handles pages past the end without inventing a zero total.
         const [count] = await tx.$queryRaw<
           { total: number }[]
@@ -183,16 +183,23 @@ export class ChatAnalyticsV2Service {
               startedAt: Date;
               firstHumanSentAt: Date | null;
               firstBotSentAt: Date | null;
+              staffNickname: string | null;
+              assignedAtOpenNickname: string | null;
             }
           >
-        >`${selection} SELECT id,room_id AS "roomId",COALESCE(display_name,'ห้องแชท') AS title,started_at AS "startedAt",human_at AS "firstHumanSentAt",bot_at AS "firstBotSentAt",first_human_staff_id AS "staffId",(SELECT name FROM users u WHERE u.id=selected.first_human_staff_id) AS "staffName",(SELECT name FROM users u WHERE u.id=selected.assigned_at_open_id) AS "assignedAtOpenName",assigned_at_open_id AS "assignedAtOpenId",human_minutes AS "humanMinutes",bot_minutes AS "botMinutes" FROM selected ORDER BY started_at,id LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}`;
+        >`${selection} SELECT id,room_id AS "roomId",COALESCE(display_name,'ห้องแชท') AS title,started_at AS "startedAt",human_at AS "firstHumanSentAt",bot_at AS "firstBotSentAt",first_human_staff_id AS "staffId",(SELECT name FROM users u WHERE u.id=selected.first_human_staff_id) AS "staffName",(SELECT nickname FROM users u WHERE u.id=selected.first_human_staff_id) AS "staffNickname",(SELECT name FROM users u WHERE u.id=selected.assigned_at_open_id) AS "assignedAtOpenName",(SELECT nickname FROM users u WHERE u.id=selected.assigned_at_open_id) AS "assignedAtOpenNickname",assigned_at_open_id AS "assignedAtOpenId",human_minutes AS "humanMinutes",bot_minutes AS "botMinutes" FROM selected ORDER BY started_at,id LIMIT ${q.limit} OFFSET ${(q.page - 1) * q.limit}`;
         const [count] = await tx.$queryRaw<
           { total: number }[]
         >`${selection} SELECT COUNT(*)::integer AS total FROM selected`;
         return {
           ...(await this.metadata(tx, actor, q, observed, evidence)),
-          data: rows.map((r) => ({
+          // ชื่อบนจอ "ชื่อ นามสกุล (ชื่อเล่น)" จัดที่ server — ช่องชื่อเล่นดิบไม่ส่งออก
+          data: rows.map(({ staffNickname, assignedAtOpenNickname, ...r }) => ({
             ...r,
+            staffName: staffDisplayName({ name: r.staffName, nickname: staffNickname }) || null,
+            assignedAtOpenName:
+              staffDisplayName({ name: r.assignedAtOpenName, nickname: assignedAtOpenNickname }) ||
+              null,
             startedAt: r.startedAt.toISOString(),
             firstHumanSentAt: r.firstHumanSentAt?.toISOString() ?? null,
             firstBotSentAt: r.firstBotSentAt?.toISOString() ?? null,
@@ -350,14 +357,14 @@ export class ChatAnalyticsV2Service {
           ...(branchId ? { branchId } : {}),
           role: { in: ['OWNER', 'BRANCH_MANAGER', 'FINANCE_MANAGER', 'SALES'] },
         },
-        select: { id: true, name: true, role: true, accessibleCompanies: true },
+        select: { id: true, name: true, nickname: true, role: true, accessibleCompanies: true },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
       return {
         branches,
         staff: users
           .filter((u) => hasCompanyAccess(u.role, u.accessibleCompanies, q.company))
-          .map(({ id, name }) => ({ id, name })),
+          .map(({ id, name, nickname }) => ({ id, name, nickname })),
       };
     });
   }

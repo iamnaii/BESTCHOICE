@@ -110,7 +110,7 @@ export class WebhooksService {
         events: true,
         isActive: true,
         createdAt: true,
-        createdBy: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true, nickname: true } },
       },
     });
   }
@@ -126,7 +126,7 @@ export class WebhooksService {
         isActive: true,
         createdAt: true,
         updatedAt: true,
-        createdBy: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true, nickname: true } },
         deliveries: {
           orderBy: { createdAt: 'desc' },
           take: 1,
@@ -148,7 +148,7 @@ export class WebhooksService {
     const sub = await this.prisma.webhookSubscription.findFirst({
       where: { id, deletedAt: null },
       include: {
-        createdBy: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true, nickname: true } },
         deliveries: {
           orderBy: { createdAt: 'desc' },
           take: 10,

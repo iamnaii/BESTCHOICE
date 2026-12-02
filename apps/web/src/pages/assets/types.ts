@@ -66,21 +66,21 @@ export interface Asset {
   status: AssetStatus;
   isOverridden: boolean;
   createdById: string;
-  createdBy: { id: string; name: string };
+  createdBy: { id: string; name: string; nickname?: string | null };
   approverId: string | null;
-  approver: { id: string; name: string } | null;
+  approver: { id: string; name: string; nickname?: string | null } | null;
   postedById: string | null;
-  postedBy: { id: string; name: string } | null;
+  postedBy: { id: string; name: string; nickname?: string | null } | null;
   postedAt: string | null;
   reversedById: string | null;
-  reversedBy: { id: string; name: string } | null;
+  reversedBy: { id: string; name: string; nickname?: string | null } | null;
   reversedAt: string | null;
   reversalReason: string | null;
   // 11-4102 → 11-4101 transfer (ใบกำกับมาถึงแล้ว). Set when the supplier tax
   // invoice arrives and the deferred VAT is reclassified to claimable.
   invoiceReceivedAt: string | null;
   invoiceReceivedById: string | null;
-  invoiceReceivedBy: { id: string; name: string } | null;
+  invoiceReceivedBy: { id: string; name: string; nickname?: string | null } | null;
   invoiceTransferJournalEntryId: string | null;
   createdAt: string;
   updatedAt: string;
@@ -98,7 +98,7 @@ export interface AssetTransferHistory {
   toLocation: string | null;
   reason: string;
   transferredById: string;
-  transferredBy: { id: string; name: string };
+  transferredBy: { id: string; name: string; nickname?: string | null };
   createdAt: string;
 }
 
@@ -115,7 +115,7 @@ export interface AssetSummary {
 export interface AuditLogEntry {
   id: string;
   userId: string;
-  user: { id: string; name: string };
+  user: { id: string; name: string; nickname?: string | null };
   action: string;
   entity: string;
   entityId: string;
@@ -154,7 +154,7 @@ export interface AssetTransferRow {
   toLocation: string | null;
   reason: string;
   asset: { id: string; assetCode: string; name: string; serialNo: string | null; branchId: string | null };
-  transferredBy: { id: string; name: string };
+  transferredBy: { id: string; name: string; nickname?: string | null };
   createdAt: string;
 }
 

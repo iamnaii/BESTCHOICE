@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { colorDisplayName } from '@installment/shared';
 import { AlertCircle, Check, Plus } from '@/lib/icons';
 import DataTable, { type Column, type TableSort } from '@/components/ui/DataTable';
 import { Button } from '@/components/ui/button';
@@ -46,7 +47,8 @@ export function StickerPickerTable({
         label: 'เครื่อง',
         sortable: true,
         render: (product) => {
-          const spec = [product.color, product.storage].filter(Boolean).join(' · ');
+          // ตารางเลือกบนจอ: สี "Sierra Blue (สีฟ้า)" · ตัวสติกเกอร์ที่พิมพ์ (stickerView) คงค่าเดิม
+          const spec = [colorDisplayName(product.color), product.storage].filter(Boolean).join(' · ');
           return (
             <div className="min-w-0 leading-snug">
               <div className="flex min-w-0 items-center gap-1.5">

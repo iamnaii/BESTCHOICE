@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, MessageCircle, Send, Image as ImageIcon, FileText, Info } from '@/lib/icons';
 import { Button } from '@/components/ui/button';
 import { FINANCE_LINE_SELF_LINK_TEXT } from '@/components/customer/FinanceLineStatusRow';
+import { staffDisplayName } from '@installment/shared';
 import {
   useLineChatPanel,
   useSendLineChatMessage,
@@ -219,7 +220,7 @@ function MessageBubble({ m }: { m: LineChatMessage }) {
             outbound ? 'text-primary-foreground/70' : 'text-muted-foreground'
           }`}
         >
-          {m.staff?.name ? `${m.staff.name} · ` : ''}
+          {m.staff?.name ? `${staffDisplayName(m.staff)} · ` : ''}
           {time}
         </div>
       </div>

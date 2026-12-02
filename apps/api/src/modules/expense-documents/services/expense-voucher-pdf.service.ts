@@ -1,6 +1,6 @@
 import { thaiBahtText as numberToThaiText } from '../../../utils/thai-baht-text.util';
 import { fmtDateShort, fmtMoney, escapeHtml, formatAddress } from '../../../utils/document-format.util';
-import { paperSpacingScript, PAPER_SPACING_CSS } from '@installment/shared';
+import { paperSpacingScript, PAPER_SPACING_CSS, staffDisplayName } from '@installment/shared';
 import { TRANSACTION_PAGE_CSS, transactionDocumentCss } from '@installment/shared';
 import { embeddedDocumentFonts } from '../../../assets/fonts/document-fonts';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
@@ -38,8 +38,8 @@ type ExpenseDocWithLines = Prisma.ExpenseDocumentGetPayload<{
   include: {
     expenseDetail: { include: { lines: true } };
     branch: { select: { id: true; name: true } };
-    createdBy: { select: { id: true; name: true; email: true } };
-    approvedBy: { select: { id: true; name: true } };
+    createdBy: { select: { id: true; name: true; nickname: true; email: true } };
+    approvedBy: { select: { id: true; name: true; nickname: true } };
   };
 }>;
 
@@ -58,8 +58,8 @@ export class ExpenseVoucherPdfService {
       include: {
         expenseDetail: { include: { lines: { orderBy: { lineNo: 'asc' } } } },
         branch: { select: { id: true, name: true } },
-        createdBy: { select: { id: true, name: true, email: true } },
-        approvedBy: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true, nickname: true, email: true } },
+        approvedBy: { select: { id: true, name: true, nickname: true } },
       },
     });
     if (!doc) throw new NotFoundException('ไม่พบเอกสาร');
@@ -134,11 +134,11 @@ export class ExpenseVoucherPdfService {
       branchName: escapeHtml(doc.branch?.name),
       description: escapeHtml(doc.description),
       note: escapeHtml(doc.note),
-      preparerName: escapeHtml(doc.createdBy?.name) || 'ระบบ',
+      preparerName: escapeHtml(staffDisplayName(doc.createdBy)) || 'ระบบ',
       preparerSignName:
         escapeHtml((doc.createdBy?.name || '').split(/\s+/)[0]) || 'ระบบ',
       preparerEmail: escapeHtml(doc.createdBy?.email),
-      approverName: escapeHtml(doc.approvedBy?.name),
+      approverName: escapeHtml(staffDisplayName(doc.approvedBy)),
     };
 
     const subtotal = Number(doc.subtotal);

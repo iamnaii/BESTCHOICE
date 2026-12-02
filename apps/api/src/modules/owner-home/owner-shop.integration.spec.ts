@@ -161,8 +161,8 @@ it('uses Bangkok cutoff, individual branch costs and the posted supplier balance
   ).rejects.toThrow();
   const result = await new OwnerShopService(db).read(user.id, false, asOf);
   const todayEmployees = [
-    { id: user.id, name: user.name, amount: 12500, units: 2 },
-    { id: coworker.id, name: coworker.name, amount: 5000, units: 1 },
+    { id: user.id, name: user.name, nickname: null, amount: 12500, units: 2 },
+    { id: coworker.id, name: coworker.name, nickname: null, amount: 5000, units: 1 },
   ];
   expect(result.sales).toEqual({
     status: 'ready',
@@ -173,8 +173,8 @@ it('uses Bangkok cutoff, individual branch costs and the posted supplier balance
       employeesByPeriod: {
         today: todayEmployees,
         monthToDate: todayEmployees,
-        previousToDate: [{ id: user.id, name: user.name, amount: 200, units: 2 }],
-        previousMonth: [{ id: user.id, name: user.name, amount: 2400, units: 3 }],
+        previousToDate: [{ id: user.id, name: user.name, nickname: null, amount: 200, units: 2 }],
+        previousMonth: [{ id: user.id, name: user.name, nickname: null, amount: 2400, units: 3 }],
       },
     },
   });

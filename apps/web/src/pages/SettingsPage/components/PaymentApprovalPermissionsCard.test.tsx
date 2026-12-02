@@ -54,3 +54,11 @@ it('does not expose or fetch grants for non-owners', () => {
   expect(api.get).not.toHaveBeenCalled();
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 });
+it('แถวผู้ใช้แสดง "ชื่อ นามสกุล (ชื่อเล่น)" ทั้งข้อความและชื่อช่องติ๊ก (2 ธ.ค. 2569)', async () => {
+  vi.mocked(api.get).mockResolvedValue({
+    data: { users: [{ id: 'm2', name: 'สมใจ ทดลอง', nickname: 'ใจ', role: 'BRANCH_MANAGER', permissions: [] }] },
+  });
+  show();
+  expect(await screen.findByText('สมใจ ทดลอง (ใจ)')).toBeInTheDocument();
+  expect(screen.getByRole('checkbox', { name: 'สมใจ ทดลอง (ใจ): อนุมัติคืนเงินเข้าบัญชี' })).toBeEnabled();
+});

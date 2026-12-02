@@ -109,6 +109,16 @@ describe('buildContractProgress', () => {
     });
   });
 
+  it('ชื่อผู้โทรล่าสุด = "ชื่อ นามสกุล (ชื่อเล่น)" (คำตัดสินเจ้าของ 2 ธ.ค. 2569)', () => {
+    const [p] = buildContractProgress({
+      contracts: [contract],
+      payments: [],
+      lastCalls: [{ contractId: 'k1', calledAt: new Date('2026-09-10T07:32:00.000Z'), result: 'PROMISED', notes: null, caller: { name: 'สมศรี ทดสอบ', nickname: 'แนน' } }],
+      now: NOW,
+    });
+    expect(p.lastCall?.callerName).toBe('สมศรี ทดสอบ (แนน)');
+  });
+
   describe('งวดค้าง/งวดถัดไป เทียบต้นวันเวลาไทย (payments.due_date เก็บเป็น 00:00 เวลาไทย = 17:00 UTC ของวันก่อน)', () => {
     // งวด 1 ชำระแล้ว · งวด 2 ครบกำหนด 15/09 เวลาไทย · งวด 3 ครบกำหนด 15/10 เวลาไทย
     const bkkMidnight = (isoDay: string) => new Date(new Date(`${isoDay}T00:00:00.000Z`).getTime() - 7 * 60 * 60 * 1000).toISOString();

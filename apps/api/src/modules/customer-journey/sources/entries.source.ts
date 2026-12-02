@@ -138,7 +138,7 @@ export function entriesSourceFor(groups: ReadonlySet<JourneyEventGroup>): Journe
             outcome: true,
             lostReason: true,
             heardFrom: true,
-            actorUser: { select: { id: true, name: true } },
+            actorUser: { select: { id: true, name: true, nickname: true } },
           },
           orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
           take: scanTake(window),
@@ -153,7 +153,7 @@ export function entriesSourceFor(groups: ReadonlySet<JourneyEventGroup>): Journe
             source: true,
             createdAt: true,
             deletedAt: true,
-            appliedBy: { select: { id: true, name: true } },
+            appliedBy: { select: { id: true, name: true, nickname: true } },
           },
         }),
       ),
@@ -213,7 +213,9 @@ export function entriesSourceFor(groups: ReadonlySet<JourneyEventGroup>): Journe
         stage: VIEWS[kind].stage,
         timestamp: row.occurredAt.toISOString(),
         title,
-        actor: row.actorUser ? { type, id: row.actorUser.id, name: row.actorUser.name } : { type },
+        actor: row.actorUser
+          ? { type, id: row.actorUser.id, name: row.actorUser.name, nickname: row.actorUser.nickname ?? null }
+          : { type },
         reliability: 'exact',
         origin: row.origin === 'MANUAL' ? 'MANUAL' : 'SYSTEM_ENTRY',
         ...(href ? { href } : {}),

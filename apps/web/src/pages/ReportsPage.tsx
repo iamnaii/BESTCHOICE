@@ -13,6 +13,7 @@ import ThaiDateInput from '@/components/ui/ThaiDateInput';
 import { DateRangeChips } from '@/components/ui/DateRangeChips';
 import { toLocalDateString } from '@/lib/date';
 import { statusLabels } from '@/lib/constants';
+import { staffDisplayName } from '@installment/shared';
 import { useAuth } from '@/contexts/AuthContext';
 import { contractsCsv } from './reports-csv';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -49,7 +50,7 @@ const reportTabs: { key: ReportType; label: string }[] = [
 type ReportPeriod = { startDate: string; endDate: string };
 type PageResult<T> = { data: T[]; total: number; page: number; limit: number };
 type RiskRow = { contractNumber: string; customer: { name: string; phone: string }; overdueInstallments: number; totalOutstanding: number };
-type SalesRow = { salespersonId: string; name: string; totalContracts: number; totalSales: number; overdueCount: number; overdueRate: string };
+type SalesRow = { salespersonId: string; name: string; nickname?: string | null; totalContracts: number; totalSales: number; overdueCount: number; overdueRate: string };
 type BranchRow = { branchId: string; branchName: string; newContracts: number; activeContracts: number; overdueContracts: number; paymentsReceived: number; inStockProducts: number };
 type DailySummary = { totalPayments: number; totalAmount: number; byMethod: Record<string, { count: number; total: number }>; byBranch: Record<string, { count: number; total: number }>; total: number; page: number; limit: number };
 
@@ -328,7 +329,7 @@ function SalesReport({ period }: { period: ReportPeriod }) {
           <tbody>
             {(data?.data ?? []).map((s) => (
               <tr key={s.salespersonId} className="border-b last:border-0">
-                <td className="py-2 font-medium">{s.name}</td>
+                <td className="py-2 font-medium leading-snug">{staffDisplayName(s)}</td>
                 <td className="py-2 text-right">{s.totalContracts}</td>
                 <td className="py-2 text-right">{fmt(s.totalSales)}</td>
                 <td className="py-2 text-right">

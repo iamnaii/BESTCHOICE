@@ -27,7 +27,7 @@ const branches = [
   { id: 'b2', name: 'Test FINANCE branch', company: { companyCode: 'FINANCE' } },
 ];
 const createdAt = new Date('2026-11-24T10:00:00Z');
-const actor = { id: owner.id, name: owner.name };
+const actor = { id: owner.id, name: owner.name, nickname: null };
 const paths = ['context', 'employees/staff/effective-access', 'history'];
 
 describe('owner employee access console API', () => {

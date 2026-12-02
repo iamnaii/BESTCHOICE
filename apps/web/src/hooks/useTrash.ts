@@ -19,7 +19,9 @@ export interface TrashTypeInfo {
 
 export interface TrashDeletedBy {
   id: string;
+  /** ชื่อดิบ — จอใช้ staffDisplayName({ name, nickname }) */
   name: string;
+  nickname?: string | null;
   system: boolean;
 }
 

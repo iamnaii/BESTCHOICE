@@ -130,4 +130,22 @@ describe('Internal note composer — ชื่อพนักงาน "ชื�
       expect(save).toHaveBeenCalledWith(expect.objectContaining({ mentionedUserIds: ['c'] })),
     );
   });
+
+  it('ค้นด้วยชื่อเล่นได้ (พิมพ์ "แป้ง" เจอ "สมศรี มีสุข (แป้ง)") · ไม่ตรงทั้งชื่อ/ชื่อเล่น/สาขา = ไม่พบ', () => {
+    render(
+      <NoteMentionComposer
+        people={[
+          { id: 'c', name: 'สมศรี มีสุข', nickname: 'แป้ง', role: 'SALES', detail: 'ลาดพร้าว' },
+          { id: 'd', name: 'วิชัย ดีมาก', nickname: null, role: 'SALES', detail: 'รังสิต' },
+        ]}
+        onSave={vi.fn()}
+        onRetry={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'แป้ง' } });
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    expect(screen.getByRole('option', { name: /^สมศรี มีสุข \(แป้ง\)/ })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ไม่มีใคร' } });
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+  });
 });

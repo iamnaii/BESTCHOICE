@@ -106,7 +106,9 @@ export function NoteMentionComposer({
   const candidates = people.filter(
     (p) =>
       !selected.some((s) => s.id === p.id) &&
-      `${p.name} ${p.detail ?? ''}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
+      `${p.name} ${p.nickname ?? ''} ${p.detail ?? ''}`
+        .toLocaleLowerCase()
+        .includes(search.toLocaleLowerCase()),
   );
   const choose = (person: MentionPerson) => {
     if (selected.length >= 20) return;

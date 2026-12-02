@@ -45,7 +45,8 @@ export class TodosQueryDto extends TodoScopeDto {
   assigneeId?: string;
 
   @IsOptional()
-  @IsUUID()
+  @IsString()
+  @IsNotEmpty()
   branchId?: string;
 
   /** นัดของห้องแชท — กรองเฉพาะนัดของห้องนี้ */

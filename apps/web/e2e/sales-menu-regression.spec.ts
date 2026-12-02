@@ -381,9 +381,10 @@ for (const width of [1440, 390]) {
       await expect(page).toHaveURL(/saleId=sale20/);
       await expect(page.getByRole('dialog').getByText('UX-SERIAL', { exact: true })).toBeVisible();
       await expect(page.getByText('ต้นทุนเครื่อง ณ วันขาย', { exact: true })).toBeVisible();
-      await expect(page.locator('dl > div').filter({ hasText: 'รับก่อนทอน' }).getByText('ยังไม่ระบุ', { exact: true })).toBeVisible();
+      const amountReceived = page.getByRole('dialog').locator('dl > div').filter({ hasText: 'รับก่อนทอน' }).getByText('ยังไม่ระบุ', { exact: true });
+      await expect(amountReceived).toBeVisible();
       await snapshot(page, 'sales-detail-deep-link', width);
-      await expect(page.getByRole('dialog').getByText('ยังไม่ระบุ', { exact: true })).toBeInViewport();
+      await expect(amountReceived).toBeInViewport();
       await page.keyboard.press('Escape'); await expect(opener).toBeFocused();
       const download = page.waitForEvent('download');
       await page.getByRole('button', { name: 'ส่งออก Excel', exact: true }).click();

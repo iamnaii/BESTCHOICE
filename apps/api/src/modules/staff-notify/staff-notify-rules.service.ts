@@ -56,8 +56,8 @@ export class StaffNotifyRulesService {
       const base = rules[key];
       rules[key] = {
         enabled: typeof v.enabled === 'boolean' ? v.enabled : base.enabled,
-        roles: Array.isArray(v.roles) ? (v.roles.filter((r): r is StaffRole => (STAFF_ROLES as readonly string[]).includes(String(r)))) : base.roles,
-        branchScoped: typeof v.branchScoped === 'boolean' ? v.branchScoped : base.branchScoped,
+        roles: key === 'shop.sale' ? [] : Array.isArray(v.roles) ? (v.roles.filter((r): r is StaffRole => (STAFF_ROLES as readonly string[]).includes(String(r)))) : base.roles,
+        branchScoped: key === 'shop.sale' ? false : typeof v.branchScoped === 'boolean' ? v.branchScoped : base.branchScoped,
         includeGroup: typeof v.includeGroup === 'boolean' ? v.includeGroup : base.includeGroup,
       };
     }
@@ -89,7 +89,7 @@ export class StaffNotifyRulesService {
         rules[key].enabled = v.enabled === true;
         continue;
       }
-      rules[key] = { enabled: v.enabled as boolean, roles, branchScoped: v.branchScoped as boolean, includeGroup: v.includeGroup as boolean };
+      rules[key] = { enabled: v.enabled as boolean, roles: key === 'shop.sale' ? [] : roles, branchScoped: key !== 'shop.sale' && v.branchScoped as boolean, includeGroup: v.includeGroup as boolean };
     }
     return rules;
   }

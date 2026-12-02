@@ -47,7 +47,7 @@ it('delivers confirmed devices and completed sales to the group, with one Bangko
   const company = await db.companyInfo.upsert({ where: { companyCode: 'SHOP' }, create: {
     nameTh: 'Test', directorName: 'Test', address: 'Test', taxId: 'Test', companyCode: 'SHOP' }, update: {} });
   const branch = await db.branch.create({ data: { companyId: company.id, name: 'สาขาจำลอง' } });
-  const customer = await db.customer.create({ data: { name: 'ชื่อลูกค้าที่ไม่ควรส่งลงกลุ่ม' } });
+  const customer = await db.customer.create({ data: { name: 'ผู้ซื้อตัวอย่าง' } });
   const seller = await db.user.create({ data: { role: 'SALES', name: 'เอก', email: randomUUID() + '@test.invalid', password: 'x' } });
   const explicit = StaffNotifyRulesService.defaults();
   for (const event of ['shop.sale','shop.sale_voided','shop.intake','shop.daily'] as const) explicit[event].enabled = true;
@@ -63,10 +63,15 @@ it('delivers confirmed devices and completed sales to the group, with one Bangko
   await db.product.update({ where: { id: phone.id }, data: { imeiSerial: '001234567890123', costPrice: 14500.50 } });
   const tablet = await makeProduct('iPad', 'TABLET');
   await db.product.update({ where: { id: tablet.id }, data: { imeiSerial: '001234567890124', costPrice: 0 } });
-  await makeProduct('สายชาร์จ', 'ACCESSORY');
+  const gift = await makeProduct('สายชาร์จ', 'ACCESSORY');
   const sale = await db.sale.create({ data: { saleType: 'EXTERNAL_FINANCE', saleNumber: randomUUID(),
-    productId: phone.id, bundleProductIds: [tablet.id], branchId: branch.id, customerId: customer.id,
-    salespersonId: seller.id, sellingPrice: 10000, netAmount: 10000, shopSaleAdjustment: -500, createdAt: when } });
+    productId: phone.id, bundleProductIds: [tablet.id, gift.id], branchId: branch.id, customerId: customer.id,
+    salespersonId: seller.id, sellingPrice: 10500, discount: 500, netAmount: 10000, shopSaleAdjustment: -500, createdAt: when,
+    downPaymentAmount: 2000, financeAmount: 8000, financeCompany: 'GFIN', financeRefNumber: 'DEMO-GF' } });
+  await db.financeReceivable.create({data:{saleId:sale.id,branchId:branch.id,financeCompany:'GFIN',
+    expectedAmount:8000,netExpectedAmount:7500,receivedAmount:500,expectedDate:when}});
+  await db.shopTender.create({data:{saleId:sale.id,branchId:branch.id,actorId:seller.id,method:'BANK_TRANSFER',
+    direction:'IN',kind:'EXTERNAL_FINANCE_DOWN',amount:2000,reference:'DEMO-TXN'}});
   const nextDay = new Date('2034-04-04T00:05:00+07:00');
   await db.$transaction(tx => recordShopSaleEvent(tx, { id: sale.id }, 'SALE', when));
   await new SaleCompletedNotifier(db, staff).notify(sale.id);
@@ -76,7 +81,7 @@ it('delivers confirmed devices and completed sales to the group, with one Bangko
   await reports.tick(nextDay);
   expect(sendText).not.toHaveBeenCalled();
   expect(sendCard.mock.calls.every(([to, flex, channel]) => to === group && channel === 'line-staff' &&
-    flex.type === 'flex' && flex.contents.type === 'bubble' && !JSON.stringify(flex).includes(customer.name))).toBe(true);
+    flex.type === 'flex' && flex.contents.type === 'bubble' && (flex.altText.startsWith('ขายสำเร็จ') || !JSON.stringify(flex).includes(customer.name)))).toBe(true);
   const contents = sendCard.mock.calls.map(([, flex]) => JSON.stringify(flex.contents));
   const intakeCards = sendCard.mock.calls.map(([, flex]) => flex).filter(flex => flex.altText.startsWith('รับเครื่องเข้า'));
   for (const [imei, cost] of [['001234567890123', '14,500.50'], ['001234567890124', '0.00']]) {
@@ -86,6 +91,8 @@ it('delivers confirmed devices and completed sales to the group, with one Bangko
   }
   expect(contents.some(card => card.includes('9,500.00 บาท') && card.includes('พนักงานขาย') && card.includes('เอก'))).toBe(true);
   const soldCard = sendCard.mock.calls.find(([, flex]) => flex.altText.includes('ขายสำเร็จ'))![1];
+  for (const value of [customer.name,'ยอดขายที่ทำได้','เงินดาวน์','2,000.00 บาท','รอไฟแนนซ์โอน','7,000.00 บาท',
+    'DEMO-TXN','DEMO-GF','สายชาร์จ','ส่วนลด']) expect(JSON.stringify(soldCard.contents)).toContain(value);
   expect(soldCard.contents).toMatchObject({ body: { contents: expect.arrayContaining([
     expect.objectContaining({ contents: [expect.objectContaining({ text: 'Apple iPhone' }), expect.objectContaining({ text: 'IMEI 001234567890123' })] }),
     expect.objectContaining({ contents: [expect.objectContaining({ text: 'Apple iPad' }), expect.objectContaining({ text: 'IMEI 001234567890124' })] }),

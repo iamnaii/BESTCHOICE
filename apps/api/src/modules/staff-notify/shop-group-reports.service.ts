@@ -119,11 +119,13 @@ export class ShopGroupReports {
         color: row.color, storage: row.storage,
         unitCost: row.unitCost, imei: receiptImeis.get(row.productId) ?? productImeis.get(row.productId),
       }));
+      const batchTotal = { count: devices.length, cost: devices.every(d => d.unitCost != null)
+        ? devices.reduce((sum, d) => sum + Math.round(d.unitCost * 100), 0) / 100 : null };
       const pageSize = 8;
       for (let start = 0; start < devices.length; start += pageSize) {
         const page = Math.floor(start / pageSize) + 1;
         const source = intakeSource[first.source] + (devices.length > pageSize ? ` · ชุด ${page}/${Math.ceil(devices.length / pageSize)}` : '');
-        const payload = { ...shopIntakeCard(first.branchName, source, devices.slice(start, start + pageSize), receiver),
+        const payload = { ...shopIntakeCard(first.branchName, source, devices.slice(start, start + pageSize), receiver, first.supplierName, batchTotal),
           branchId: first.branchId, dedupeKey: start ? key + ':page:' + page : key };
         await this.stage(tx, 'shop.intake', payload, first.documentNumber, now);
       }

@@ -284,13 +284,17 @@ export const STAFF_EVENT_CATALOG: readonly StaffEventCatalogItem[] = [
       { model: 'Apple iPhone 15', color: 'ดำ', storage: '128 GB', imei: '000000000000001', unitCost: 14500 },
       { model: 'Apple iPhone 15', color: 'ชมพู', storage: '256 GB', imei: '000000000000002', unitCost: 14800 },
       { model: 'Apple iPad Air', color: 'ฟ้า', storage: '256 GB', imei: null, unitCost: 19200 },
-    ], 'ผู้รับเข้า เอก'),
+    ], 'ผู้รับเข้า เอก', 'ผู้จัดจำหน่ายตัวอย่าง'),
   },
   {
     key: 'shop.sale', group: 'งานหน้าร้าน', label: 'ขายสำเร็จ',
     description: 'เมื่อบันทึกการขายสดหรือไฟแนนซ์นอก หรือเมื่อเปิดสัญญาผ่อนร้านสำเร็จ',
     defaults: rule([], { enabled: false, includeGroup: true }), dedupeWindowHours: 48,
-    sample: shopSaleCard('ลาดพร้าว', 'ขายสด', 'S-0001', [{ model: 'Apple iPhone 15 128GB', imei: '000000000000000' }], 18900, 'เมย์'),
+    sample: shopSaleCard('ลาดพร้าว', 'ขายสด', 'S-0001', [{ model: 'Apple iPhone 15 128GB', imei: '000000000000000' }], 18900, 'เมย์', {
+      buyer: 'ผู้ซื้อตัวอย่าง', discount: 500, contractNumber: null, down: null, financed: null, pendingTransfer: null,
+      provider: null, monthly: null, months: null, payments: [{ method: 'เงินโอน', amount: 18900, reference: 'DEMO-0001' }],
+      gifts: [{ name: 'เคสใส', quantity: 1 }],
+    }),
   },
   {
     key: 'shop.sale_voided', group: 'งานหน้าร้าน', label: 'ยกเลิกบิลขาย',

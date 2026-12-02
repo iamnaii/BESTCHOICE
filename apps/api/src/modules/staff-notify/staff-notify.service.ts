@@ -149,6 +149,11 @@ export class StaffNotifyService {
 
   /** ผู้รับ = ผู้ใช้ที่ active ไม่ถูกลบ ไม่ใช่ผู้ใช้ระบบ ผูก LINE แล้ว ตามบทบาท (+ ผู้รับเพิ่ม) · กรองสาขาเมื่อกติกา branchScoped · + กลุ่ม LINE */
   async resolveRecipients(event: StaffEventKey, payload: StaffEventPayload, rule: StaffNotifyRule, tx?: Prisma.TransactionClient): Promise<StaffRecipient[]> {
+    if (event === 'shop.sale') {
+      if (!rule.includeGroup) return [];
+      return validShopGroupTargets(await this.lineConfig.groupTargets(tx))
+        .map(lineId => ({ userId: null, lineId, name: 'กลุ่ม LINE', phone: null }));
+    }
     if (event === 'shop.product_edited') {
       const groups = validShopGroupTargets(await this.lineConfig.groupTargets(tx));
       const predecessor = previousProductEditKey(payload.dedupeKey);

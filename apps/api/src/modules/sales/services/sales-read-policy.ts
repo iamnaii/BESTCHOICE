@@ -27,6 +27,15 @@ export function salesBranchWhere(
   return { branchId: scope.branchId };
 }
 
+export function pendingFinanceTransfer(receivable?: {
+  netExpectedAmount: Prisma.Decimal;
+  receivedAmount: Prisma.Decimal | null;
+  deletedAt: Date | null;
+} | null) {
+  if (!receivable || receivable.deletedAt) return null;
+  return Prisma.Decimal.max(0, receivable.netExpectedAmount.minus(receivable.receivedAmount ?? 0));
+}
+
 export function projectSaleForActor<T extends {
   costSnapshot?: { mainProductCost: unknown; giftCost?: unknown } | null;
   financeReceivable?: { netExpectedAmount: Prisma.Decimal; receivedAmount: Prisma.Decimal | null; deletedAt: Date | null } | null;
@@ -37,8 +46,7 @@ export function projectSaleForActor<T extends {
   customer: { id: string; nationalId?: string | null };
 }>(sale: T, actor: SalesReadActor) {
   const { financeReceivable, ...saleFields } = sale;
-  const pendingTransfer = financeReceivable && !financeReceivable.deletedAt
-    ? Prisma.Decimal.max(0, financeReceivable.netExpectedAmount.minus(financeReceivable.receivedAmount ?? 0)) : null;
+  const pendingTransfer = pendingFinanceTransfer(financeReceivable);
   const giftCostSnapshot = sale.costSnapshot?.giftCost ?? (sale.bundleProductIds?.length ? null : 0);
   const earnedAmount = new Prisma.Decimal(String(sale.netAmount ?? 0)).plus(String(sale.shopSaleAdjustment ?? 0));
   const profit = sale.costSnapshot && giftCostSnapshot != null

@@ -270,7 +270,7 @@ function GroupRows({ group, items, rules, fieldId, configured, testingKey, onTog
             {STAFF_ROLES.map((role) => (
               <td key={role} className="px-1 xl:px-2 xl:py-2 xl:text-center">
                 <label className={CHECKBOX_LABEL_CLASS}>
-                  <input type="checkbox" id={`${idBase}-${role}`} className={CHECKBOX_CLASS} disabled={groupOnly} checked={rule.roles.includes(role)} onChange={(e) => onRole(item.key, role, e.target.checked)} />
+                  <input type="checkbox" id={`${idBase}-${role}`} className={CHECKBOX_CLASS} disabled={groupOnly || item.key === 'shop.sale'} checked={rule.roles.includes(role)} onChange={(e) => onRole(item.key, role, e.target.checked)} />
                   <span className="sr-only">{item.label} — </span><span className="xl:sr-only">{STAFF_ROLE_LABELS[role]}</span>
                 </label>
               </td>
@@ -283,7 +283,7 @@ function GroupRows({ group, items, rules, fieldId, configured, testingKey, onTog
             </td>
             <td className="px-1 xl:px-2 xl:py-2 xl:text-center">
               <label className={CHECKBOX_LABEL_CLASS}>
-                <input type="checkbox" id={`${idBase}-branch`} className={CHECKBOX_CLASS} disabled={groupOnly} checked={rule.branchScoped} onChange={(e) => onFlag(item.key, 'branchScoped', e.target.checked)} />
+                <input type="checkbox" id={`${idBase}-branch`} className={CHECKBOX_CLASS} disabled={groupOnly || item.key === 'shop.sale'} checked={rule.branchScoped} onChange={(e) => onFlag(item.key, 'branchScoped', e.target.checked)} />
                 <span className="sr-only">{item.label} — </span><span className="xl:sr-only">เฉพาะสาขาที่เกี่ยว</span>
               </label>
             </td>

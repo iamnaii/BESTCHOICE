@@ -1,14 +1,15 @@
+import { colorDisplayName } from '@installment/shared';
 import { COLORS, type FlexBox, type FlexComponent, type FlexText, wrapFlexMessage } from './base-template';
 
 const ink = '#172923';
 const secondary = '#485A54';
 const divider: FlexComponent = { type: 'separator', color: '#DCE5E1' };
 const themes = {
-  intake: { surface: '#E5F2F9', ink: '#123F5B', secondary: '#305B74' },
-  sale: { surface: '#105840', ink: '#FFFFFF', secondary: '#CDEBDD' },
-  voided: { surface: '#7D2430', ink: '#FFFFFF', secondary: '#FFE0DF' },
-  daily: { surface: '#23372F', ink: '#FFFFFF', secondary: '#CDEBDD' },
-};
+  intake: { size: 'giga', surface: '#E5F2F9', ink: '#123F5B', secondary: '#305B74' },
+  sale: { size: 'giga', surface: '#105840', ink: '#FFFFFF', secondary: '#CDEBDD' },
+  voided: { size: 'giga', surface: '#7D2430', ink: '#FFFFFF', secondary: '#FFE0DF' },
+  daily: { size: 'mega', surface: '#23372F', ink: '#FFFFFF', secondary: '#CDEBDD' },
+} as const;
 type CardTheme = (typeof themes)[keyof typeof themes];
 
 const money = (amount: number) =>
@@ -39,7 +40,7 @@ function card(heading: string, branch: string, theme: CardTheme, value: string, 
   const title = heading + ' · ' + branch;
   const altText = `${heading} · ${text(branch).text} · ${summary}`;
   return { title, lines, flex: wrapFlexMessage(altText, {
-    type: 'bubble', size: 'mega',
+    type: 'bubble', size: theme.size,
     header: { type: 'box', layout: 'vertical', backgroundColor: theme.surface, paddingAll: '18px', spacing: 'lg', contents: [
       { type: 'box', layout: 'horizontal', spacing: 'md', contents: [
         text('BESTCHOICE', { size: 'xs', weight: 'bold', flex: 0, color: theme.secondary }),
@@ -55,24 +56,42 @@ function card(heading: string, branch: string, theme: CardTheme, value: string, 
   }) };
 }
 
-export function shopIntakeCard(branch: string, source: string, count: number, models: ReadonlyMap<string, number>, receiver?: string) {
-  const quantity = count + ' เครื่อง';
+export type IntakeDevice = {
+  model: string;
+  color: string | null;
+  storage: string | null;
+  imei?: string | null;
+  unitCost: number | null;
+};
+
+export function shopIntakeCard(branch: string, source: string, devices: IntakeDevice[], receiver?: string, supplier?: string | null, batch?: { count: number; cost: number | null }) {
+  const quantity = (batch?.count ?? devices.length) + ' เครื่อง';
   const lines = [source + ' · ' + quantity];
-  const rows: FlexComponent[] = [];
-  for (const [model, units] of [...models].slice(0, 12)) {
-    rows.push(detail(model, '×' + units, 0));
-    lines.push(model + ' × ' + units);
-  }
-  if (models.size > 12) {
-    const remainder = `และอีก ${models.size - 12} รุ่น`;
-    rows.push(text(remainder, { color: secondary }));
-    lines.push(remainder);
+  const rows: FlexComponent[] = devices.map(device => {
+    const identity = device.imei?.trim() ? 'IMEI ' + device.imei.trim() : 'IMEI ไม่ระบุ';
+    const color = colorDisplayName(device.color);
+    const variant = [device.model, color && /^[ก-๙]/.test(color) && !color.startsWith('สี') ? 'สี' + color : color || 'ไม่ระบุสี', device.storage?.trim() || 'ไม่ระบุความจุ'].join(' · ');
+    const cost = 'ต้นทุน ' + (device.unitCost == null ? 'ไม่ระบุ' : money(device.unitCost));
+    lines.push(variant, identity, cost);
+    return { type: 'box', layout: 'vertical', spacing: 'xs', contents: [
+      text(variant, { size: 'md', weight: 'bold' }),
+      text(identity, { color: secondary }), text(cost),
+    ] };
+  });
+  if (supplier) {
+    rows.push(detail('ผู้จัดจำหน่าย', supplier, 4));
+    lines.push('ผู้จัดจำหน่าย ' + supplier);
   }
   if (receiver) {
     rows.push(divider, text(receiver, { color: secondary }));
     lines.push(receiver);
   }
-  return card('รับเครื่องเข้า', branch, themes.intake, quantity, source, rows, lines, quantity + ' · ' + source);
+  const batchCost = batch ? batch.cost : devices.every(d => d.unitCost != null)
+    ? devices.reduce((sum, d) => sum + Math.round(d.unitCost! * 100), 0) / 100 : null;
+  const cost = batchCost == null ? 'ไม่ระบุ' : money(batchCost);
+  rows.unshift(detail('วิธีรับเข้า', source, 4));
+  lines.unshift('ต้นทุนรับเข้ารวม ' + cost);
+  return card('รับเครื่องเข้า', branch, themes.intake, cost, 'ต้นทุนรับเข้ารวม · ' + quantity, rows, lines, quantity + ' · ' + source);
 }
 
 type SoldDevice = { model: string; imei?: string | null };
@@ -99,14 +118,51 @@ function deviceDetails(devices: SoldDevice[]) {
   return { rows, lines };
 }
 
+export interface ShopSaleDetails {
+  buyer: string;
+  discount: number;
+  contractNumber: string | null;
+  down: number | null;
+  financed: number | null;
+  pendingTransfer: number | null;
+  provider: string | null;
+  monthly: number | null;
+  months: number | null;
+  payments: { method: string; amount: number | null; reference: string | null }[];
+  gifts: { name: string; quantity: number }[];
+}
+
 export function shopSaleCard(branch: string, method: string, receipt: string,
-  devices: SoldDevice[], amount: number, seller: string) {
+  devices: SoldDevice[], amount: number, seller: string, sale?: ShopSaleDetails) {
   const total = money(amount);
   const { rows, lines } = deviceDetails(devices);
+  const amounts: FlexComponent[] = [];
+  if (sale) {
+    if (sale.discount > 0) amounts.push(detail('ส่วนลด', '−' + money(sale.discount)));
+    if (sale.down != null) amounts.push(detail(sale.financed == null ? 'เงินดาวน์' : 'เงินดาวน์ตามสัญญา', money(sale.down)));
+    if (sale.financed != null) amounts.push(detail('ยอดจัดผ่อน', money(sale.financed)));
+    if (sale.pendingTransfer != null) amounts.push(detail('รอไฟแนนซ์โอน', money(sale.pendingTransfer)));
+    if (sale.provider) amounts.push(detail('ผู้ให้สินเชื่อ', sale.provider));
+    if (sale.monthly != null && sale.months != null) amounts.push(detail('ค่างวด', money(sale.monthly) + ' × ' + sale.months + ' งวด'));
+    if (sale.payments.length) amounts.push(text(sale.down != null ? 'วิธีรับเงินดาวน์' : 'วิธีรับชำระ', { weight: 'bold' }));
+    for (const payment of sale.payments) {
+      amounts.push(detail(payment.method, payment.amount == null ? '—' : money(payment.amount)));
+      if (payment.reference || payment.method === 'เงินโอน') amounts.push(detail('เลขที่อ้างอิง', payment.reference || 'ไม่ระบุ', 4));
+    }
+    rows.unshift(...amounts);
+    if (sale.gifts.length) {
+      rows.push(divider, detail('ของแถม', sale.gifts.reduce((sum, gift) => sum + gift.quantity, 0) + ' ชิ้น'));
+      for (const gift of sale.gifts.slice(0, 12)) rows.push(detail(gift.name, '× ' + gift.quantity));
+      if (sale.gifts.length > 12) rows.push(text('และอีก ' + (sale.gifts.length - 12) + ' รายการ'));
+    }
+  }
+  rows.push(divider, detail('เลขที่บิล', receipt, 4));
+  if (sale?.contractNumber) rows.push(detail(sale.provider ? 'เลขที่สัญญาไฟแนนซ์' : 'เลขที่สัญญา', sale.contractNumber, 4));
+  if (sale?.buyer) rows.push(detail('ชื่อผู้ซื้อ', sale.buyer, 4));
+  rows.push(detail('พนักงานขาย', seller, 4));
   lines.unshift(method + ' · ' + receipt);
-  rows.push(divider, detail('เลขที่บิล', receipt, 4), detail('พนักงานขาย', seller, 4));
-  lines.push('ยอดขายหน้าร้าน ' + total, 'พนักงานขาย ' + seller);
-  return card('ขายสำเร็จ', branch, themes.sale, total, 'ยอดขายหน้าร้าน · ' + method, rows, lines, 'บิล ' + receipt + ' · ' + total);
+  lines.push('ยอดขายที่ทำได้ ' + total, 'พนักงานขาย ' + seller);
+  return card('ขายสำเร็จ', branch, themes.sale, total, 'ยอดขายที่ทำได้ · ' + method, rows, lines, 'บิล ' + receipt + ' · ' + total);
 }
 
 const thaiDate = new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Bangkok' });

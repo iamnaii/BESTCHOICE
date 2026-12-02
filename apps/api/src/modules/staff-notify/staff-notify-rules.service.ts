@@ -49,11 +49,15 @@ export class StaffNotifyRulesService {
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (!isStaffEventKey(key) || !value || typeof value !== 'object') continue; // คีย์ที่เลิกใช้แล้ว/ขยะ — ข้ามเงียบ
       const v = value as Partial<Record<keyof StaffNotifyRule, unknown>>;
+      if (key === 'shop.product_edited') {
+        rules[key].enabled = v.enabled === true;
+        continue;
+      }
       const base = rules[key];
       rules[key] = {
         enabled: typeof v.enabled === 'boolean' ? v.enabled : base.enabled,
-        roles: Array.isArray(v.roles) ? (v.roles.filter((r): r is StaffRole => (STAFF_ROLES as readonly string[]).includes(String(r)))) : base.roles,
-        branchScoped: typeof v.branchScoped === 'boolean' ? v.branchScoped : base.branchScoped,
+        roles: key === 'shop.sale' ? [] : Array.isArray(v.roles) ? (v.roles.filter((r): r is StaffRole => (STAFF_ROLES as readonly string[]).includes(String(r)))) : base.roles,
+        branchScoped: key === 'shop.sale' ? false : typeof v.branchScoped === 'boolean' ? v.branchScoped : base.branchScoped,
         includeGroup: typeof v.includeGroup === 'boolean' ? v.includeGroup : base.includeGroup,
       };
     }
@@ -81,7 +85,11 @@ export class StaffNotifyRulesService {
         if (!(STAFF_ROLES as readonly string[]).includes(String(r))) throw new BadRequestException(`บทบาท "${String(r)}" ตั้งเป็นผู้รับไม่ได้`);
         if (!roles.includes(r as StaffRole)) roles.push(r as StaffRole);
       }
-      rules[key] = { enabled: v.enabled as boolean, roles, branchScoped: v.branchScoped as boolean, includeGroup: v.includeGroup as boolean };
+      if (key === 'shop.product_edited') {
+        rules[key].enabled = v.enabled === true;
+        continue;
+      }
+      rules[key] = { enabled: v.enabled as boolean, roles: key === 'shop.sale' ? [] : roles, branchScoped: key !== 'shop.sale' && v.branchScoped as boolean, includeGroup: v.includeGroup as boolean };
     }
     return rules;
   }
@@ -92,10 +100,10 @@ export class StaffNotifyRulesService {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('staff_notify_rules'))`;
       const previous = await this.getEffectiveRules(tx);
       const now = new Date();
-      for (const event of ['shop.intake', 'shop.daily', 'shop.sale', 'shop.sale_voided'] as const) {
+      for (const event of ['shop.product_edited', 'shop.intake', 'shop.daily', 'shop.sale', 'shop.sale_voided'] as const) {
         if (previous[event].enabled === rules[event].enabled) continue;
-        if (event === 'shop.intake' || event === 'shop.daily') {
-          const cursor = event === 'shop.intake' ? 'shop_intake_line_cursor' : 'shop_daily_line_cursor';
+        if (event !== 'shop.sale' && event !== 'shop.sale_voided') {
+          const cursor = event.replace('.', '_') + '_line_cursor';
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${cursor}))`;
           if (rules[event].enabled) {
             const key = cursor + '_enabled_since';

@@ -1,3 +1,4 @@
+import { shopProductEditCards } from '../line-oa/flex-messages/shop-product-edit.flex';
 import { shopIntakeCard, shopSaleCard, shopSaleVoidedCard, shopDailyCard } from '../line-oa/flex-messages/shop-group.flex';
 
 /**
@@ -7,6 +8,7 @@ import { shopIntakeCard, shopSaleCard, shopSaleVoidedCard, shopDailyCard } from 
  */
 
 export type StaffEventKey =
+  | 'shop.product_edited'
   | 'shop.intake'
   | 'shop.sale'
   | 'shop.sale_voided'
@@ -265,16 +267,34 @@ export const STAFF_EVENT_CATALOG: readonly StaffEventCatalogItem[] = [
     },
   },
   {
+    key: 'shop.product_edited', group: 'งานหน้าร้าน', label: 'แก้ไขข้อมูลสินค้า',
+    description: 'เมื่อพนักงานแก้ข้อมูลหลังรับเข้าคลัง แสดงค่าเดิมและค่าใหม่',
+    defaults: rule([], { enabled: false, includeGroup: true }), dedupeWindowHours: 48,
+    sample: shopProductEditCards({ branch: 'ลพบุรี', model: 'iPhone 15 · สีดำ · 128 GB', imei: '000000000000001',
+      actor: 'เมย์', at: new Date('2026-12-03T14:32:00+07:00') }, [
+      { label: 'ต้นทุน', before: '฿14,500', after: '฿14,200' },
+      { label: 'ประกันร้าน (วัน)', before: '30', after: '90' },
+    ])[0],
+  },
+  {
     key: 'shop.intake', group: 'งานหน้าร้าน', label: 'รับเครื่องเข้า',
     description: 'เมื่อรับเครื่องจากผู้จัดจำหน่าย รับซื้อหรือเทิร์น หรือเพิ่มเข้าสต๊อกโดยตรง',
     defaults: rule([], { enabled: false, includeGroup: true }), dedupeWindowHours: 48,
-    sample: shopIntakeCard('ลาดพร้าว', 'รับจากผู้จัดจำหน่าย', 3, new Map([['Apple iPhone 15 128GB', 2], ['Apple iPad Air 256GB', 1]]), 'ผู้รับเข้า เอก'),
+    sample: shopIntakeCard('ลาดพร้าว', 'รับจากผู้จัดจำหน่าย', [
+      { model: 'Apple iPhone 15', color: 'ดำ', storage: '128 GB', imei: '000000000000001', unitCost: 14500 },
+      { model: 'Apple iPhone 15', color: 'ชมพู', storage: '256 GB', imei: '000000000000002', unitCost: 14800 },
+      { model: 'Apple iPad Air', color: 'ฟ้า', storage: '256 GB', imei: null, unitCost: 19200 },
+    ], 'ผู้รับเข้า เอก', 'ผู้จัดจำหน่ายตัวอย่าง'),
   },
   {
     key: 'shop.sale', group: 'งานหน้าร้าน', label: 'ขายสำเร็จ',
     description: 'เมื่อบันทึกการขายสดหรือไฟแนนซ์นอก หรือเมื่อเปิดสัญญาผ่อนร้านสำเร็จ',
     defaults: rule([], { enabled: false, includeGroup: true }), dedupeWindowHours: 48,
-    sample: shopSaleCard('ลาดพร้าว', 'ขายสด', 'S-0001', [{ model: 'Apple iPhone 15 128GB', imei: '000000000000000' }], 18900, 'เมย์'),
+    sample: shopSaleCard('ลาดพร้าว', 'ขายสด', 'S-0001', [{ model: 'Apple iPhone 15 128GB', imei: '000000000000000' }], 18900, 'เมย์', {
+      buyer: 'ผู้ซื้อตัวอย่าง', discount: 500, contractNumber: null, down: null, financed: null, pendingTransfer: null,
+      provider: null, monthly: null, months: null, payments: [{ method: 'เงินโอน', amount: 18900, reference: 'DEMO-0001' }],
+      gifts: [{ name: 'เคสใส', quantity: 1 }],
+    }),
   },
   {
     key: 'shop.sale_voided', group: 'งานหน้าร้าน', label: 'ยกเลิกบิลขาย',

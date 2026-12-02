@@ -44,7 +44,7 @@ describe('SaleCompletedNotifier', () => {
     await notifier.processPending();
     expect(staff.notify).toHaveBeenCalledTimes(1);
     expect(staff.notify).toHaveBeenCalledWith('shop.sale', expect.objectContaining({
-      dedupeKey: sale.id, lines: expect.arrayContaining(['IMEI 000000000000000', 'ยอดขายหน้าร้าน 28,800.00 บาท']),
+      dedupeKey: sale.id, lines: expect.arrayContaining(['IMEI 000000000000000', 'ยอดขายที่ทำได้ 28,800.00 บาท']),
     }));
     expect(prisma.shopSaleEvent.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ status: 'DONE' }),

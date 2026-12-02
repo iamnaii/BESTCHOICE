@@ -292,21 +292,21 @@ export class ProductsController {
   bulkOnlineVisibility(
     @Body() dto: BulkOnlineVisibilityDto,
     // branchId ต้องมาด้วย — ผจก.สาขาแตะได้เฉพาะสาขาตัวเอง
-    @CurrentUser() user: { role?: string; branchId?: string | null },
+    @CurrentUser() user: { id?: string; role?: string; branchId?: string | null },
   ) {
     return this.onlineListing.bulkSetVisibility(dto, user);
   }
 
   @Patch(':id/online-listing')
   @Roles('OWNER', 'BRANCH_MANAGER')
-  updateOnlineListing(@Param('id') id: string, @Body() dto: UpdateOnlineListingDto) {
-    return this.onlineListing.updateOnlineListing(id, dto);
+  updateOnlineListing(@Param('id') id: string, @Body() dto: UpdateOnlineListingDto, @CurrentUser() user?: { id: string }) {
+    return this.onlineListing.updateOnlineListing(id, dto, user?.id);
   }
 
   @Post(':id/online-listing/photos')
   @Roles('OWNER', 'BRANCH_MANAGER')
-  promoteListingPhoto(@Param('id') id: string, @Body() dto: PromoteListingPhotoDto) {
-    return this.onlineListing.promotePhoto(id, dto);
+  promoteListingPhoto(@Param('id') id: string, @Body() dto: PromoteListingPhotoDto, @CurrentUser() user?: { id: string }) {
+    return this.onlineListing.promotePhoto(id, dto, user?.id);
   }
 
   /**
@@ -335,8 +335,8 @@ export class ProductsController {
 
   @Post(':id/prices')
   @Roles('OWNER', 'BRANCH_MANAGER')
-  addPrice(@Param('id') id: string, @Body() dto: CreateProductPriceDto) {
-    return this.productsPricingService.addPrice(id, dto);
+  addPrice(@Param('id') id: string, @Body() dto: CreateProductPriceDto, @CurrentUser() user?: { id: string }) {
+    return this.productsPricingService.addPrice(id, dto, user?.id);
   }
 
   @Patch(':id/prices/:priceId')
@@ -345,14 +345,15 @@ export class ProductsController {
     @Param('id') id: string,
     @Param('priceId') priceId: string,
     @Body() dto: UpdateProductPriceDto,
+    @CurrentUser() user?: { id: string },
   ) {
-    return this.productsPricingService.updatePrice(id, priceId, dto);
+    return this.productsPricingService.updatePrice(id, priceId, dto, user?.id);
   }
 
   @Delete(':id/prices/:priceId')
   @Roles('OWNER', 'BRANCH_MANAGER')
-  removePrice(@Param('id') id: string, @Param('priceId') priceId: string) {
-    return this.productsPricingService.removePrice(id, priceId);
+  removePrice(@Param('id') id: string, @Param('priceId') priceId: string, @CurrentUser() user?: { id: string }) {
+    return this.productsPricingService.removePrice(id, priceId, user?.id);
   }
 
   // === Reservation Endpoints ===

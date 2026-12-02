@@ -1,3 +1,4 @@
+import { previousProductEditKey } from './shop-group-routing';
 import { shopIntakeCard, shopDailyCard } from '../line-oa/flex-messages/shop-group.flex';
 import { Injectable } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
@@ -89,24 +90,46 @@ export class ShopGroupReports {
       batch.push(row);
       batches.set(key, batch);
     }
+    if (!rows.length) return;
+    const products = await tx.product.findMany({
+      where: { id: { in: rows.map(row => row.productId) } }, select: { id: true, imeiSerial: true },
+    });
+    const productImeis = new Map(products.map(product => [product.id, product.imeiSerial]));
     for (const [key, batch] of batches) {
       const [first] = batch;
-      const models = new Map<string, number>();
-      for (const row of batch) {
-        const model = [row.brand, row.model, row.storage].filter(Boolean).join(' ');
-        models.set(model, (models.get(model) ?? 0) + 1);
-      }
+      const receiptImeis = new Map<string, string>();
       let receiver: string | undefined;
       const documentId = first.id.split(':')[1];
       if (first.source === 'SUPPLIER') {
-        const receipt = await this.db.goodsReceiving.findUnique({ where: { id: documentId }, select: { receivedBy: { select: { name: true, nickname: true } } } });
+        const receipt = await tx.goodsReceiving.findUnique({ where: { id: documentId }, select: {
+          receivedBy: { select: { name: true, nickname: true } },
+          items: { where: { deletedAt: null, status: 'PASS' }, select: { productId: true, imeiSerial: true } },
+        } });
+        for (const item of receipt?.items ?? []) {
+          if (item.productId && item.imeiSerial?.trim()) receiptImeis.set(item.productId, item.imeiSerial.trim());
+        }
         if (receipt) receiver = `ผู้รับเข้า ${staffDisplayName(receipt.receivedBy)}`;
       } else if (first.source === 'TRADE_IN') {
-        const trade = await this.db.tradeIn.findUnique({ where: { id: documentId }, select: { idCardVerifiedBy: { select: { name: true, nickname: true } } } });
+        const trade = await tx.tradeIn.findUnique({ where: { id: documentId }, select: { imei: true, idCardVerifiedBy: { select: { name: true, nickname: true } } } });
+        if (trade?.imei?.trim()) receiptImeis.set(first.productId, trade.imei.trim());
         if (trade?.idCardVerifiedBy) receiver = `ผู้รับซื้อ ${staffDisplayName(trade.idCardVerifiedBy)}`;
       }
-      const payload = { ...shopIntakeCard(first.branchName, intakeSource[first.source], batch.length, models, receiver), branchId: first.branchId, dedupeKey: key };
-      await this.stage(tx, 'shop.intake', payload, first.documentNumber, now);
+      // Fixed ordering makes page keys repeatable across overlapping polling windows.
+      const devices = batch.sort((a, b) => a.productId.localeCompare(b.productId)).map(row => ({
+        model: [row.brand, row.model].filter(Boolean).join(' '),
+        color: row.color, storage: row.storage,
+        unitCost: row.unitCost, imei: receiptImeis.get(row.productId) ?? productImeis.get(row.productId),
+      }));
+      const batchTotal = { count: devices.length, cost: devices.every(d => d.unitCost != null)
+        ? devices.reduce((sum, d) => sum + Math.round(d.unitCost * 100), 0) / 100 : null };
+      const pageSize = 8;
+      for (let start = 0; start < devices.length; start += pageSize) {
+        const page = Math.floor(start / pageSize) + 1;
+        const source = intakeSource[first.source] + (devices.length > pageSize ? ` · ชุด ${page}/${Math.ceil(devices.length / pageSize)}` : '');
+        const payload = { ...shopIntakeCard(first.branchName, source, devices.slice(start, start + pageSize), receiver, first.supplierName, batchTotal),
+          branchId: first.branchId, dedupeKey: start ? key + ':page:' + page : key };
+        await this.stage(tx, 'shop.intake', payload, first.documentNumber, now);
+      }
     }
   }
 
@@ -181,13 +204,36 @@ export class ShopGroupReports {
         where: { id: job.id, status: 'PENDING', nextAttemptAt: job.nextAttemptAt }, data: { nextAttemptAt: lease },
       });
       if (!claim.count) continue;
-      const result = await this.staff.notify(job.event as 'shop.daily' | 'shop.intake', job.payload as unknown as StaffEventPayload);
+      const precedingKey = job.event === 'shop.product_edited' && previousProductEditKey(job.eventKey);
+      const pageState = precedingKey ? await this.previousEditPageState(job.branchId, precedingKey) : 'ready';
+      if (pageState !== 'ready') {
+        // Move the blocked page out of the due batch so unrelated edits can proceed.
+        await this.db.shopReportJob.updateMany({ where: { id: job.id, status: 'PENDING', nextAttemptAt: lease },
+          data: pageState === 'wait' ? { nextAttemptAt: new Date(now.getTime() + MINUTE) }
+            : { status: 'SKIPPED', detail: 'previous_page_undelivered' } });
+        continue;
+      }
+      const result = await this.staff.notify(job.event as 'shop.daily' | 'shop.intake' | 'shop.product_edited', job.payload as unknown as StaffEventPayload);
       const handedOff = result.recipients > 0 && result.sent + result.deduped + (result.queued ?? 0) + (result.closed ?? 0) === result.recipients;
       const detail = result.skipped ?? (handedOff ? null : result.quotaSkipped ? 'quota' : 'delivery_failed');
       const status = detail === 'disabled' ? 'SKIPPED' : detail ? 'PENDING' : 'DONE';
       await this.db.shopReportJob.updateMany({ where: { id: job.id, status: 'PENDING', nextAttemptAt: lease },
         data: { status, detail, nextAttemptAt: new Date(now.getTime() + MINUTE) } });
     }
+  }
+
+  private async previousEditPageState(branchId: string, eventKey: string) {
+    const event = 'shop.product_edited';
+    const previous = await this.db.shopReportJob.findUnique({
+      where: { event_eventKey_branchId: { event, eventKey, branchId } }, select: { status: true },
+    });
+    if (previous?.status === 'PENDING') return 'wait';
+    if (previous?.status !== 'DONE') return 'stop';
+    const logs = await this.db.notificationLog.findMany({ where: {
+      channelKey: 'line-staff', relatedId: 'staff:' + event + ':' + eventKey, deletedAt: null,
+    }, select: { status: true } });
+    if (logs.some(log => ['RETRY_PENDING', 'DELAYED', 'SHOP_QUOTA_PENDING'].includes(log.status))) return 'wait';
+    return logs.some(log => log.status === 'SENT') ? 'ready' : 'stop';
   }
 
   async deliveryIssues() {

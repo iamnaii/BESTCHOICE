@@ -108,7 +108,7 @@ export class InspectionsController {
 
   @Patch('inspections/:id/override-grade')
   @Roles('OWNER', 'BRANCH_MANAGER')
-  overrideGrade(@Param('id') id: string, @Body() dto: OverrideGradeDto) {
-    return this.inspectionsService.overrideGrade(id, dto);
+  overrideGrade(@Param('id') id: string, @Body() dto: OverrideGradeDto, @CurrentUser() user?: { id: string }) {
+    return this.inspectionsService.overrideGrade(id, dto, user?.id);
   }
 }

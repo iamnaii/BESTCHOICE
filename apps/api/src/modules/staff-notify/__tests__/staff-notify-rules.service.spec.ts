@@ -31,9 +31,9 @@ describe('StaffEventCatalog', () => {
       'stock.low', 'cash_close.missed', 'cash_close.awaiting',
       'sale.completed', 'contract.activated',
       'overdue.owner_alert', 'auth.new_device_login',
-      'report.owner_daily', 'collections.daily_summary', 'sms.credit_low', 'shop.otp_budget', 'shop.intake', 'shop.sale', 'shop.sale_voided', 'shop.daily',
+      'report.owner_daily', 'collections.daily_summary', 'sms.credit_low', 'shop.otp_budget', 'shop.product_edited', 'shop.intake', 'shop.sale', 'shop.sale_voided', 'shop.daily',
     ]);
-    for (const key of ['shop.intake', 'shop.sale', 'shop.sale_voided', 'shop.daily'] as const) {
+    for (const key of ['shop.product_edited', 'shop.intake', 'shop.sale', 'shop.sale_voided', 'shop.daily'] as const) {
       expect(catalogItem(key).defaults).toMatchObject({ enabled: false, includeGroup: true, roles: [] });
     }
     expect(catalogItem('stock.low').defaults).toEqual({ enabled: true, roles: ['OWNER', 'BRANCH_MANAGER'], branchScoped: true, includeGroup: false });

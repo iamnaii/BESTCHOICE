@@ -84,7 +84,7 @@ export class SaleCompletedNotifier {
     const snapshot = event.snapshot as unknown as ShopSaleSnapshot;
     const args = [snapshot.branch, methods[snapshot.method], snapshot.receipt, snapshot.devices, event.amount.toNumber()] as const;
     const isSale = event.kind === 'SALE';
-    const card = isSale ? shopSaleCard(...args, snapshot.seller) : shopSaleVoidedCard(...args, snapshot.actor,
+    const card = isSale ? shopSaleCard(...args, snapshot.seller, snapshot.details) : shopSaleVoidedCard(...args, snapshot.actor,
       event.occurredAt, snapshot.soldAt ? new Date(snapshot.soldAt) : null, snapshot.method === 'INSTALLMENT');
     const result = await this.staffNotify.notify(isSale ? 'shop.sale' : 'shop.sale_voided', {
       ...card, branchId: event.branchId, dedupeKey: event.saleId,

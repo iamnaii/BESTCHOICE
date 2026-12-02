@@ -1,3 +1,4 @@
+import { ProductEditTracker, productEditWrite } from '../staff-notify/shop-product-edit-event';
 import { hydrateListingGalleries } from '../../utils/product-listing-gallery.util';
 import { validateEvidencePhoto } from '../quality-control/evidence-photo.util';
 import { pickAnglePhotos, pickEvidencePhotos, anglesComplete } from '../quality-control/photo-angles.util';
@@ -6,7 +7,7 @@ import { purchaseOrderScopeWhere } from '../employee-access/access-procurement-s
 import { permissionScopes } from '../employee-access/access-context';
 import { domainAccessClient, currentDomainAccess, currentProductScopeSql, transferScopeWhere } from '../employee-access/access-execution-context';
 import {
-  Injectable,
+  Injectable, Optional,
   NotFoundException,
   BadRequestException,
   ConflictException,
@@ -117,7 +118,7 @@ export class ProductsService {
   private get prisma(): PrismaService { return domainAccessClient(this.basePrisma); }
   private readonly logger = new Logger(ProductsService.name);
 
-  constructor(private readonly basePrisma: PrismaService) {}
+  constructor(private readonly basePrisma: PrismaService, @Optional() private readonly edits?: ProductEditTracker) {}
 
   async findAll(filters: StockListFilters) {
     const result = await this.findAllRows(filters);
@@ -523,7 +524,7 @@ export class ProductsService {
           ? Prisma.DbNull
           : accessoriesIncluded;
 
-    return this.prisma.$transaction(async (tx) => {
+    return productEditWrite(this.prisma, this.edits, actorUserId, [id], Object.keys(dto), async (tx) => {
       await tx.product.update({
         where: { id },
         data: {
@@ -584,7 +585,7 @@ export class ProductsService {
       }
 
       return tx.product.findUnique({ where: { id }, include: productInclude });
-    });
+    }, true);
   }
 
   /**
@@ -662,7 +663,7 @@ export class ProductsService {
       throw new BadRequestException(message);
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    return productEditWrite(this.prisma, this.edits, userId, [id], ['status', 'cashPrice', 'installmentPrice'], async (tx) => {
       // สเปค 2026-11-19 ข้อ 3.2: ระบบตั้งราคาเครื่องใหม่ → ราคาขาย GFIN ตามราคากลางของหมวดปัจจุบัน · ไม่มี = ล้าง
       const financePrice = await templateFinancePrice(tx, templateKeyOf(product));
       // updateMany + count===1 = ด่านกันแข่ง (double-click / สองคนกดพร้อมกัน): เงื่อนไข
@@ -705,7 +706,7 @@ export class ProductsService {
       });
 
       return tx.product.findUnique({ where: { id }, include: productInclude });
-    });
+    }, true);
   }
 
   async remove(id: string) {

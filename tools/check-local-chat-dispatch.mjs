@@ -38,7 +38,7 @@ export async function checkChatDispatch(browser, origin, output) {
     await expect(region.getByText('กำลังรับแชท', { exact: true })).toBeVisible();
     await expect(region.getByText('ลำดับที่ 2 · พร้อมรับ 2 คน', { exact: true })).toBeVisible();
     await expect(list.getByRole('listitem')).toHaveCount(2);
-    await expect(list.getByRole('listitem').nth(1)).toContainText('(คุณ)');
+    await expect(list.getByRole('listitem').nth(1)).toContainText(' · คุณ');
     for (const expected of [info.previewActors.receiver.id, info.previewActors.owner.id, info.previewActors.receiver.id]) {
       const response = await page.request.post(`${origin}/api/preview/chat-dispatch/room`);
       assert.equal(response.status(), 201);
@@ -46,7 +46,7 @@ export async function checkChatDispatch(browser, origin, output) {
     }
     await page.reload();
     await expect(region.getByText('ลำดับที่ 1 · พร้อมรับ 2 คน', { exact: true })).toBeVisible();
-    await expect(list.getByRole('listitem').first()).toContainText('(คุณ)');
+    await expect(list.getByRole('listitem').first()).toContainText(' · คุณ');
     await expect(list.getByRole('listitem').first()).toContainText('รับแชทถัดไป');
     await page.screenshot({ path: join(output, 'chat-dispatch-desktop.png'), animations: 'disabled' });
     await region.getByRole('button', { name: 'พักรับแชท', exact: true }).click();

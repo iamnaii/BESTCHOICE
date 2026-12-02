@@ -19,6 +19,7 @@ export interface EditForm {
   shopWarrantyDays: string;
   accessoriesIncluded: string;
   cosmeticNotes: string;
+  supplier: { id: string; name: string } | null;
   /** '' = ยังไม่ระบุ (ส่ง null) */
   deviceOrigin: string;
   /** '' = ยังไม่ระบุ (ส่ง null) — แจ้งลูกค้าเท่านั้น ไม่มีผลกับค่างวด */
@@ -38,12 +39,12 @@ export interface EditForm {
  * but Task 1 made `costPrice` optional on the wire (server strips it for roles that can't see
  * cost) — the ONLY thing stopping a role that CAN open this modal (`canEditProduct`/`isManager`)
  * but CANNOT see cost from silently zeroing out the real cost is the unwritten invariant
- * `canEditProduct ⊆ canSeeCost`. Every other optional field on this form (`conditionGrade`,
- * `shopWarrantyDays`, `cosmeticNotes`, ...) already treats blank as "don't touch" (`undefined`
+ * `canEditProduct ⊆ canSeeCost`. Several other optional fields on this form (`conditionGrade`,
+ * `shopWarrantyDays`, ...) already treats blank as "don't touch" (`undefined`
  * — DTO's 3-state PATCH semantics: undefined = don't send, number = set). `costPrice` now
  * follows the same convention instead of being the one field that guesses `0`.
  */
-export function buildEditProductPayload(editForm: EditForm): Record<string, unknown> {
+export function buildEditProductPayload(editForm: EditForm, initial?: Pick<EditForm, 'cosmeticNotes' | 'supplier'>): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     name: editForm.name,
     brand: editForm.brand,
@@ -80,7 +81,12 @@ export function buildEditProductPayload(editForm: EditForm): Record<string, unkn
     .split(',')
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
-  payload.cosmeticNotes = editForm.cosmeticNotes || undefined;
+  if (editForm.cosmeticNotes !== (initial?.cosmeticNotes ?? '')) {
+    payload.cosmeticNotes = editForm.cosmeticNotes.trim() || null;
+  }
+  if (editForm.supplier?.id !== initial?.supplier?.id) {
+    payload.supplierId = editForm.supplier?.id ?? null;
+  }
   // ที่มาเครื่อง + ประวัติอะไหล่: ฟอร์มเติมค่าจริงไว้ตั้งแต่เปิด ⇒ ส่งเสมอ · ค่าว่าง = ล้างเป็นยังไม่ระบุ
   // (ต่างจากช่องอื่นที่ว่าง = ไม่แตะ — ที่มาเครื่องต้องแก้กลับเป็น "ยังไม่ระบุ" ได้เมื่อกรอกผิด)
   if (editForm.category !== 'ACCESSORY') {

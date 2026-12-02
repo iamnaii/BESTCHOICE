@@ -140,12 +140,13 @@ export default function ProductDetailPage() {
 
   // Edit product modal state
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [initialEdit, setInitialEdit] = useState<Pick<EditForm, 'cosmeticNotes' | 'supplier'>>();
   const [editForm, setEditForm] = useState<EditForm>({
     name: '', brand: '', model: '', color: '', storage: '',
     imeiSerial: '', serialNumber: '', category: '', costPrice: '',
     status: '', batteryHealth: '', warrantyExpired: false,
     warrantyExpireDate: '', hasBox: false, accessoryType: '', accessoryBrand: '',
-    conditionGrade: '', shopWarrantyDays: '', accessoriesIncluded: '', cosmeticNotes: '',
+    conditionGrade: '', shopWarrantyDays: '', accessoriesIncluded: '', cosmeticNotes: '', supplier: null,
     deviceOrigin: '', partsHistory: '', partsHistoryNote: '',
   });
 
@@ -302,7 +303,9 @@ export default function ProductDetailPage() {
 
   const openEditProduct = () => {
     if (!product) return;
+    setInitialEdit({ cosmeticNotes: product.cosmeticNotes ?? '', supplier: product.supplier });
     setEditForm({
+      supplier: product.supplier,
       name: product.name,
       brand: product.brand,
       model: product.model,
@@ -332,7 +335,7 @@ export default function ProductDetailPage() {
 
   const handleEditSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    editMutation.mutate(buildEditProductPayload(editForm));
+    editMutation.mutate(buildEditProductPayload(editForm, initialEdit));
   };
 
   const handleTransferSubmit = (e: React.FormEvent) => {

@@ -34,8 +34,9 @@ export class ProductPhotosController {
   deletePhoto(
     @Param('productId') productId: string,
     @Param('angle') angle: string,
+    @CurrentUser() user?: { id: string },
   ) {
-    return this.productPhotosService.deletePhoto(productId, angle);
+    return this.productPhotosService.deletePhoto(productId, angle, user?.id);
   }
 
   @Post('complete')

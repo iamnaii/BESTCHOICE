@@ -1,7 +1,7 @@
 import { BadGatewayException, BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { ShopCardDelivery } from './shop-card-delivery';
-import { isShopCardEvent, shopCardEventFromRelatedId, validShopGroupTargets } from './shop-group-routing';
+import { previousProductEditKey, isShopCardEvent, shopCardEventFromRelatedId, validShopGroupTargets } from './shop-group-routing';
 import * as Sentry from '@sentry/nestjs';
 import { NotificationCategory, type Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -150,6 +150,21 @@ export class StaffNotifyService {
 
   /** ผู้รับ = ผู้ใช้ที่ active ไม่ถูกลบ ไม่ใช่ผู้ใช้ระบบ ผูก LINE แล้ว ตามบทบาท (+ ผู้รับเพิ่ม) · กรองสาขาเมื่อกติกา branchScoped · + กลุ่ม LINE */
   async resolveRecipients(event: StaffEventKey, payload: StaffEventPayload, rule: StaffNotifyRule, tx?: Prisma.TransactionClient): Promise<StaffRecipient[]> {
+    if (event === 'shop.sale') {
+      if (!rule.includeGroup) return [];
+      return validShopGroupTargets(await this.lineConfig.groupTargets(tx))
+        .map(lineId => ({ userId: null, lineId, name: 'กลุ่ม LINE', phone: null }));
+    }
+    if (event === 'shop.product_edited') {
+      const groups = validShopGroupTargets(await this.lineConfig.groupTargets(tx));
+      const predecessor = previousProductEditKey(payload.dedupeKey);
+      const delivered = predecessor ? await (tx ?? this.prisma).notificationLog.findMany({
+        where: { relatedId: 'staff:' + event + ':' + predecessor, channelKey: 'line-staff', status: 'SENT', deletedAt: null },
+        select: { recipient: true },
+      }) : null;
+      return groups.filter(id => !delivered || delivered.some(row => row.recipient === id))
+        .map(lineId => ({ userId: null, lineId, name: 'กลุ่ม LINE', phone: null }));
+    }
     const extra = (payload.extraRecipientUserIds ?? []).filter(Boolean);
     const base = { isActive: true, deletedAt: null, isSystemUser: false, lineStaffUserId: { not: null } };
     const where = extra.length > 0 ? { ...base, OR: [{ role: { in: rule.roles } }, { id: { in: extra } }] } : { ...base, role: { in: rule.roles } };

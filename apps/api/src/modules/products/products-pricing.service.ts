@@ -1,5 +1,6 @@
+import { ProductEditTracker, productEditWrite } from '../staff-notify/shop-product-edit-event';
 import { domainAccessClient } from '../employee-access/access-execution-context';
-import { Injectable, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
+import { Injectable, Optional, NotFoundException, BadRequestException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { FINANCE_LABEL } from '../../utils/product-price-sync.util';
 import { CreateProductPriceDto, UpdateProductPriceDto } from './dto/product-price.dto';
@@ -12,9 +13,9 @@ export class ProductsPricingService {
   private get prisma(): PrismaService { return domainAccessClient(this.basePrisma); }
   private readonly logger = new Logger(ProductsPricingService.name);
 
-  constructor(private readonly basePrisma: PrismaService) {}
+  constructor(private readonly basePrisma: PrismaService, @Optional() private readonly edits?: ProductEditTracker) {}
 
-  async addPrice(productId: string, dto: CreateProductPriceDto) {
+  async addPrice(productId: string, dto: CreateProductPriceDto, actorId?: string) {
     // Verify product exists
     const product = await this.prisma.product.findUnique({ where: { id: productId } });
     if (!product || product.deletedAt) throw new NotFoundException('ไม่พบสินค้า');
@@ -23,7 +24,7 @@ export class ProductsPricingService {
       throw new BadRequestException(FINANCE_DEFAULT_MESSAGE);
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    return productEditWrite(this.prisma, this.edits, actorId, [productId], ['prices'], async (tx) => {
       // If new price is default, unset other defaults
       if (dto.isDefault) {
         await tx.productPrice.updateMany({
@@ -40,11 +41,11 @@ export class ProductsPricingService {
           isDefault: dto.isDefault ?? false,
         },
       });
-    });
+    }, true);
   }
 
-  async updatePrice(productId: string, priceId: string, dto: UpdateProductPriceDto) {
-    return this.prisma.$transaction(async (tx) => {
+  async updatePrice(productId: string, priceId: string, dto: UpdateProductPriceDto, actorId?: string) {
+    return productEditWrite(this.prisma, this.edits, actorId, [productId], ['prices'], async (tx) => {
       const price = await tx.productPrice.findFirst({
         where: { id: priceId, productId, deletedAt: null },
       });
@@ -70,11 +71,11 @@ export class ProductsPricingService {
         where: { id: priceId },
         data: dto,
       });
-    });
+    }, true);
   }
 
-  async removePrice(productId: string, priceId: string) {
-    return this.prisma.$transaction(async (tx) => {
+  async removePrice(productId: string, priceId: string, actorId?: string) {
+    return productEditWrite(this.prisma, this.edits, actorId, [productId], ['prices'], async (tx) => {
       const price = await tx.productPrice.findFirst({
         where: { id: priceId, productId, deletedAt: null },
       });
@@ -106,6 +107,6 @@ export class ProductsPricingService {
       }
 
       return { message: 'ลบราคาขายสำเร็จ' };
-    });
+    }, true);
   }
 }

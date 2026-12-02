@@ -190,5 +190,5 @@ describe('backfill-customer-journey (real DB)', () => {
     });
     expect(states.map((s) => s.customerId).sort()).toEqual([prospect.id, buyer.id].sort());
     expect(backfillExitCode({ plan, result, parity: await checkPurchasedParity(stateService) })).toBe(2);
-  });
+  }, 30_000);
 });

@@ -247,6 +247,7 @@ function GroupRows({ group, items, rules, fieldId, configured, testingKey, onTog
         const rule = rules[item.key] ?? item.defaults;
         const idBase = `${fieldId}-${item.key.replace(/\W/g, '-')}`;
         const testing = testingKey === item.key;
+        const groupOnly = item.key === 'shop.product_edited';
         return (
           <tr key={item.key} className="grid grid-cols-2 items-center gap-x-2 border-t border-border/60 p-3 xl:table-row xl:p-0">
             <td className="col-span-2 px-1 py-2 xl:px-4">
@@ -270,20 +271,20 @@ function GroupRows({ group, items, rules, fieldId, configured, testingKey, onTog
             {STAFF_ROLES.map((role) => (
               <td key={role} className="px-1 xl:px-2 xl:py-2 xl:text-center">
                 <label className={CHECKBOX_LABEL_CLASS}>
-                  <input type="checkbox" id={`${idBase}-${role}`} className={CHECKBOX_CLASS} checked={rule.roles.includes(role)} onChange={(e) => onRole(item.key, role, e.target.checked)} />
+                  <input type="checkbox" id={`${idBase}-${role}`} className={CHECKBOX_CLASS} disabled={groupOnly || item.key === 'shop.sale'} checked={rule.roles.includes(role)} onChange={(e) => onRole(item.key, role, e.target.checked)} />
                   <span className="sr-only">{item.label} — </span><span className="xl:sr-only">{STAFF_ROLE_LABELS[role]}</span>
                 </label>
               </td>
             ))}
             <td className="px-1 xl:px-2 xl:py-2 xl:text-center">
               <label className={CHECKBOX_LABEL_CLASS}>
-                <input type="checkbox" id={`${idBase}-group`} className={CHECKBOX_CLASS} checked={rule.includeGroup} onChange={(e) => onFlag(item.key, 'includeGroup', e.target.checked)} />
+                <input type="checkbox" id={`${idBase}-group`} className={CHECKBOX_CLASS} disabled={groupOnly} checked={rule.includeGroup} onChange={(e) => onFlag(item.key, 'includeGroup', e.target.checked)} />
                 <span className="sr-only">{item.label} — </span><span className="xl:sr-only">กลุ่ม LINE</span>
               </label>
             </td>
             <td className="px-1 xl:px-2 xl:py-2 xl:text-center">
               <label className={CHECKBOX_LABEL_CLASS}>
-                <input type="checkbox" id={`${idBase}-branch`} className={CHECKBOX_CLASS} checked={rule.branchScoped} onChange={(e) => onFlag(item.key, 'branchScoped', e.target.checked)} />
+                <input type="checkbox" id={`${idBase}-branch`} className={CHECKBOX_CLASS} disabled={groupOnly || item.key === 'shop.sale'} checked={rule.branchScoped} onChange={(e) => onFlag(item.key, 'branchScoped', e.target.checked)} />
                 <span className="sr-only">{item.label} — </span><span className="xl:sr-only">เฉพาะสาขาที่เกี่ยว</span>
               </label>
             </td>

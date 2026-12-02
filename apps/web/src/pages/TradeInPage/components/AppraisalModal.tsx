@@ -2,10 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ClipboardCheck, LoaderCircle, Smartphone, X } from '@/lib/icons';
 import { toast } from 'sonner';
-import type {
-  BuybackAnswer,
-  BuybackQuestionsResponse,
-  BuybackQuoteResult,
+import {
+  colorDisplayName,
+  type BuybackAnswer,
+  type BuybackQuestionsResponse,
+  type BuybackQuoteResult,
 } from '@installment/shared';
 import api, { getErrorMessage } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -147,7 +148,7 @@ function DeviceContext({ item }: { item: TradeIn }) {
             {item.deviceBrand} {item.deviceModel}
           </h3>
           <p className="mt-1 text-muted-foreground">
-            {[item.deviceStorage, item.deviceColor].filter(Boolean).join(' · ')}
+            {[item.deviceStorage, colorDisplayName(item.deviceColor)].filter(Boolean).join(' · ')}
           </p>
           <p className="mt-1 wrap-anywhere">
             <span className="text-muted-foreground">ผู้ขาย </span>

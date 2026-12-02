@@ -23,6 +23,7 @@ import {
   Eye,
   Copy,
 } from '@/lib/icons';
+import { staffDisplayName } from '@installment/shared';
 import type { TradeIn } from '../types';
 
 const rowActionClassName = 'w-28 shrink-0 gap-2 px-3';
@@ -226,8 +227,8 @@ export default function TradeInTable({
         const buyer = item.idCardVerifiedBy ?? item.appraisedBy;
         if (!buyer) return <span className="truncate text-muted-foreground">รอรับซื้อ</span>;
         return (
-          <div className="whitespace-normal wrap-anywhere leading-snug text-foreground" title={buyer.name}>
-            {buyer.name}
+          <div className="whitespace-normal wrap-anywhere leading-snug text-foreground" title={staffDisplayName(buyer)}>
+            {staffDisplayName(buyer)}
           </div>
         );
       },

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { colorDisplayName, staffDisplayName } from '@installment/shared';
 import { formLabelClass } from '@/components/ui/form-styles';
 import { CalendarDays, CreditCard } from '@/lib/icons';
 import {
@@ -35,7 +36,7 @@ export function poItemLabel(i: POItem): string {
   const parts =
     i.category === 'ACCESSORY'
       ? [i.accessoryType, i.accessoryBrand, i.model]
-      : [i.brand, i.model, i.storage, i.color];
+      : [i.brand, i.model, i.storage, colorDisplayName(i.color)];
   return parts.filter(Boolean).join(' ');
 }
 
@@ -98,7 +99,7 @@ export function ApprovePODialog({ open, po, supplier, pending, onClose, onReject
         <DialogHeader>
           <DialogTitle className="leading-snug">อนุมัติ {po.poNumber}</DialogTitle>
           <DialogDescription className="leading-snug">
-            {po.createdBy?.name ?? 'ผู้สร้าง'} ขอซื้อจาก {po.supplier.name} · {po.items.length} รายการ · {pieces} ชิ้น · ยอดสุทธิ{' '}
+            {staffDisplayName(po.createdBy) || 'ผู้สร้าง'} ขอซื้อจาก {po.supplier.name} · {po.items.length} รายการ · {pieces} ชิ้น · ยอดสุทธิ{' '}
             <span className="font-mono font-semibold tabular-nums text-foreground">{formatNumberDecimal(netAmount, 2)} บาท</span>
           </DialogDescription>
           <p className="truncate text-xs leading-snug text-muted-foreground" title={po.items.map(poItemLabel).join(' · ')}>
@@ -135,7 +136,7 @@ export function ApprovePODialog({ open, po, supplier, pending, onClose, onReject
             ) : (
               <p className="mt-1 text-xs leading-snug text-muted-foreground">
                 {po.expectedDate
-                  ? `${po.createdBy?.name ?? 'ผู้สร้าง'} ใส่ไว้ ${formatDateShort(po.expectedDate)} — แก้ได้ที่นี่ ใช้ขึ้นป้าย "เลยกำหนดส่ง" ถ้าของยังไม่มา`
+                  ? `${staffDisplayName(po.createdBy) || 'ผู้สร้าง'} ใส่ไว้ ${formatDateShort(po.expectedDate)} — แก้ได้ที่นี่ ใช้ขึ้นป้าย "เลยกำหนดส่ง" ถ้าของยังไม่มา`
                   : 'ยังไม่ระบุ — ใส่ได้ถ้ารู้ ใช้ขึ้นป้าย "เลยกำหนดส่ง" ถ้าของยังไม่มา'}
               </p>
             )}

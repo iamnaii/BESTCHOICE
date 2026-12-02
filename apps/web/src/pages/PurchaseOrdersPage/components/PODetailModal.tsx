@@ -1,3 +1,4 @@
+import { colorDisplayName, staffDisplayName } from '@installment/shared';
 import ScreenTable from '@/components/ui/ScreenTable';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
@@ -274,7 +275,7 @@ export function PODetailModal({
                     </div>
                     <div className="mt-0.5 text-xs">
                       {po.closeReason && <span>เหตุผล: {po.closeReason} · </span>}
-                      {po.closedBy && <span>โดย {po.closedBy.name} · </span>}
+                      {po.closedBy && <span>โดย {staffDisplayName(po.closedBy)} · </span>}
                       {po.closedAt && <span>{formatDateTime(po.closedAt)} · </span>}
                       ของที่มาทีหลังต้องเปิดใบใหม่ · จ่ายได้ไม่เกินมูลค่าของที่รับจริง
                     </div>
@@ -325,7 +326,7 @@ export function PODetailModal({
                   </div>
                   <div>
                     <dt className={labelCls}>ผู้สร้าง</dt>
-                    <dd className="leading-snug text-foreground">{po.createdBy.name}</dd>
+                    <dd className="leading-snug text-foreground">{staffDisplayName(po.createdBy)}</dd>
                   </div>
                 </dl>
               </section>
@@ -456,7 +457,7 @@ export function PODetailModal({
                                 <td className={cn(tdCls, 'text-right font-mono tabular-nums', voided && 'line-through')}>{money(payment.amount)}</td>
                                 <td className={cn(tdCls, 'text-xs')}>{payment.bankAccountCode ? (supplierPaymentAccount(payment.bankAccountCode)?.label ?? payment.bankAccountCode) : '—'}</td>
                                 <td className={tdCls}>{payment.slipUrl ? <button type="button" onClick={() => openSlip(payment.slipUrl!)} className="text-sm text-primary hover:underline">ดูสลิป</button> : <span className="text-muted-foreground">—</span>}</td>
-                                <td className={cn(tdCls, 'text-xs')}>{payment.createdBy?.name ?? (payment.kind === 'DEPOSIT_APPLIED' ? 'ระบบ' : '—')}</td>
+                                <td className={cn(tdCls, 'text-xs')}>{staffDisplayName(payment.createdBy) || (payment.kind === 'DEPOSIT_APPLIED' ? 'ระบบ' : '—')}</td>
                                 <td className={cn(tdCls, 'font-mono text-xs')}>{payment.journalEntryNo ?? '—'}</td>
                                 <td className={cn(tdCls, 'text-right')}>
                                   {voidable && canVoidPayments && onVoidPayment ? (
@@ -542,7 +543,7 @@ export function PODetailModal({
                               </td>
                               <td className={tdCls}>{itemCondition(item)}</td>
                               <td className={tdCls}>{item.storage || '-'}</td>
-                              <td className={tdCls}>{item.color || '-'}</td>
+                              <td className={tdCls}>{colorDisplayName(item.color) || '-'}</td>
                             </>
                           )}
                           <td className={cn(tdCls, 'text-right tabular-nums')}>{item.quantity}</td>

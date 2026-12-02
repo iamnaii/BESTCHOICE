@@ -114,7 +114,7 @@ describe('PODetailModal (redesign A)', () => {
     expect(within(row).getByText('Apple')).toBeInTheDocument();
     expect(within(row).getByText('ใหม่')).toBeInTheDocument();
     expect(within(row).getByText('1TB')).toBeInTheDocument();
-    expect(within(row).getByText('Silver')).toBeInTheDocument();
+    expect(within(row).getByText('Silver (สีเงิน)')).toBeInTheDocument();
     expect(within(row).getByText('0 / 1')).toBeInTheDocument();
     expect(screen.getByTestId('net-amount')).toHaveTextContent('10,700 บาท');
     expect(screen.getByText('รวม 1 รายการ · 1 ชิ้น')).toBeInTheDocument();

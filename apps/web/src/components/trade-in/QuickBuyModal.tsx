@@ -1,5 +1,6 @@
 import { isAxiosError } from 'axios';
 import {
+  colorDisplayName,
   TRADE_IN_DECLARATION_VERSION,
   tradeInEvidenceError,
   tradeInSellerEvidenceError,
@@ -949,7 +950,7 @@ export default function QuickBuyModal({
                           ? 'เลือกสีเครื่อง'
                           : 'ยังไม่มีข้อมูลสีรุ่นนี้ในระบบ'
                     }
-                    options={colorOptions.map((color) => ({ value: color, label: color }))}
+                    options={colorOptions.map((color) => ({ value: color, label: colorDisplayName(color) ?? color }))}
                     clearLabel="ยังไม่ระบุสี"
                   />
                 </div>

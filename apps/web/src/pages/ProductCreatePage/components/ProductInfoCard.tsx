@@ -1,4 +1,5 @@
 import UsedDeviceDetailsFields from '@/components/product/UsedDeviceDetailsFields';
+import { colorDisplayName } from '@installment/shared';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Combobox } from '@/components/ui/combobox';
 import { useId as useFieldId } from 'react';
@@ -327,7 +328,7 @@ export default function ProductInfoCard({
                             : 'border-border hover:border-input text-foreground disabled:opacity-50'
                         }`}
                       >
-                        {c}
+                        {colorDisplayName(c) ?? c}
                       </button>
                     ))}
                   </div>

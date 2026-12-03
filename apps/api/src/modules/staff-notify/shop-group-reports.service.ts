@@ -1,4 +1,4 @@
-import { previousProductEditKey } from './shop-group-routing';
+import { PRODUCT_EDIT_AWAITING_MERGE, previousProductEditKey, withoutMergeState } from './shop-group-routing';
 import { shopIntakeCard, shopDailyCard } from '../line-oa/flex-messages/shop-group.flex';
 import { Injectable } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
@@ -200,8 +200,12 @@ export class ShopGroupReports {
     });
     for (const job of pending) {
       const lease = new Date(now.getTime() + 5 * MINUTE);
+      // Claiming a waiting product-edit page closes it to further merging (the tracker locks
+      // waiting pages FOR UPDATE and re-checks `detail`, so the two cannot interleave).
+      const merging = job.detail === PRODUCT_EDIT_AWAITING_MERGE;
       const claim = await this.db.shopReportJob.updateMany({
-        where: { id: job.id, status: 'PENDING', nextAttemptAt: job.nextAttemptAt }, data: { nextAttemptAt: lease },
+        where: { id: job.id, status: 'PENDING', nextAttemptAt: job.nextAttemptAt, ...(merging ? { detail: job.detail } : {}) },
+        data: { nextAttemptAt: lease, ...(merging ? { detail: null } : {}) },
       });
       if (!claim.count) continue;
       const precedingKey = job.event === 'shop.product_edited' && previousProductEditKey(job.eventKey);
@@ -213,7 +217,7 @@ export class ShopGroupReports {
             : { status: 'SKIPPED', detail: 'previous_page_undelivered' } });
         continue;
       }
-      const result = await this.staff.notify(job.event as 'shop.daily' | 'shop.intake' | 'shop.product_edited', job.payload as unknown as StaffEventPayload);
+      const result = await this.staff.notify(job.event as 'shop.daily' | 'shop.intake' | 'shop.product_edited', withoutMergeState(job.payload as object) as StaffEventPayload);
       const handedOff = result.recipients > 0 && result.sent + result.deduped + (result.queued ?? 0) + (result.closed ?? 0) === result.recipients;
       const detail = result.skipped ?? (handedOff ? null : result.quotaSkipped ? 'quota' : 'delivery_failed');
       const status = detail === 'disabled' ? 'SKIPPED' : detail ? 'PENDING' : 'DONE';
@@ -244,7 +248,7 @@ export class ShopGroupReports {
         SELECT CASE kind WHEN 'SALE' THEN 'shop.sale' ELSE 'shop.sale_voided' END, snapshot->>'receipt',
           branch_id, sale_id, detail, status, updated_at FROM shop_sale_events WHERE deleted_at IS NULL
       ), issues AS (
-        SELECT event, reference, branch_id, detail AS reason, updated_at FROM jobs WHERE status <> 'DONE' AND detail IS NOT NULL AND detail <> 'disabled'
+        SELECT event, reference, branch_id, detail AS reason, updated_at FROM jobs WHERE status <> 'DONE' AND detail IS NOT NULL AND detail NOT IN ('disabled', ${PRODUCT_EDIT_AWAITING_MERGE})
         UNION ALL
         SELECT j.event, j.reference, j.branch_id,
           CASE WHEN n.block_reason = 'NOT_CONFIGURED' AND n.status = 'DELAYED' THEN 'not_configured'

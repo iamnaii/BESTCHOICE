@@ -19,3 +19,12 @@ export function previousProductEditKey(key: string | undefined): string | null {
   const [id, page] = (key ?? '').split(':');
   return Number(page) > 1 ? id + ':' + (Number(page) - 1) : null;
 }
+
+/** Product-edit pages that may still absorb the same person's next edit of the same device. */
+export const PRODUCT_EDIT_AWAITING_MERGE = 'awaiting_merge';
+
+/** Remove the merge bookkeeping before a staged payload is handed to delivery. */
+export function withoutMergeState<T extends object>(payload: T): Omit<T, 'mergeState'> {
+  const { mergeState: _state, ...rest } = payload as T & { mergeState?: unknown };
+  return rest;
+}

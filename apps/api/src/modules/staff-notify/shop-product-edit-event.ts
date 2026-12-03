@@ -10,6 +10,7 @@ import {
 import { PRODUCT_PHOTO_KEYS } from '../quality-control/photo-angles.util';
 import type { UpdateProductDto } from '../products/dto/update-product.dto';
 import { STAFF_NOTIFY_RULES_KEY } from './staff-event-catalog';
+import { PRODUCT_EDIT_AWAITING_MERGE } from './shop-group-routing';
 
 const labels = {
   name: 'ชื่อสินค้า',
@@ -236,6 +237,55 @@ function diff(before: Snapshot, after: Snapshot) {
   return changes;
 }
 
+/** One card per person per device: wait this long after the last edit before sending. */
+export const PRODUCT_EDIT_MERGE_WINDOW_MS = 2 * 60_000;
+/** Continuous editing still produces a card this long after the first edit of the group. */
+export const PRODUCT_EDIT_MERGE_CAP_MS = 10 * 60_000;
+
+/** Stored on page 1 of a waiting group: what the device looked like before the person's first edit. */
+interface MergeState {
+  v: 1;
+  actorId: string;
+  firstAt: string;
+  fields: string[];
+  pages: number;
+  before: Record<string, Entry>;
+}
+interface WaitingRow {
+  id: string;
+  reference: string;
+  eventKey: string;
+  merge: MergeState | null;
+}
+interface WaitingGroup {
+  ids: string[];
+  state: MergeState | null;
+}
+
+/** Price rows are captured under the `prices` field; every other entry key is its own field. */
+const entryField = (key: string) => (key.startsWith('price:') ? 'prices' : key);
+
+/** Lock the product's waiting pages so a worker claim cannot interleave with the merge. */
+async function lockWaitingGroups(tx: Tx, ids: string[]) {
+  const rows = await tx.$queryRaw<WaitingRow[]>`
+    SELECT id, reference, event_key AS "eventKey", payload->'mergeState' AS merge
+    FROM shop_report_jobs
+    WHERE event = ${EVENT} AND reference IN (${Prisma.join(ids)}) AND deleted_at IS NULL
+      AND status = 'PENDING' AND detail = ${PRODUCT_EDIT_AWAITING_MERGE}
+    ORDER BY id FOR UPDATE`;
+  const byProduct = new Map<string, Map<string, WaitingGroup>>();
+  for (const row of rows) {
+    const groups = byProduct.get(row.reference) ?? new Map<string, WaitingGroup>();
+    byProduct.set(row.reference, groups);
+    const key = row.eventKey.split(':')[0];
+    const group = groups.get(key) ?? { ids: [], state: null };
+    groups.set(key, group);
+    group.ids.push(row.id);
+    if (row.eventKey.endsWith(':1') && row.merge?.v === 1) group.state = row.merge;
+  }
+  return byProduct;
+}
+
 @Injectable()
 export class ProductEditTracker {
   async capture<T>(tx: Tx, actorId: string, ids: string[], fields: string[], work: Work<T>) {
@@ -255,27 +305,78 @@ export class ProductEditTracker {
     const before = await snapshots(tx, ids, fields, true);
     const result = await work(tx);
     if (!before.length) return result;
-    const after = new Map(
-      (
-        await snapshots(
-          tx,
-          before.map((p) => p.id),
-          fields,
-          false,
-        )
-      ).map((p) => [p.id, p]),
-    );
     const at = new Date();
-    const jobs: Prisma.ShopReportJobCreateManyInput[] = [];
     const actor = await tx.user.findUnique({
       where: { id: actorId },
       select: { name: true, nickname: true, isSystemUser: true },
     });
+    const waiting = await lockWaitingGroups(
+      tx,
+      before.map((p) => p.id),
+    );
+    const own = new Map<string, WaitingGroup[]>();
+    const release: string[] = [];
+    for (const [productId, groups] of waiting)
+      for (const group of groups.values()) {
+        // Another person's (or a half-claimed) group is sent as it is, before this edit's card.
+        if (
+          actor &&
+          !actor.isSystemUser &&
+          group.state?.actorId === actorId &&
+          group.state.pages === group.ids.length
+        )
+          own.set(productId, [...(own.get(productId) ?? []), group]);
+        else release.push(...group.ids);
+      }
+    if (release.length)
+      await tx.shopReportJob.updateMany({
+        where: { id: { in: release } },
+        data: { detail: null, nextAttemptAt: at },
+      });
     if (!actor || actor.isSystemUser) return result;
-    for (const prior of before) {
+
+    // Earliest value per field wins; fields first touched by this edit start from `prior`.
+    const plans = before.map((prior) => {
+      const groups = (own.get(prior.id) ?? []).sort(
+        (a, b) => Date.parse(a.state!.firstAt) - Date.parse(b.state!.firstAt),
+      );
+      const covered = new Set<string>();
+      const entries = new Map<string, Entry>();
+      for (const { state } of groups) {
+        const added = state!.fields.filter((field) => !covered.has(field));
+        for (const [key, entry] of Object.entries(state!.before))
+          if (added.includes(entryField(key))) entries.set(key, entry);
+        added.forEach((field) => covered.add(field));
+      }
+      const fresh = fields.filter((field) => !covered.has(field));
+      for (const [key, entry] of prior.entries)
+        if (fresh.includes(entryField(key))) entries.set(key, entry);
+      fresh.forEach((field) => covered.add(field));
+      return {
+        prior,
+        groups,
+        union: [...covered],
+        start: { ...prior, entries } satisfies Snapshot,
+        firstAt: groups.length ? new Date(groups[0].state!.firstAt) : at,
+      };
+    });
+    const after = new Map<string, Snapshot>();
+    const bySignature = new Map<string, string[]>();
+    for (const plan of plans) {
+      const signature = JSON.stringify([...plan.union].sort());
+      bySignature.set(signature, [...(bySignature.get(signature) ?? []), plan.prior.id]);
+    }
+    for (const [signature, productIds] of bySignature)
+      for (const snapshot of await snapshots(tx, productIds, JSON.parse(signature), false))
+        after.set(snapshot.id, snapshot);
+
+    const jobs: Prisma.ShopReportJobCreateManyInput[] = [];
+    const merged: string[] = [];
+    for (const { prior, groups, union, start, firstAt } of plans) {
       const current = after.get(prior.id);
       if (!current) continue;
-      // For a first photo-based stock confirmation the intake card owns this action.
+      // For a first photo-based stock confirmation the intake card owns this action;
+      // an earlier waiting card of the same person is left to go out as it is.
       if (
         fields.length === 1 &&
         fields[0] === 'photo:complete' &&
@@ -283,11 +384,26 @@ export class ProductEditTracker {
         current.stockInDate
       )
         continue;
+      merged.push(...groups.flatMap((group) => group.ids));
       const key = randomUUID();
       const pages = shopProductEditCards(
         { ...current, actor: staffDisplayName(actor), at },
-        diff(prior, current),
+        diff(start, current),
       );
+      const sendAt = new Date(
+        Math.min(
+          at.getTime() + PRODUCT_EDIT_MERGE_WINDOW_MS,
+          firstAt.getTime() + PRODUCT_EDIT_MERGE_CAP_MS,
+        ),
+      );
+      const mergeState: MergeState = {
+        v: 1,
+        actorId,
+        firstAt: firstAt.toISOString(),
+        fields: union,
+        pages: pages.length,
+        before: Object.fromEntries(start.entries),
+      };
       pages.forEach((card, i) => {
         const eventKey = key + ':' + (i + 1);
         jobs.push({
@@ -297,15 +413,23 @@ export class ProductEditTracker {
           reference: current.id,
           branchId: current.branchId,
           createdAt: at,
-          nextAttemptAt: at,
+          nextAttemptAt: sendAt,
+          detail: PRODUCT_EDIT_AWAITING_MERGE,
           payload: {
             ...card,
             branchId: current.branchId,
             dedupeKey: eventKey,
+            ...(i === 0 ? { mergeState } : {}),
           } as unknown as Prisma.InputJsonValue,
         });
       });
     }
+    // The superseded pages keep their rows (soft-deleted) so delivery sees them as withdrawn.
+    if (merged.length)
+      await tx.shopReportJob.updateMany({
+        where: { id: { in: merged } },
+        data: { status: 'SKIPPED', detail: 'merged', deletedAt: at },
+      });
     if (jobs.length) await tx.shopReportJob.createMany({ data: jobs });
     return result;
   }

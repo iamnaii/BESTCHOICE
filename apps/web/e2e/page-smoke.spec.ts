@@ -71,7 +71,6 @@ const OWNER_PAGES: SmokeRoute[] = [
   { url: '/stock/alerts', name: 'แจ้งเตือนสต็อก' },
   { url: '/stock/adjustments', name: 'ตัดสินค้า' },
   { url: '/stock/count', name: 'นับสต็อก' },
-  { url: '/stock/workflow', name: 'Inventory Workflow' },
   { url: '/prices', name: 'ราคาและเรทผ่อน' },
   { url: '/stickers', name: 'พิมพ์สติกเกอร์' },
   { url: '/suppliers', name: 'รายชื่อผู้จัดจำหน่าย' },
@@ -87,7 +86,6 @@ const OWNER_PAGES: SmokeRoute[] = [
 
   // Collections & Risk
   { url: '/repossessions', name: 'ยึดคืน' },
-  { url: '/inspections', name: 'ตรวจสภาพ' },
 
   // Admin & Settings
   { url: '/branches', name: 'จัดการสาขา' },
@@ -117,7 +115,6 @@ const BRANCH_MANAGER_PAGES: SmokeRoute[] = [
   { url: '/overdue', name: 'ค้างชำระ' },
   { url: '/stock', name: 'คลังสินค้า' },
   { url: '/stock/transfers', name: 'โอนสินค้า' },
-  { url: '/stock/workflow', name: 'Inventory Workflow' },
   { url: '/suppliers', name: 'รายชื่อผู้จัดจำหน่าย' },
   { url: '/purchase-orders', name: 'ใบสั่งซื้อ' },
   { url: '/expenses', name: 'รายจ่าย' },

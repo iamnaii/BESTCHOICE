@@ -84,11 +84,11 @@ CONFIRM_CLEANUP=YES_I_AM_SURE EXPECTED_DB_NAME=<db> npm --prefix apps/api run cl
 | `assets` | ทรัพย์สินถาวร | 14 | FixedAsset.description ขึ้นต้นด้วย "[ทดสอบระบบ]" · docNo เดินตามลำดับ ASSET-YYMM- จริง · assetCode ใช้ลำดับแยก "TESTASSET-" โดยตั้งใจ เพราะรหัสจริงเป็นรายหมวด (COMP-001) ซึ่งจะถูกเผาถาวรถ้าเอาไปตั้งให้แถวทดสอบที่ถูก soft-delete |
 | `equity` | ส่วนของผู้ถือหุ้น | 6 | EquityDocument.description ขึ้นต้นด้วย "[ทดสอบระบบ]" · Shareholder.name ขึ้นต้นด้วย "ทดสอบระบบ" (⚠️ shareholders เป็น KEEP table — factory reset ไม่ล้างให้) |
 | `suppliers-po` | ซัพพลายเออร์ + ใบสั่งซื้อ | 4 | Supplier.name ขึ้นต้น "ทดสอบระบบ" · PurchaseOrder.poNumber ขึ้นต้น "TEST-PO-" (⚠️ ทั้งสองตารางเป็น KEEP — factory reset ไม่ล้างให้) |
-| `stock-ops` | งานสต็อก (โอนย้าย · นับ · ปรับปรุง · แจ้งเตือน) | 8 | StockCount.countNumber ขึ้นต้น "TEST-COUNT-" · StockTransfer/StockAdjustment.notes ขึ้นต้นด้วย "[ทดสอบระบบ]" · ReorderPoint/StockAlert.model = "TEST-รุ่นแจ้งเตือน" (ค่าตรงตัว) |
+| `stock-ops` | งานสต็อก (โอนย้าย · นับ · ปรับปรุง · แจ้งเตือน) | 7 | StockCount.countNumber ขึ้นต้น "TEST-COUNT-" · StockTransfer/StockAdjustment.notes ขึ้นต้นด้วย "[ทดสอบระบบ]" · ReorderPoint/StockAlert.model = "TEST-รุ่นแจ้งเตือน" (ค่าตรงตัว) |
 | `bookings` | ใบจอง | 1 | Booking.bookingNumber ขึ้นต้น "TEST-BK-" |
 | `online-orders` | ออเดอร์ออนไลน์ + การจองเครื่อง (ถอดแล้ว — ล้างอย่างเดียว) | 0 | OnlineOrder.orderNumber ขึ้นต้น "TEST-ORD-" · ProductReservation.sessionId ขึ้นต้น "TEST-SESSION-" |
 | `applications` | ตรวจเครดิต (+ ล้างใบสมัครผ่อนออนไลน์ที่ถอดแล้ว) | 1 | CreditCheck.reviewNotes = "[ทดสอบระบบ] ใบตรวจเครดิตรอตรวจ — สร้างโดยชุดข้อมูลทดสอบ" · OnlineInstallmentApplication.applicationNumber ขึ้นต้น "TEST-APP-" (ล้างอย่างเดียว) |
-| `inspections` | ใบตรวจสภาพเครื่อง | 2 | Inspection.notes ขึ้นต้นด้วย "[ทดสอบระบบ]" |
+| `inspections` | ใบตรวจสภาพเครื่อง | 0 | Inspection.notes ขึ้นต้นด้วย "[ทดสอบระบบ]" |
 | `repair` | ใบซ่อม / ประกัน | 5 | RepairTicket.ticketNumber ขึ้นต้น "TEST-RT-" |
 | `device-swap` | คำขอเปลี่ยนเครื่อง | 3 | ContractExchangeRequest.conditionNote ขึ้นต้นด้วย "[ทดสอบระบบ]" |
 | `commissions` | ค่าคอมมิชชั่น | 1 | SalesCommission.period และ CommissionPayout.period ขึ้นต้น "TEST-" (เช่น TEST-2026-08 — period เป็น String อิสระ จึงแยกจากงวดจ่ายจริงเด็ดขาด และ generatePayouts ของจริงรับเฉพาะ YYYY-MM จึงมองไม่เห็นงวดทดสอบ) |
@@ -97,7 +97,7 @@ CONFIRM_CLEANUP=YES_I_AM_SURE EXPECTED_DB_NAME=<db> npm --prefix apps/api run cl
 | `trade-in` | รับซื้อเครื่องมือสอง | 1 | TradeIn.notes ขึ้นต้นด้วย "[ทดสอบระบบ]" (เครื่องที่เกิดจากการกดรับซื้อระหว่างเทสได้ imeiSerial "TEST-" — กวาดโดยโดเมน contracts) · แถว seed เป็น flow EXCHANGE โดยเจตนา: การกดรับซื้อ flow BUYBACK โพสต์ JE "shop-trade-in:<id>" ที่ไม่มี marker/metadata ให้ cleanup กวาดถึง — รายการทดสอบที่เป็น BUYBACK ต้องให้ฝ่ายบัญชีกลับรายการ JE เองก่อนรัน cleanup |
 | `todos` | กระดานงาน (Todo) | 1 | Todo.title ขึ้นต้นด้วย "[ทดสอบระบบ]" |
 
-## 3. route → โดเมนที่ทำให้มีข้อมูล (76 route)
+## 3. route → โดเมนที่ทำให้มีข้อมูล (73 route)
 
 | route | โดเมน |
 |---|---|
@@ -159,12 +159,9 @@ CONFIRM_CLEANUP=YES_I_AM_SURE EXPECTED_DB_NAME=<db> npm --prefix apps/api run cl
 | `/stock/count` | งานสต็อก (โอนย้าย · นับ · ปรับปรุง · แจ้งเตือน) (`stock-ops`) |
 | `/stock/adjustments` | งานสต็อก (โอนย้าย · นับ · ปรับปรุง · แจ้งเตือน) (`stock-ops`) |
 | `/stock/alerts` | งานสต็อก (โอนย้าย · นับ · ปรับปรุง · แจ้งเตือน) (`stock-ops`) |
-| `/stock/workflow` | งานสต็อก (โอนย้าย · นับ · ปรับปรุง · แจ้งเตือน) (`stock-ops`) |
 | `/inventory` | งานสต็อก (โอนย้าย · นับ · ปรับปรุง · แจ้งเตือน) (`stock-ops`) |
 | `/bookings` | ใบจอง (`bookings`) |
 | `/credit-checks` | ตรวจเครดิต (+ ล้างใบสมัครผ่อนออนไลน์ที่ถอดแล้ว) (`applications`) |
-| `/inspections` | ใบตรวจสภาพเครื่อง (`inspections`) |
-| `/inspections/:id` | ใบตรวจสภาพเครื่อง (`inspections`) |
 | `/insurance` | ใบซ่อม / ประกัน (`repair`) |
 | `/insurance/:id` | ใบซ่อม / ประกัน (`repair`) |
 | `/insurance/new` | ใบซ่อม / ประกัน (`repair`) |
@@ -178,7 +175,7 @@ CONFIRM_CLEANUP=YES_I_AM_SURE EXPECTED_DB_NAME=<db> npm --prefix apps/api run cl
 | `/trade-in` | รับซื้อเครื่องมือสอง (`trade-in`) |
 | `/todos` | กระดานงาน (Todo) (`todos`) |
 
-## 4. route ที่ไม่มีโดเมน seed ครอบ (102 route)
+## 4. route ที่ไม่มีโดเมน seed ครอบ (122 route)
 
 รายการนี้คือคำประกาศตรง ๆ ว่าแพ็กนี้ **ไม่ได้** seed อะไรบ้าง — ให้อ่านว่า "ไม่ครอบโดยตั้งใจ"
 ไม่ใช่ "ลืม" ส่วนใหญ่เป็นสามกลุ่ม:
@@ -197,6 +194,9 @@ CONFIRM_CLEANUP=YES_I_AM_SURE EXPECTED_DB_NAME=<db> npm --prefix apps/api run cl
 - `/after-sales/:id`
 - `/after-sales/new`
 - `/analytics`
+- `/appointments`
+- `/attendance`
+- `/attendance/me`
 - `/audit-logs`
 - `/branches`
 - `/canned-responses`
@@ -220,6 +220,9 @@ CONFIRM_CLEANUP=YES_I_AM_SURE EXPECTED_DB_NAME=<db> npm --prefix apps/api run cl
 - `/customers/:id`
 - `/depreciation`
 - `/document-dashboard`
+- `/expenses/recurring-bills`
+- `/expenses/verify-number/:number`
+- `/expenses/verify/:id`
 - `/finance-portfolio`
 - `/finance/aging-report`
 - `/finance/bad-debt-report`
@@ -232,6 +235,7 @@ CONFIRM_CLEANUP=YES_I_AM_SURE EXPECTED_DB_NAME=<db> npm --prefix apps/api run cl
 - `/finance/general-ledger`
 - `/finance/intercompany-report`
 - `/finance/peak-export`
+- `/finance/trial-balance`
 - `/finance/vat`
 - `/finance/vat-auto-journal`
 - `/finance/wht`
@@ -241,6 +245,9 @@ CONFIRM_CLEANUP=YES_I_AM_SURE EXPECTED_DB_NAME=<db> npm --prefix apps/api run cl
 - `/history`
 - `/imported-sales`
 - `/inbox/:roomId?`
+- `/inspections`
+- `/inspections/*`
+- `/kiosk`
 - `/landing`
 - `/liff`
 - `/liff/*`
@@ -261,9 +268,12 @@ CONFIRM_CLEANUP=YES_I_AM_SURE EXPECTED_DB_NAME=<db> npm --prefix apps/api run cl
 - `/monthly-close`
 - `/notifications`
 - `/overdue/*`
+- `/owner-home`
+- `/owner-home/intake`
 - `/pay/:token`
 - `/payments/import-csv`
 - `/pdpa`
+- `/prices`
 - `/privacy`
 - `/privacy/data-deletion`
 - `/products`
@@ -273,21 +283,28 @@ CONFIRM_CLEANUP=YES_I_AM_SURE EXPECTED_DB_NAME=<db> npm --prefix apps/api run cl
 - `/profit-loss`
 - `/promotions`
 - `/purchase-orders/:id/goods-receivings/:receivingId/print`
+- `/r/:token`
+- `/receipts/verify/:receiptNumber`
 - `/register`
 - `/reports`
 - `/reset-password`
 - `/sales`
+- `/sales/:id/parcel-label`
 - `/shop/accounting`
 - `/shop/daily-cash`
+- `/shop/overview`
+- `/shop/petty-cash`
 - `/slip-review`
 - `/stickers`
 - `/stock/branch-receiving`
+- `/stock/workflow`
 - `/system-status`
 - `/tax-reports`
 - `/terms`
 - `/users`
 - `/users/:id`
 - `/users/new`
-- `/verify/:id`
-- `/verify/:receiptNumber`
+- `/verify/:identifier`
+- `/verify/contracts/:id`
+- `/visit`
 - `/webhooks`

@@ -115,10 +115,7 @@ const StockTransfersPage = lazy(() => import('@/pages/StockTransfersPage'));
 const StockAlertsPage = lazy(() => import('@/pages/StockAlertsPage'));
 const StockAdjustmentsPage = lazy(() => import('@/pages/StockAdjustmentsPage'));
 const StockCountPage = lazy(() => import('@/pages/StockCountPage'));
-const InventoryWorkflowPage = lazy(() => import('@/pages/InventoryWorkflowPage'));
 const PriceListPage = lazy(() => import('@/pages/PriceListPage'));
-const InspectionPage = lazy(() => import('@/pages/InspectionPage'));
-const InspectionDetailPage = lazy(() => import('@/pages/InspectionDetailPage'));
 const SystemStatusPage = lazy(() => import('@/pages/SystemStatusPage'));
 const DocumentDashboardPage = lazy(() => import('@/pages/DocumentDashboardPage'));
 const PDPAPage = lazy(() => import('@/pages/PDPAPage'));
@@ -453,14 +450,9 @@ function App() {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/stock/workflow"
-            element={
-              <ProtectedRoute roles={['OWNER', 'BRANCH_MANAGER', 'SALES']}>
-                <InventoryWorkflowPage />
-              </ProtectedRoute>
-            }
-          />
+          {/* หน้าเก่า "ขั้นตอนสต็อก" ถูกถอดแล้ว (2026-12-03) — ไม่มีเมนูพาไป และปุ่มตั้งสถานะที่ระบบไม่มีแล้ว
+              เหลือ redirect กันลิงก์เก่าตาย */}
+          <Route path="/stock/workflow" element={<Navigate to="/stock" replace />} />
           <Route path="/stock/branch-receiving" element={<Navigate to="/stock/transfers?view=incoming" replace />} />
 
           {/* ราคาและเรทผ่อน — ทุกตำแหน่งที่ทำงานหน้าร้าน รวมพนักงานขาย (สเปค 2026-11-19 ข้อ 6) */}
@@ -473,23 +465,10 @@ function App() {
             }
           />
 
-          {/* ตรวจสอบสินค้า (Inspections) */}
-          <Route
-            path="/inspections"
-            element={
-              <ProtectedRoute roles={['OWNER', 'BRANCH_MANAGER', 'SALES']}>
-                <InspectionPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/inspections/:id"
-            element={
-              <ProtectedRoute roles={['OWNER', 'BRANCH_MANAGER', 'SALES']}>
-                <InspectionDetailPage />
-              </ProtectedRoute>
-            }
-          />
+          {/* หน้าเก่า "ตรวจสอบสินค้า" ถูกถอดแล้ว (2026-12-03) — ไม่มีเมนูพาไป และปุ่มตั้งสถานะที่ระบบไม่มีแล้ว
+              redirect ไป /stock (เปิดได้ทุกตำแหน่งที่เคยเปิดหน้านี้ — คิว "รอถ่ายรูป" เปิดได้แค่ OWNER/BM) */}
+          <Route path="/inspections" element={<Navigate to="/stock" replace />} />
+          <Route path="/inspections/*" element={<Navigate to="/stock" replace />} />
 
           <Route
             path="/suppliers"

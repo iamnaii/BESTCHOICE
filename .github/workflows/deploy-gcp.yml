@@ -36,15 +36,20 @@ concurrency:
 
 jobs:
   # ============================================
-  # ด่านเทส — แตกเป็น 4 job รันคู่ขนาน (2026-09-05, คำสั่งเจ้าของ "deploy ให้เร็วกว่านี้")
+  # ด่านเทส — แตกเป็น job รันคู่ขนาน (2026-09-05, คำสั่งเจ้าของ "deploy ให้เร็วกว่านี้")
   #
   # เดิม job เดียว `lint-and-test` รัน 13 ขั้นต่อกันเป็นเส้นตรง ~21 นาที (install 2.5 · Test API 5.2 ·
   # Test Web 4.3 · integration 3.2 · lint 2 · build 2.5 …) ทั้งที่ lint / test web / test API /
-  # integration ไม่พึ่งกันเลย ตอนนี้เส้นทางที่ยาวสุดคือ test-api (~8 นาที) ด่านยังครบเท่าเดิมทุกตัว —
-  # migrate-db / deploy-api / deploy-web ต้องเห็นว่า "ไม่มี gate ไหน failure/cancelled" ผ่าน
-  # `needs.*.result` ก่อนเดินต่อ (ดู if: ของแต่ละ job ปลายทาง)
+  # integration ไม่พึ่งกันเลย ด่านยังครบเท่าเดิมทุกตัว — migrate-db / deploy-api / deploy-web ต้องเห็นว่า
+  # "ไม่มี gate ไหน failure/cancelled" ผ่าน `needs.*.result` ก่อนเดินต่อ (ดู if: ของแต่ละ job ปลายทาง)
   #
-  # ทางลัดฉุกเฉิน skip_tests (คำสั่งเจ้าของ 2026-08-24): ข้าม 4 gate นี้ (result = skipped) แต่
+  # 2026-12-03 (คำสั่งเจ้าของ "ทำยังไงให้ deploy เร็ว ๆ" → ข้อ 1+2): test-api โตเป็น 16–24 นาที เพราะ
+  # 5 shard วนรันต่อกันในเครื่องเดียว จึงแตกเป็น matrix 5 เครื่อง (แต่ละเครื่องมี Postgres ของตัวเอง ⇒
+  # --runInBand ภายใน shard ยังกัน spec ที่ต่อ DB ชนกันได้เท่าเดิม) · test-web แตก 3 shard ·
+  # แยก Build API ออกจาก Lint · ย้าย npm audit (ไม่เคยกั้นอะไร) ไปเป็น job แยกที่ไม่อยู่ในด่าน ⇒
+  # ด่านเหลือ ~5–6 นาที (Integration กับ Chat credit คือพื้น)
+  #
+  # ทางลัดฉุกเฉิน skip_tests (คำสั่งเจ้าของ 2026-08-24): ข้าม gate ทั้งหมดนี้ (result = skipped) แต่
   # build-web ยังรันเสมอ เพราะเป็นตัวผลิต artifact ที่ deploy-web ใช้ — ข้ามเทสได้ ข้าม build ไม่ได้
   #
   # การติดตั้ง deps ทุก job ผ่าน composite action เดียว (.github/actions/setup-deps) ซึ่ง cache
@@ -55,7 +60,7 @@ jobs:
   # จึงตั้ง NODE_OPTIONS ระดับ job ให้ทุก job ที่รัน node (runner มี RAM 16GB)
   # ============================================
   lint:
-    name: Lint + Build API
+    name: Lint
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     if: inputs.skip_tests != true
@@ -67,29 +72,62 @@ jobs:
         with:
           prisma: both
 
-      - name: Security audit
-        run: npm audit --audit-level=high
-        continue-on-error: true
-        # ขั้นนี้ continue-on-error อยู่แล้ว = ไม่เคยกั้นอะไร แต่เคยกิน 7 นาทีจากงบ 25 นาที
-        # จน job ชน timeout แล้ว deploy ไม่ออก (run 33840369707) — จำกัดไว้ไม่ให้กินงบคนอื่น
-        timeout-minutes: 3
-
       - name: Lint API
         run: npm run lint --workspace=apps/api
 
       - name: Lint Web
         run: npm run lint --workspace=apps/web
 
-      # gate ว่า API คอมไพล์ผ่าน + verify:assets — บน PR นี่คือด่านเดียวของ API build
-      # (build-and-push-api / Docker รันเฉพาะ main)
-      - name: Build API
-        run: npm run build --workspace=apps/api
-
-  test-web:
-    name: Test Web
+  # gate ว่า API คอมไพล์ผ่าน + verify:assets — บน PR นี่คือด่านเดียวของ API build
+  # (build-and-push-api / Docker รันเฉพาะ main) · แยกจาก lint (2026-12-03) ให้สองงานรันพร้อมกัน
+  build-api:
+    name: Build API
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     if: inputs.skip_tests != true
+    env:
+      NODE_OPTIONS: --max-old-space-size=6144
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-deps
+        with:
+          prisma: both
+
+      - name: Build API
+        run: npm run build --workspace=apps/api
+
+  # npm audit ไม่ใช่ด่าน: continue-on-error มาตั้งแต่ก่อนแยก job = ไม่เคยกั้น merge/deploy
+  # (2026-12-03) แยกออกมาให้ไม่ต้องรอใน Lint (~1.7 นาที) และ "จงใจไม่ใส่" ใน needs ของ lint-and-test
+  # ⇒ ผลยังดูได้ในหน้า run แต่ไม่หน่วง deploy · อ่านจาก package-lock.json ตรง ๆ ไม่ต้องติดตั้ง deps
+  audit:
+    name: Security audit (ไม่กั้น deploy)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    if: inputs.skip_tests != true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Security audit
+        run: npm audit --audit-level=high
+        continue-on-error: true
+        # เคยกิน 7 นาทีจนชน timeout (run 33840369707) — จำกัดไว้
+        timeout-minutes: 3
+
+  # vitest ของ apps/web ใช้ ~8.5 นาทีในเครื่องเดียว (2026-12-03) จึงแบ่ง 3 เครื่องด้วย --shard (แบ่งตามไฟล์)
+  # เทส Shared + หน้าร้าน (~1 นาที) รันใน shard 1 เครื่องเดียว — ไม่ต้องรันซ้ำทุก shard
+  test-web:
+    name: Test Web ${{ matrix.shard }}/3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    if: inputs.skip_tests != true
+    strategy:
+      # ให้ทุก shard รันจนจบแม้ shard อื่นแดง ⇒ เห็นเทสที่พังครบในรอบเดียว ไม่ต้องแก้ทีละจุดแล้วรอใหม่
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     env:
       NODE_OPTIONS: --max-old-space-size=6144
     steps:
@@ -102,28 +140,37 @@ jobs:
       # 2026-08-06 (payroll round 2-3) — web unit tests never ran in ANY
       # pipeline before this step (both payroll web tests were dead in CI).
       - name: Test Web
-        run: npm run test --workspace=apps/web
+        run: npm run test --workspace=apps/web -- --shard=${{ matrix.shard }}/3
 
       # CRM ก้อน 3 (PR ข-2) — ย้ายตัวช่วย/เทสกลางมาไว้ใน packages/shared และเพิ่มหน้า "สัญญาของฉัน"
       # ของหน้าร้าน แต่เทสของสองแห่งนี้ไม่เคยรันใน pipeline ใดมาก่อน · vitest ของทั้งสองชี้
       # @installment/shared ไปที่ src (alias) จึงไม่ต้อง build shared ก่อน
       - name: Test Shared
+        if: matrix.shard == 1
         run: npm run test --workspace=@installment/shared
 
       - name: Test Web Shop
+        if: matrix.shard == 1
         run: npm run test --workspace=apps/web-shop
 
   test-api:
-    name: Test API
+    name: Test API ${{ matrix.shard }}/5
     runs-on: ubuntu-24.04
-    timeout-minutes: 35 # 2026-10-27: 5 shard ต่อเนื่อง (main ใช้ ~16 นาที; สาขา epic suite ใหญ่กว่า)
+    # 1 shard ≈ 3–4.5 นาที (2026-12-03) · เผื่อสาขา epic ที่ suite ใหญ่กว่า
+    timeout-minutes: 15
     if: inputs.skip_tests != true
+    strategy:
+      # ทุก shard รันจนจบแม้ shard อื่นแดง ⇒ เห็นเทสที่พังครบในรอบเดียว
+      # ผลรวมของ matrix ยังเป็น failure ถ้ามี shard ใดแดง ⇒ lint-and-test กั้นได้เหมือนเดิม
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
     env:
       NODE_OPTIONS: --max-old-space-size=8192
 
     # jest unit specs บางไฟล์ต่อ DB จริง (asset-journal, credit-check, room-manager …) จึงต้องมี
     # Postgres ทั้งสองตัว + migrate เหมือนเดิม (ซ้ำกับ test-integration โดยจำเป็น — GitHub Actions
-    # ไม่มี YAML anchor ให้แชร์ services block)
+    # ไม่มี YAML anchor ให้แชร์ services block) · ใน matrix แต่ละ shard ได้ Postgres คู่ของตัวเอง
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -170,12 +217,11 @@ jobs:
           DATABASE_URL_FINANCE: postgresql://test:test@localhost:5433/test_finance_db?schema=public
       - name: Test API
         # 2026-10-27: epic employee-access ทำให้ suite โต (1,105 ไฟล์) — รัน --runInBand ต่อเนื่องใน process
-        # เดียว heap โตสะสมจน OOM (exit 134 ที่ ~320 suite / 6 GB) จึงแบ่งเป็น 5 shard รันทีละ process
-        # (ยัง runInBand ภายใน shard เพื่อไม่ให้ spec ที่ต่อ DB จริงชนกัน)
-        run: |
-          for shard in 1 2 3 4 5; do
-            npm run test --workspace=apps/api -- --shard=$shard/5
-          done
+        # เดียว heap โตสะสมจน OOM (exit 134 ที่ ~320 suite / 6 GB) จึงแบ่งเป็น 5 shard (ยัง runInBand
+        # ภายใน shard เพื่อไม่ให้ spec ที่ต่อ DB จริงชนกัน) · 2026-12-03: เดิมวน 5 shard ต่อกันในเครื่อง
+        # เดียว (16–24 นาที) ตอนนี้ 1 เครื่องต่อ 1 shard ผ่าน matrix — jest --shard แบ่งไฟล์แบบคงที่
+        # (hash ของ path) ⇒ 5 เครื่องรวมกันได้ชุดไฟล์ครบเท่าเดิม ไม่ซ้ำ ไม่ตก
+        run: npm run test --workspace=apps/api -- --shard=${{ matrix.shard }}/5
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/test_db?schema=public
           DATABASE_URL_FINANCE: postgresql://test:test@localhost:5433/test_finance_db?schema=public
@@ -471,13 +517,16 @@ jobs:
     name: Lint & Test
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [lint, test-web, test-api, test-integration, test-chat-credit, build-web]
+    # audit จงใจไม่อยู่ในนี้ (ไม่ใช่ด่าน — ดูหมายเหตุที่ job audit) · test-web / test-api เป็น matrix:
+    # result รวม = failure ถ้า shard ใดแดง
+    needs: [lint, build-api, test-web, test-api, test-integration, test-chat-credit, build-web]
     if: always()
     steps:
       - name: ผลรายด่าน
         run: |
           cat <<'EOF'
           lint:             ${{ needs.lint.result }}
+          build-api:        ${{ needs.build-api.result }}
           test-web:         ${{ needs.test-web.result }}
           test-api:         ${{ needs.test-api.result }}
           test-integration: ${{ needs.test-integration.result }}
@@ -546,7 +595,8 @@ jobs:
   migrate-db:
     name: Run Database Migrations
     needs: [lint-and-test, build-and-push-api]
-    # "Lint & Test" = job สรุปทุก gate (lint / test-web / test-api / test-integration / build-web):
+    # "Lint & Test" = job สรุปทุก gate (lint / build-api / test-web / test-api / test-integration /
+    # test-chat-credit / build-web):
     # success เมื่อทุก gate ผ่านหรือถูกข้ามด้วยทางลัดฉุกเฉิน, failure เมื่อ gate ใดแดง/ถูกยกเลิก
     # build-web อยู่ในสรุปด้วย: API กับ web ต้องขึ้นพร้อมกัน — ถ้า web build พัง ห้าม migrate/deploy API
     if: >-

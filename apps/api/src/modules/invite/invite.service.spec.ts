@@ -198,3 +198,39 @@ describe('InviteService.register — T7-C6 OTP guard', () => {
     ).rejects.toThrow(BadRequestException);
   });
 });
+
+describe('InviteService.create — ชื่อผู้เชิญในอีเมล (เจ้าของ 3 ธ.ค. 2569)', () => {
+  const setup = async (inviter: { name: string; nickname: string | null } | null) => {
+    const sendInviteEmail = jest.fn();
+    const prisma = {
+      user: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValueOnce(null) // อีเมลผู้ถูกเชิญยังไม่มีบัญชี
+          .mockResolvedValueOnce(inviter), // ผู้เชิญ
+      },
+      inviteToken: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: 'inv-1', email: 'new@test.com', role: 'SALES', expiresAt: new Date() }),
+      },
+    };
+    const mod: TestingModule = await Test.createTestingModule({
+      providers: [
+        InviteService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: EmailService, useValue: { sendInviteEmail } },
+        { provide: ConfigService, useValue: { get: jest.fn((_k: string, d: string) => d) } },
+      ],
+    }).compile();
+    await mod.get(InviteService).create({ email: 'new@test.com', role: 'SALES' } as never, 'u-admin');
+    return sendInviteEmail.mock.calls[0][2];
+  };
+
+  it('ผู้เชิญมีชื่อเล่น = "ชื่อ นามสกุล (ชื่อเล่น)"', async () => {
+    expect(await setup({ name: 'สมมติ ทดสอบ', nickname: 'มด' })).toBe('สมมติ ทดสอบ (มด)');
+  });
+  it('ไม่มีชื่อเล่น = ชื่อเดิม · ไม่พบผู้เชิญ = ผู้ดูแลระบบ', async () => {
+    expect(await setup({ name: 'สมมติ ทดสอบ', nickname: null })).toBe('สมมติ ทดสอบ');
+    expect(await setup(null)).toBe('ผู้ดูแลระบบ');
+  });
+});

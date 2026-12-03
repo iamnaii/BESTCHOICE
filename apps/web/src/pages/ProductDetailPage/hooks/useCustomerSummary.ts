@@ -16,7 +16,6 @@ interface ProductForSummary {
   storage: string | null;
   color: string | null;
   category: string;
-  conditionGrade: string | null;
   batteryHealth: number | null;
   shopWarrantyDays: number | null;
   effectiveShopWarrantyDays?: number;
@@ -96,7 +95,6 @@ export function useCustomerSummary(product: ProductForSummary | undefined, quote
       storage: product.storage,
       color: product.color,
       category: product.category,
-      conditionGrade: product.conditionGrade,
       batteryHealth: product.batteryHealth,
       shopWarrantyDays: product.effectiveShopWarrantyDays ?? product.shopWarrantyDays,
       deviceOrigin: product.deviceOrigin,

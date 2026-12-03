@@ -1,3 +1,4 @@
+import { alignWarrantyTermsDays } from '@installment/shared';
 import { hydratePublicListingGalleries } from '../../../utils/public-listing-gallery.util';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -233,15 +234,17 @@ export class SearchProductsTool {
       const storage = r.storage ? normalizeStorage(r.storage) : null;
       const key = `${r.brand}|${r.model}|${storage ?? ''}|${condition}|${r.deviceOrigin ?? ''}`;
       const priceThb = Number(r.cashPrice);
+      const shopWarrantyDays = resolveShopWarrantyDays(r, warrantyDefault) ?? 0;
       const unit: SearchProductUnit = {
         id: r.id,
         priceThb,
         installmentPriceThb: r.installmentPrice != null ? Number(r.installmentPrice) : null,
         color: r.color ?? null,
         batteryHealth: r.batteryHealth ?? null,
-        shopWarrantyDays: resolveShopWarrantyDays(r, warrantyDefault) ?? 0,
+        shopWarrantyDays,
         deviceOrigin: r.deviceOrigin ?? null,
-        warrantyTerms: r.warrantyTerms ?? null,
+        // ข้อ 1 ตามวันประกันร้านของเครื่อง (เจ้าของ 3 ธ.ค. 2569) — บอทไม่บอกลูกค้า 30 วันทั้งที่เครื่องประกัน 60
+        warrantyTerms: r.warrantyTerms ? alignWarrantyTermsDays(r.warrantyTerms, shopWarrantyDays) : null,
         partsHistory: partsHistoryLabel(r.partsHistory, r.partsHistoryNote) || null,
         accessories: Array.isArray(r.accessoriesIncluded)
           ? (r.accessoriesIncluded as unknown[]).map((a) => String(a))

@@ -588,6 +588,25 @@ describe('AuthService', () => {
       expect(mockInviteService.resend).not.toHaveBeenCalled();
     });
 
+    it('อีเมลลืมรหัสทักด้วย "ชื่อ นามสกุล (ชื่อเล่น)" (เจ้าของ 3 ธ.ค. 2569)', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValue({
+        id: 'user-8',
+        name: 'สมมติ ทดสอบ',
+        nickname: 'มด',
+        email: 'nick@test.com',
+        isActive: true,
+        deletedAt: null,
+      });
+
+      await service.forgotPassword({ email: 'nick@test.com' });
+
+      expect(mockEmailSender.sendPasswordResetEmail).toHaveBeenCalledWith(
+        'nick@test.com',
+        expect.any(String),
+        'สมมติ ทดสอบ (มด)',
+      );
+    });
+
     // The endpoint must never leak a failure — a 500 here would itself be an
     // enumeration oracle ("this email blew up ⇒ it has a pending invite").
     it('swallows a resend failure and still returns the generic message', async () => {

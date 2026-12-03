@@ -68,7 +68,6 @@ describe('buildCustomerSummary', () => {
       storage: '128GB',
       color: 'Black', // product.color เก็บค่าอังกฤษดิบ (VariantSelector IPHONE_COLORS.value) — แสดงผ่าน colorDisplayName
       category: 'PHONE_USED',
-      conditionGrade: 'A',
       batteryHealth: 89,
       shopWarrantyDays: 30,
       accessoriesIncluded: ['สายชาร์จ', 'กล่อง'],
@@ -83,7 +82,7 @@ describe('buildCustomerSummary', () => {
 
     expect(text).toBe(
       [
-        'Apple iPhone 13 128GB Black (สีดำ) (เครื่องมือสอง เกรด A)',
+        'Apple iPhone 13 128GB Black (สีดำ) (เครื่องมือสอง)',
         'ราคาเงินสด 15,900 บาท',
         'เรทที่ 1 ดาวน์ 2,985 บาท ผ่อนเดือนละ 2,413.21 บาท 12 งวด',
         'แบต 89% | ประกันร้าน 30 วัน | อุปกรณ์: สายชาร์จ, กล่อง',
@@ -92,6 +91,22 @@ describe('buildCustomerSummary', () => {
         'ดูรายละเอียด: https://www.bestchoicephone.com/products/p-1',
       ].join('\n'),
     );
+  });
+
+  it('ไม่บอกเกรดเครื่อง (เจ้าของ 3 ธ.ค. 2569) · ข้อ 1 ของเงื่อนไขตามวันประกันร้านของเครื่อง', () => {
+    const text = buildCustomerSummary({
+      brand: 'Apple',
+      model: 'iPhone 13',
+      color: 'Black',
+      category: 'PHONE_USED',
+      shopWarrantyDays: 60,
+      warrantyTerms: '1. ระยะเวลารับประกัน 30 วัน นับแต่วันที่ซื้อ\n3. แบตเตอรี่ รับประกัน 7 วัน',
+      cashPrice: '15900',
+    });
+    expect(text.split('\n')[0]).toBe('Apple iPhone 13 Black (สีดำ) (เครื่องมือสอง)');
+    expect(text).not.toContain('เกรด');
+    expect(text).toContain('ประกันร้าน 60 วัน');
+    expect(text).toContain('เงื่อนไขประกัน: 1. ระยะเวลารับประกัน 60 วัน นับแต่วันที่ซื้อ\n3. แบตเตอรี่ รับประกัน 7 วัน');
   });
 
   it('ข้ามบรรทัดผ่อนเมื่อไม่มีราคาผ่อน', () => {
@@ -120,7 +135,6 @@ describe('buildCustomerSummary', () => {
       storage: null,
       color: null,
       category: null,
-      conditionGrade: null,
       batteryHealth: null,
       shopWarrantyDays: null,
       accessoriesIncluded: null,

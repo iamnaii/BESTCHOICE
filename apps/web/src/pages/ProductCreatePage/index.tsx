@@ -12,6 +12,7 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Loader2 } from '@/lib/icons';
 import {
+  alignWarrantyTermsDays,
   DEFAULT_RECEIPT_WARRANTY_TERMS,
   formatDefaultWarrantyTerms,
   RECEIPT_WARRANTY_TERMS_KEY,
@@ -297,7 +298,10 @@ export default function ProductCreatePage() {
           isAccessory || newPhone || form.shopWarrantyDays === ''
             ? null
             : Number(form.shopWarrantyDays),
-        warrantyTerms: isAccessory ? null : effectiveTerms.trim() || null,
+        // ข้อ 1 ตามวันประกันที่กรอก (คำตัดสินเจ้าของ 3 ธ.ค. 2569) — แก้วันหลังพิมพ์เงื่อนไขแล้วไม่เก็บตัวเลขเก่า
+        warrantyTerms: isAccessory
+          ? null
+          : alignWarrantyTermsDays(effectiveTerms.trim(), Number(form.shopWarrantyDays)) || null,
         costPrice: parseFloat(form.costPrice),
         supplierId: form.supplierId || undefined,
         branchId: form.branchId,

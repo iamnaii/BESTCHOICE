@@ -22,13 +22,27 @@ export function formatDefaultWarrantyTerms(terms: string, days: number): string 
   return terms.replace('ตามระยะประกันร้านที่ระบุ', `${days} วัน`);
 }
 
-/** Listing defaults are projected at read time; explicit per-device terms remain authoritative. */
+/** ข้อ 1 "ระยะเวลารับประกัน …" ต้องเป็นบรรทัดแรกของข้อความ — ข้อ 3 "รับประกัน 7 วัน" ไม่โดนแตะ */
+const CLAUSE_ONE_DURATION = /^(\s*1\.\s*ระยะเวลารับประกัน\s*)(?:\d+\s*วัน|ตามระยะประกันร้านที่ระบุ)/;
+
+/**
+ * ข้อ 1 ของเงื่อนไขประกันใช้จำนวนวันประกันร้านของเครื่องเสมอ (คำตัดสินเจ้าของ 3 ธ.ค. 2569) —
+ * ข้อความที่เก็บไว้กับเครื่องเขียนตัวเลขตายตัวตอนเพิ่มสินค้า ("30 วัน") แล้วภายหลังแก้วันประกันเป็น 60
+ * ข้อความจึงค้าง 30 → ตอนแสดงผลแทนตัวเลขในข้อ 1 ด้วยวันประกันจริง · ข้อความที่ไม่ได้ขึ้นต้นด้วยข้อ 1
+ * แบบมาตรฐาน หรือไม่รู้วัน/ไม่มีประกันร้าน (0) = คืนข้อความเดิม
+ */
+export function alignWarrantyTermsDays(terms: string, days: number | null | undefined): string {
+  if (days == null || !Number.isInteger(days) || days <= 0) return terms;
+  return terms.replace(CLAUSE_ONE_DURATION, `$1${days} วัน`);
+}
+
+/** Listing defaults are projected at read time; explicit per-device terms remain authoritative (ข้อ 1 ตามวันประกันของเครื่อง). */
 export function resolveListingWarrantyTerms(
   terms: string | null | undefined,
   days: number | null | undefined,
   standardTerms = DEFAULT_RECEIPT_WARRANTY_TERMS,
 ): string | undefined {
-  if (terms?.trim()) return terms.trim();
+  if (terms?.trim()) return alignWarrantyTermsDays(terms.trim(), days);
   if (days == null || !Number.isInteger(days) || days <= 0) return undefined;
   return formatDefaultWarrantyTerms(standardTerms.trim() || DEFAULT_RECEIPT_WARRANTY_TERMS, days);
 }

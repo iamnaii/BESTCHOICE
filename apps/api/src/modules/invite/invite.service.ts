@@ -10,7 +10,7 @@ import { EmailService } from '../email/email.service';
 import { CreateInviteDto } from './dto/create-invite.dto';
 import { RegisterInviteDto } from './dto/register-invite.dto';
 import { UserRole } from '@prisma/client';
-import { roleCompanyAccess } from '@installment/shared';
+import { roleCompanyAccess, staffDisplayName } from '@installment/shared';
 import * as crypto from 'crypto';
 import * as bcrypt from 'bcrypt';
 
@@ -71,7 +71,7 @@ export class InviteService {
     // Get inviter info for the email
     const inviter = await this.prisma.user.findUnique({
       where: { id: invitedBy },
-      select: { name: true },
+      select: { name: true, nickname: true },
     });
 
     // Get branch name if branchId provided
@@ -129,7 +129,8 @@ export class InviteService {
     await this.emailService.sendInviteEmail(
       dto.email,
       rawToken,
-      inviter?.name || 'ผู้ดูแลระบบ',
+      // ผู้เชิญ "ชื่อ นามสกุล (ชื่อเล่น)" — คำตัดสินเจ้าของ 3 ธ.ค. 2569
+      (inviter && staffDisplayName(inviter)) || 'ผู้ดูแลระบบ',
       roleLabels[dto.role] || dto.role,
       branchName,
     );

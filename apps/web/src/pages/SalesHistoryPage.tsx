@@ -7,6 +7,7 @@ import { computeDefaultTimeRange, formatThaiDateTime, toBangkokDateString, toBan
 import { createExportGuard, ExportError, fetchExportSnapshot, type ExportSnapshot } from '@/lib/fetch-export-pages';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import {
+  alignWarrantyTermsDays,
   colorDisplayName,
   staffDisplayName,
   type TradeInCreditSnapshot,
@@ -438,7 +439,10 @@ export default function SalesHistoryPage() {
             product: `${s.product.brand} ${s.product.model}`,
             deviceOrigin: s.productDisclosure ? deviceOriginLabel(s.productDisclosure.deviceOrigin) : 'ไม่มีข้อมูล ณ วันขาย',
             warrantyDays: s.productDisclosure?.shopWarrantyDays ?? '',
-            warrantyTerms: s.productDisclosure?.warrantyTerms ?? '',
+            // ข้อ 1 ตามวันประกัน ณ วันขาย (คำตัดสินเจ้าของ 3 ธ.ค. 2569) — ตรงกับคอลัมน์จำนวนวันข้าง ๆ
+            warrantyTerms: s.productDisclosure?.warrantyTerms
+              ? alignWarrantyTermsDays(s.productDisclosure.warrantyTerms, s.productDisclosure.shopWarrantyDays)
+              : '',
             imei: s.product.imeiSerial || s.product.serialNumber || '-',
             customer: s.customer.name,
             phone: s.customer.phone,
@@ -938,7 +942,7 @@ export default function SalesHistoryPage() {
                 <Badge variant={saleDetail.data.deletedAt ? 'destructive' : 'success'}>{saleDetail.data.deletedAt ? 'ยกเลิกแล้ว' : saleDetail.data.contract?.status === 'DRAFT' ? 'เตรียมสัญญา' : 'ขายสำเร็จ'}</Badge></div>
               <div className="space-y-1"><Link className="text-primary underline" to={`/customers/${saleDetail.data.customer.id}`}>{saleDetail.data.customer.name}</Link><p><ProductModelLine product={saleDetail.data.product} /></p>{saleDetail.data.productDisclosure && <DeviceDisclosureSummary product={saleDetail.data.productDisclosure} hideTerms />}<p className="font-mono text-xs text-muted-foreground">{saleDetail.data.product.imeiSerial || saleDetail.data.product.serialNumber}</p>
                 {/* แบบ ข — กล่องเงื่อนไขประกันร้าน (พับไว้) ต่อจาก IMEI */}
-                <WarrantyTermsDetails terms={saleDetail.data.productDisclosure?.warrantyTerms} /></div>
+                <WarrantyTermsDetails terms={saleDetail.data.productDisclosure?.warrantyTerms} days={saleDetail.data.productDisclosure?.shopWarrantyDays} /></div>
               <dl className="space-y-2 tabular-nums">
                 {[
                   ['ราคาขาย', Number(saleDetail.data.sellingPrice)], ['ส่วนลด', Number(saleDetail.data.discount)], ['ยอดสุทธิ', Number(saleDetail.data.netAmount)],

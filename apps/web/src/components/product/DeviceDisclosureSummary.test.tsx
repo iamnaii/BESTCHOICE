@@ -86,3 +86,20 @@ describe('WarrantyTermsDetails — กล่องเงื่อนไขปร
     expect(blank.querySelector('details')).toBeNull();
   });
 });
+
+describe('ข้อ 1 ของเงื่อนไขตามวันประกันของเครื่อง (คำตัดสินเจ้าของ 3 ธ.ค. 2569)', () => {
+  const stale = '1. ระยะเวลารับประกัน 30 วัน นับแต่วันที่ซื้อ\n3. แบตเตอรี่ รับประกัน 7 วัน';
+
+  it('การ์ดข้อมูลเครื่อง: เครื่องประกัน 60 วัน → ข้อ 1 เป็น 60 วัน ข้อ 3 ยัง 7 วัน', () => {
+    render(<DeviceDisclosureSummary product={{ deviceOrigin: 'THAI', effectiveShopWarrantyDays: 60, warrantyTerms: stale }} />);
+    expect(screen.getByText(/1\. ระยะเวลารับประกัน 60 วัน/)).toHaveTextContent('รับประกัน 7 วัน');
+    expect(screen.queryByText(/รับประกัน 30 วัน/)).toBeNull();
+  });
+
+  it('กล่องเงื่อนไขแบบพับ: ใช้ days ที่ส่งมา · ไม่ส่ง days = ข้อความเดิม', () => {
+    const { rerender } = render(<WarrantyTermsDetails terms={stale} days={60} />);
+    expect(screen.getByText(/1\. ระยะเวลารับประกัน 60 วัน/)).toBeInTheDocument();
+    rerender(<WarrantyTermsDetails terms={stale} />);
+    expect(screen.getByText(/1\. ระยะเวลารับประกัน 30 วัน/)).toBeInTheDocument();
+  });
+});

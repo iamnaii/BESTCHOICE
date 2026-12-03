@@ -1,6 +1,11 @@
 export { formatBahtPlain as formatBaht } from '@installment/shared';
 import { SHOP_BASE_URL } from '@/lib/env';
-import { colorDisplayName, formatRateLine, formatBahtPlain as formatBaht } from '@installment/shared';
+import {
+  alignWarrantyTermsDays,
+  colorDisplayName,
+  formatRateLine,
+  formatBahtPlain as formatBaht,
+} from '@installment/shared';
 
 export { computeDefaultBcInstallment } from '@installment/shared';
 export type { BcConfigJson, DefaultInstallment } from '@installment/shared';
@@ -14,7 +19,6 @@ export interface CustomerSummaryInput {
   storage?: string | null;
   color?: string | null;
   category?: string | null;
-  conditionGrade?: string | null;
   batteryHealth?: number | null;
   shopWarrantyDays?: number | null;
   accessoriesIncluded?: string[] | null;
@@ -74,12 +78,10 @@ export function buildCustomerSummary(input: CustomerSummaryInput): string {
     .filter((p): p is string => p !== null)
     .join(' ');
 
-  const condition = [
-    input.category ? (CATEGORY_LABEL[input.category] ?? null) : null,
-    nonEmpty(input.conditionGrade) ? `เกรด ${nonEmpty(input.conditionGrade)}` : null,
-  ].filter((p): p is string => p !== null);
+  // ไม่บอกเกรดในข้อความถึงลูกค้า (คำตัดสินเจ้าของ 3 ธ.ค. 2569) — เหลือแค่ประเภทเครื่อง
+  const condition = input.category ? (CATEGORY_LABEL[input.category] ?? null) : null;
 
-  lines.push(condition.length > 0 ? `${head || '-'} (${condition.join(' ')})` : head || '-');
+  lines.push(condition ? `${head || '-'} (${condition})` : head || '-');
 
   const cash = toNumber(input.cashPrice);
   lines.push(
@@ -119,7 +121,9 @@ export function buildCustomerSummary(input: CustomerSummaryInput): string {
     accessories.length > 0 ? `อุปกรณ์: ${accessories.join(', ')}` : null,
   ].filter((s): s is string => s !== null);
   if (specs.length > 0) lines.push(specs.join(' | '));
-  if (nonEmpty(input.warrantyTerms)) lines.push(`เงื่อนไขประกัน: ${nonEmpty(input.warrantyTerms)}`);
+  // ข้อ 1 ของเงื่อนไขตามวันประกันร้านของเครื่อง (คำตัดสินเจ้าของ 3 ธ.ค. 2569) — ไม่ขัดกับ "ประกันร้าน N วัน" ข้างบน
+  const terms = nonEmpty(input.warrantyTerms);
+  if (terms) lines.push(`เงื่อนไขประกัน: ${alignWarrantyTermsDays(terms, input.shopWarrantyDays)}`);
 
   const notes = nonEmpty(input.cosmeticNotes);
   if (notes) lines.push(`ตำหนิ: ${notes}`);

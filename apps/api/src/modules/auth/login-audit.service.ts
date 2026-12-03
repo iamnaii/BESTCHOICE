@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -159,7 +160,7 @@ export class LoginAuditService {
       }
       const user = await this.prisma.user.findUnique({
         where: { id: params.userId },
-        select: { email: true, name: true, role: true },
+        select: { email: true, name: true, nickname: true, role: true },
       });
       if (!user) return;
       const now = new Date();
@@ -178,7 +179,7 @@ export class LoginAuditService {
       await this.staffNotify.notify('auth.new_device_login', {
         title: 'พบการเข้าสู่ระบบจากอุปกรณ์ใหม่',
         lines: [
-          `ผู้ใช้: ${user.name} (${user.email})`,
+          `ผู้ใช้: ${staffDisplayName(user)} (${user.email})`,
           `บทบาท: ${user.role}`,
           `อุปกรณ์: ${deviceLabel}`,
           `IP prefix: ${params.ipPrefix}`,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alignWarrantyTermsDays,
   DEFAULT_RECEIPT_WARRANTY_TERMS,
   formatDefaultWarrantyTerms,
   resolveListingWarrantyTerms,
@@ -38,6 +39,39 @@ describe('shop warranty terms', () => {
         DEFAULT_RECEIPT_WARRANTY_TERMS,
       );
     }
+  });
+});
+
+describe('alignWarrantyTermsDays (ข้อ 1 ตามวันประกันของเครื่อง · เจ้าของ 3 ธ.ค. 2569)', () => {
+  const stale = formatDefaultWarrantyTerms(DEFAULT_RECEIPT_WARRANTY_TERMS, 30);
+
+  it('ข้อความที่เขียน 30 วันไว้ แต่เครื่องประกัน 60 วัน → ข้อ 1 เป็น 60 วัน ข้ออื่นเหมือนเดิม', () => {
+    const aligned = alignWarrantyTermsDays(stale, 60);
+    expect(aligned.split('\n')[0]).toBe('1. ระยะเวลารับประกัน 60 วัน นับแต่วันที่ซื้อ');
+    expect(aligned.split('\n').slice(1)).toEqual(stale.split('\n').slice(1));
+    expect(aligned).toContain('3. แบตเตอรี่ อุปกรณ์เสริม และหน้าจอ รับประกัน 7 วัน');
+    expect(aligned).toContain('4. การเปลี่ยนเครื่อง เปลี่ยนเครื่องให้ภายใน 7 วันแรก');
+  });
+
+  it('ข้อความมาตรฐานที่ยังไม่เติมวัน → ใส่วันของเครื่อง · ตรงกันอยู่แล้ว = เหมือนเดิม', () => {
+    expect(alignWarrantyTermsDays(DEFAULT_RECEIPT_WARRANTY_TERMS, 90)).toBe(
+      formatDefaultWarrantyTerms(DEFAULT_RECEIPT_WARRANTY_TERMS, 90),
+    );
+    expect(alignWarrantyTermsDays(stale, 30)).toBe(stale);
+  });
+
+  it('ไม่รู้วัน / ไม่มีประกันร้าน / ข้อความที่ร้านเขียนเอง → คืนข้อความเดิม', () => {
+    for (const days of [null, undefined, 0, -1, 1.5, NaN]) {
+      expect(alignWarrantyTermsDays(stale, days)).toBe(stale);
+    }
+    expect(alignWarrantyTermsDays('ประกันศูนย์ 1 ปี · ระยะเวลารับประกัน 30 วัน', 60)).toBe(
+      'ประกันศูนย์ 1 ปี · ระยะเวลารับประกัน 30 วัน',
+    );
+  });
+
+  it('resolveListingWarrantyTerms: เงื่อนไขรายเครื่องที่ค้างวันเก่าก็แสดงข้อ 1 ตามวันของเครื่อง', () => {
+    expect(resolveListingWarrantyTerms(stale, 60)).toContain('1. ระยะเวลารับประกัน 60 วัน');
+    expect(resolveListingWarrantyTerms(stale, 0)).toBe(stale);
   });
 });
 

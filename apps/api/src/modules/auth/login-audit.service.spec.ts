@@ -125,6 +125,14 @@ describe('LoginAuditService.record', () => {
     expect(payload.lines[payload.lines.length - 1]).toContain('หากไม่ใช่คุณ');
   });
 
+  it('แจ้งอุปกรณ์ใหม่บอกชื่อผู้ใช้แบบ "ชื่อ นามสกุล (ชื่อเล่น)" (เจ้าของ 3 ธ.ค. 2569)', async () => {
+    prisma.user.findUnique.mockResolvedValue({ email: 'test@example.com', name: 'Test User', nickname: 'เทส', role: 'SALES' });
+    await service.record({ userId: 'u-new', emailTried: 'test@example.com', success: true, ipAddress: '10.0.0.1' });
+    await new Promise((r) => setImmediate(r));
+    const [, payload] = staffNotify.notify.mock.calls[0];
+    expect(payload.lines[0]).toBe('ผู้ใช้: Test User (เทส) (test@example.com)');
+  });
+
   it('repeat device: marks isNewDevice=false, increments loginCount, no LINE alert', async () => {
     // findUnique returns existing record → repeat device
     prisma.knownDevice.findUnique.mockResolvedValue({ id: 'kd-existing' });

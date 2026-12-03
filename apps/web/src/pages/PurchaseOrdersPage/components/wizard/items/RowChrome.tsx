@@ -41,6 +41,7 @@ export function CompactSelect({
   onChange,
   disabled,
   className,
+  formatLabel,
 }: {
   label: string;
   value: string;
@@ -49,6 +50,8 @@ export function CompactSelect({
   onChange: (v: string) => void;
   disabled?: boolean;
   className?: string;
+  /** ข้อความที่แสดงของแต่ละตัวเลือก — ค่าที่ส่งกลับ (`value`) ยังเป็นค่าเดิม */
+  formatLabel?: (option: string) => string;
 }) {
   return (
     <NativeSelect wrapperClassName="max-w-full w-full"
@@ -61,7 +64,7 @@ export function CompactSelect({
       <option value="">{placeholder}</option>
       {options.map((o) => (
         <option key={o} value={o}>
-          {o}
+          {formatLabel ? formatLabel(o) : o}
         </option>
       ))}
     </NativeSelect>

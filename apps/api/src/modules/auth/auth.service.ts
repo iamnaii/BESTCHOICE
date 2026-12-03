@@ -1,3 +1,4 @@
+import { staffDisplayName } from '@installment/shared';
 import { accessCompanies } from '../employee-access/access-context';
 import { AccessSnapshotService } from '../employee-access/access-snapshot.service';
 import {
@@ -417,7 +418,7 @@ export class AuthService {
 
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
-      select: { id: true, name: true, email: true, isActive: true, deletedAt: true },
+      select: { id: true, name: true, nickname: true, email: true, isActive: true, deletedAt: true },
     });
 
     if (!user || user.deletedAt || !user.isActive) {
@@ -452,7 +453,8 @@ export class AuthService {
     });
 
     // Send password reset email (falls back to console.log if SMTP not configured)
-    await this.emailService.sendPasswordResetEmail(user.email, rawToken, user.name);
+    // "สวัสดีคุณ ชื่อ นามสกุล (ชื่อเล่น)" — คำตัดสินเจ้าของ 3 ธ.ค. 2569
+    await this.emailService.sendPasswordResetEmail(user.email, rawToken, staffDisplayName(user));
 
     this.logger.log(`Password reset token generated for user ${user.id}`);
 

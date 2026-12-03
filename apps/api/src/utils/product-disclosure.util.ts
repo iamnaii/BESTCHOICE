@@ -1,5 +1,6 @@
 import { DeviceOrigin, PartsHistory, Prisma } from '@prisma/client';
 import {
+  alignWarrantyTermsDays,
   isPartsHistoryValue,
   PARTS_HISTORY_LABEL,
   partsHistoryLabel,
@@ -28,11 +29,14 @@ export function captureProductDisclosure(product: {
   shopWarrantyDays?: number | null; warrantyTerms?: string | null;
   partsHistory?: PartsHistory | null; partsHistoryNote?: string | null;
 }, warrantyDefault?: string | null): ProductDisclosure & Prisma.InputJsonObject {
+  const shopWarrantyDays = resolveShopWarrantyDays(product, warrantyDefault) ?? 0;
+  const terms = product.warrantyTerms?.trim();
   return {
     version: 1,
     deviceOrigin: product.deviceOrigin ?? null,
-    shopWarrantyDays: resolveShopWarrantyDays(product, warrantyDefault) ?? 0,
-    warrantyTerms: product.warrantyTerms?.trim() || null,
+    shopWarrantyDays,
+    // ข้อ 1 ของเงื่อนไขตามวันประกันร้านของเครื่อง (เจ้าของ 3 ธ.ค. 2569) — ข้อความที่เขียนตัวเลขค้างไว้ไม่ขัดกับวันจริง
+    warrantyTerms: terms ? alignWarrantyTermsDays(terms, shopWarrantyDays) : null,
     // ใส่คีย์เฉพาะเมื่อระบุแล้ว — เครื่องที่ยังไม่ระบุได้สำเนาหน้าตาเดิมทุกไบต์
     ...(product.partsHistory
       ? { partsHistory: product.partsHistory, partsHistoryNote: product.partsHistoryNote?.trim() || null }
@@ -48,7 +52,15 @@ export function readProductDisclosure(value: unknown): ProductDisclosure | null 
   if (p.deviceOrigin !== null && p.deviceOrigin !== 'THAI' && p.deviceOrigin !== 'IMPORTED') return null;
   if (p.warrantyTerms !== null && typeof p.warrantyTerms !== 'string') return null;
   // คีย์ใหม่ไม่บังคับ (สำเนาเก่าไม่มี) แต่ถ้ามีต้องถูกชนิด — ค่าแปลกปลอมทิ้งเฉพาะคีย์นั้น ไม่ทิ้งทั้งสำเนา
-  const { partsHistory: rawHistory, partsHistoryNote: rawNote, ...base } = p;
+  const { partsHistory: rawHistory, partsHistoryNote: rawNote, ...stored } = p;
+  // สำเนาที่เก็บก่อน 3 ธ.ค. 2569 อาจมีข้อ 1 เขียนวันไม่ตรงวันประกันที่เก็บคู่กัน — แสดงตามวันประกันของสำเนา
+  const base: ProductDisclosure = {
+    ...stored,
+    warrantyTerms:
+      stored.warrantyTerms === null
+        ? null
+        : alignWarrantyTermsDays(stored.warrantyTerms, stored.shopWarrantyDays),
+  };
   if (!isPartsHistoryValue(rawHistory)) return base;
   return {
     ...base,

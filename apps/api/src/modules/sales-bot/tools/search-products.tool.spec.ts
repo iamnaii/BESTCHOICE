@@ -48,6 +48,16 @@ describe('SearchProductsTool.run', () => {
     expect(result.groups).toHaveLength(2); // mocked DB returns both; grouping must still keep them separate
     expect(result.groups.find(g => g.deviceOrigin === 'IMPORTED')?.units[0]).toMatchObject({ shopWarrantyDays: 0, warrantyTerms: 'No warranty' });
   });
+  it('ข้อ 1 ของเงื่อนไขตามวันประกันร้านของเครื่อง — ข้อความค้าง 30 วันแต่เครื่องประกัน 60 (เจ้าของ 3 ธ.ค. 2569)', async () => {
+    const prisma = makePrisma([
+      row({ shopWarrantyDays: 60, warrantyTerms: '1. ระยะเวลารับประกัน 30 วัน นับแต่วันที่ซื้อ\n3. แบตเตอรี่ รับประกัน 7 วัน' }),
+    ]);
+    const result = await new SearchProductsTool(prisma).run({ query: 'iPhone 15 Pro Max' });
+    expect(result.groups[0].units[0]).toMatchObject({
+      shopWarrantyDays: 60,
+      warrantyTerms: '1. ระยะเวลารับประกัน 60 วัน นับแต่วันที่ซื้อ\n3. แบตเตอรี่ รับประกัน 7 วัน',
+    });
+  });
   it('ส่งประวัติอะไหล่เป็นข้อความพร้อมบอกลูกค้า (ไม่ระบุ = null ห้ามเดาว่าของเดิม)', async () => {
     const prisma = makePrisma([
       row({ partsHistory: 'BATTERY_NON_GENUINE', partsHistoryNote: ' แบต 100% ' }),

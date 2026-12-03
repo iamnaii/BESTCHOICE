@@ -170,7 +170,10 @@ describe('StepItems — device row', () => {
     expect(within(storage).getAllByRole('option').map((o) => o.textContent)).toEqual(['— ความจุ —', '128GB', '256GB', '512GB', '1TB']);
     fireEvent.change(storage, { target: { value: '256GB' } });
     expect(p.updateItem).toHaveBeenCalledWith(0, 'storage', '256GB');
-    fireEvent.change(r.getByRole('combobox', { name: 'สี' }), { target: { value: 'Black Titanium' } });
+    const colour = r.getByRole('combobox', { name: 'สี' });
+    // ข้อความที่แสดง "English (ไทย)" — ค่าที่ส่งกลับยังเป็นชื่ออังกฤษ (เจ้าของ 3 ธ.ค. 2569)
+    expect(within(colour).getByRole('option', { name: 'Black Titanium (สีไทเทเนียมดำ)' })).toHaveValue('Black Titanium');
+    fireEvent.change(colour, { target: { value: 'Black Titanium' } });
     expect(p.updateItem).toHaveBeenCalledWith(0, 'color', 'Black Titanium');
   });
 

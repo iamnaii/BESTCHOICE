@@ -1,3 +1,4 @@
+import { colorDisplayName } from '@installment/shared';
 import { NativeSelect } from '@/components/ui/native-select';
 import { getModelInfo } from '@/data/productCatalog';
 import { cn } from '@/lib/utils';
@@ -64,6 +65,7 @@ export function DeviceItemRow({ item, idx, onChange, onDuplicate, onRemove }: De
           value={item.color}
           onChange={(v) => onChange('color', v)}
           disabled={!info || info.colors.length === 0}
+          formatLabel={(c) => colorDisplayName(c) ?? c}
         />
       </td>
       <MoneyCells

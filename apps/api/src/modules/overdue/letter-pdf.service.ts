@@ -1,5 +1,5 @@
 import { paperSpacingScript, PAPER_SPACING_CSS } from '@installment/shared';
-import { DOCUMENT_A4_CSS, documentTypographyCss } from '@installment/shared';
+import { colorDisplayName, DOCUMENT_A4_CSS, documentTypographyCss } from '@installment/shared';
 import { embeddedDocumentFonts } from '../../assets/fonts/document-fonts';
 /* eslint-disable max-len */
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
@@ -8,6 +8,20 @@ import * as path from 'path';
 import Decimal from 'decimal.js';
 import { PrismaService } from '../../prisma/prisma.service';
 import { thaiBahtText } from '../../utils/thai-baht-text.util';
+
+/**
+ * สีเครื่องในจดหมาย — ชื่อสีอังกฤษที่รู้จักเป็น "สี Black (สีดำ)" (คำตัดสินเจ้าของ 3 ธ.ค. 2569 · ตาราง colorDisplayName) ·
+ * ค่าไทยที่ขึ้นต้น "สี" อยู่แล้วไม่เติมซ้ำ ("สีดำ" ไม่ใช่ "สีสีดำ") · ว่าง = ไม่พิมพ์
+ */
+export function letterColorPhrase(color: string | null | undefined): string {
+  const value = color?.trim();
+  if (!value) return '';
+  const label = colorDisplayName(value) ?? value;
+  if (/[\u0E00-\u0E7F]/.test(label) && label === value) {
+    return ` ${esc(value.startsWith('สี') ? value : `สี${value}`)}`;
+  }
+  return ` สี ${esc(label)}`;
+}
 
 /**
  * Generates A4 letter PDFs (RETURN_DEVICE_45D / CONTRACT_TERMINATION_60D)
@@ -194,7 +208,7 @@ export class LetterPdfService {
     const productDesc = d.product
       ? `ยี่ห้อ ${esc(d.product.brand)} รุ่น ${esc(d.product.model)}` +
         (d.product.storage ? ` ${esc(d.product.storage)}` : '') +
-        (d.product.color ? ` สี${esc(d.product.color)}` : '') +
+        letterColorPhrase(d.product.color) +
         (d.product.imei ? ` หมายเลข IMEI ${esc(d.product.imei)}` : '')
       : 'ทรัพย์สินที่เช่าซื้อ';
 

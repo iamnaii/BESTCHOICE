@@ -17,6 +17,7 @@ import {
   Warehouse,
 } from '@/lib/icons';
 import { formatDateMedium } from '@/utils/formatters';
+import { colorDisplayName } from '@installment/shared';
 
 interface ProductDetail {
   id: string;
@@ -107,7 +108,7 @@ export default function InspectionDetailPage() {
     { label: 'รุ่น', value: product.model },
     { label: 'IMEI / Serial', value: product.imeiSerial ?? '-' },
     { label: 'หมวดหมู่', value: product.category },
-    { label: 'สี', value: product.color ?? '-' },
+    { label: 'สี', value: colorDisplayName(product.color) ?? '-' },
     { label: 'ความจุ', value: product.storage ?? '-' },
     { label: 'สภาพ', value: product.condition ?? '-' },
     { label: 'ราคาทุน', value: `${Number(product.costPrice).toLocaleString('th-TH', { minimumFractionDigits: 2 })} บาท` },

@@ -1701,27 +1701,6 @@
     "category": "content"
   },
   {
-    "path": "apps/web/src/pages/PurchaseOrdersPage/components/ReceivingFlow.tsx",
-    "kind": "unicode-symbol",
-    "context": "ReceivingFlow > div > <div className=\"flex items-center justify-between gap-4 px-4 pt-4 sm:px-6\"> > <div className=\"flex flex-wrap items-center gap-2\" role=\"tablist\" aria-label=\"รายการที่รับ\"> > call screens.map > label > `${unitTitle(units[s.indices[0]]).title} ×${s.indices.length}`",
-    "reason": "Multiplication sign between purchase-order item name and quantity.",
-    "category": "content"
-  },
-  {
-    "path": "apps/web/src/pages/PurchaseOrdersPage/components/ReceivingSummary.tsx",
-    "kind": "unicode-symbol",
-    "context": "ReceivingSummary > div > div > div > ScreenTable > tbody > call screens.map > <tr key={sIdx} role=\"button\" tabIndex={0} aria-label={`แก้ไข ${title}`} onClick={() => onEditScreen(sIdx)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key ==… sha256:c714e41f48115e8082112501d297ffdaf7ac17bedb35ff694edde01e78b66302 > <td className={tdCls}> > '-'",
-    "reason": "Placeholder when the first received device in the group has no storage value.",
-    "category": "content"
-  },
-  {
-    "path": "apps/web/src/pages/PurchaseOrdersPage/components/ReceivingSummary.tsx",
-    "kind": "unicode-symbol",
-    "context": "ReceivingSummary > div > div > div > ScreenTable > tbody > call screens.map > <tr key={sIdx} role=\"button\" tabIndex={0} aria-label={`แก้ไข ${title}`} onClick={() => onEditScreen(sIdx)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key ==… sha256:c714e41f48115e8082112501d297ffdaf7ac17bedb35ff694edde01e78b66302 > <td className={tdCls}> > '-' (occurrence 2)",
-    "reason": "Placeholder when the first received device in the group has no color value.",
-    "category": "content"
-  },
-  {
     "path": "apps/web/src/pages/PurchaseOrdersPage/components/wizard/PaymentSection.tsx",
     "kind": "unicode-symbol",
     "context": "PaymentSection > Wrap > div > call attachments.map > div > <div className=\"flex size-16 items-center justify-center overflow-hidden break-all rounded-lg border bg-primary/10 p-1 text-2xs text-primary dark:bg-primary/15\"> > <a href={att} target=\"_blank\" rel=\"noopener noreferrer\" className=\"hover:underline\"> > '...'",
@@ -2839,6 +2818,41 @@
     "kind": "unicode-symbol",
     "context": "AssetTransfersListPage > columns > call useMemo > key: 'location' > render > <span className=\"text-sm\"> > →",
     "reason": "Audit or transfer row shows the source and destination of the asset movement.",
+    "category": "content"
+  },
+  {
+    "path": "apps/web/src/pages/PurchaseOrdersPage/components/receiving-table/PhoneRow.tsx",
+    "kind": "unicode-symbol",
+    "context": "PhoneRow > priceCell > <button type=\"button\" onClick={() => nav.edit(idx, f)} aria-label={`กรอกราคา${PRICE_LABEL[f]}`} className={cn(valueBtnCls, 'ml-auto block text-muted-foreground')} > > –",
+    "reason": "Empty-value placeholder in a receiving price cell; the button that opens the price editor is named by its aria-label.",
+    "category": "content"
+  },
+  {
+    "path": "apps/web/src/pages/PurchaseOrdersPage/components/receiving-table/ReceivingGapBar.tsx",
+    "kind": "unicode-symbol",
+    "context": "ReceivingGapBar > <div className=\"flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm leading-snug\" data-testid=\"receiving-gaps\" > > <span className=\"text-muted-foreground\"> > +",
+    "reason": "Count of remaining missing fields after the first three links in the receiving gap bar.",
+    "category": "content"
+  },
+  {
+    "path": "apps/web/src/pages/PurchaseOrdersPage/components/wizard/StepItems.tsx",
+    "kind": "unicode-symbol",
+    "context": "StepItems > div > div > <div className=\"flex flex-wrap items-end justify-end gap-x-3 gap-y-1\" data-testid=\"vat-breakdown\"> > <span aria-hidden=\"true\" className=\"pb-0.5 text-muted-foreground\"> > +",
+    "reason": "Arithmetic sign between the before-VAT total and the VAT amount in the footer sum.",
+    "category": "content"
+  },
+  {
+    "path": "apps/web/src/pages/PurchaseOrdersPage/components/wizard/StepItems.tsx",
+    "kind": "unicode-symbol",
+    "context": "StepItems > <div className=\"rounded-xl border border-border/50 bg-card p-5 shadow-sm\"> > <p className=\"mt-2 flex items-start gap-1.5 px-0.5 text-xs leading-snug text-muted-foreground\"> > 'VAT คิดจากยอดก่อน VAT × 7% · ใส่ส่วนลดได้ในขั้น สรุป + จ่ายเงิน แล้ว VAT จะคิดใหม่หลังหักส่วนลด'",
+    "reason": "Multiplication notation in the VAT formula explanation.",
+    "category": "content"
+  },
+  {
+    "path": "apps/web/src/pages/PurchaseOrdersPage/components/wizard/items/RowChrome.tsx",
+    "kind": "unicode-symbol",
+    "context": "RowVat > <span className=\"font-mono text-sm tabular-nums text-primary\"> > +",
+    "reason": "Signed accounting data: VAT amount added on top of the line amount.",
     "category": "content"
   }
 ]

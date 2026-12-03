@@ -5,8 +5,8 @@ import { emptyAnglePhotos } from '@/constants/photo-angles';
 
 const baseUnit = (over: Partial<ReceivingUnitForm>): ReceivingUnitForm => ({
   poItemId: '', label: '', category: 'PHONE_NEW', imeiSerial: '', serialNumber: '',
-  status: 'PASS', rejectReason: '', defectReason: '', batteryHealth: '', warrantyExpired: false,
-  warrantyExpireDate: '', hasBox: true, checklist: [], sellingPrice: '', installmentPrice: '', photos: [], anglePhotos: emptyAnglePhotos(), costPrice: '0',
+  status: 'PASS', rejectReason: '', defectReason: '', failedItems: [], batteryHealth: '', warrantyExpired: false,
+  warrantyExpireDate: '', hasBox: true, checklist: [], sellingPrice: '', installmentPrice: '', financePrice: '', photos: [], anglePhotos: emptyAnglePhotos(), costPrice: '0',
   ...over,
 });
 

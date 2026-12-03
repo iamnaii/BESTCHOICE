@@ -14,7 +14,7 @@ import {
   type SupplierDocErrors,
   type SupplierDocForm,
 } from '../supplier-doc.util';
-import { fieldCls } from './UnitInspectScreen';
+import { fieldCls } from './receiving-field-styles';
 
 export interface ReceivingDocCheck {
   duplicates: { grNumber: string; receivedAt: string; poNumber: string }[];

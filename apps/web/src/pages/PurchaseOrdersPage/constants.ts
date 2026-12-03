@@ -86,3 +86,44 @@ export const defectReasonOptions: { value: DefectReasonValue; label: string }[] 
   { value: 'COSMETIC', label: 'ตำหนิภายนอก' },
   { value: 'OTHER', label: 'อื่นๆ' },
 ];
+
+/**
+ * ข้อที่ไม่ผ่าน (ตรวจรับเป็นตาราง — เจ้าของ 3/12): ผ่าน = ไม่ต้องติ๊กอะไร · ไม่ผ่าน = เลือกข้อที่ไม่ผ่าน
+ * `checklistItem` = ข้อใน `defaultChecklist` ที่ถูกบันทึกเป็นไม่ผ่าน · `defect` = สาเหตุหลักที่ส่งเข้าระบบ
+ */
+export interface FailChip {
+  key: string;
+  label: string;
+  group: string;
+  checklistItem?: string;
+  defect: DefectReasonValue;
+  /** เลือกข้อนี้แล้วต้องพิมพ์รายละเอียด */
+  needsDetail?: boolean;
+}
+
+export const failChips: FailChip[] = [
+  { key: 'BODY', label: 'ตัวเครื่องมีตำหนิ', group: 'ภายนอก', checklistItem: 'สภาพตัวเครื่อง', defect: 'COSMETIC' },
+  { key: 'SCREEN', label: 'จอแตก / มีรอย', group: 'ภายนอก', checklistItem: 'สภาพหน้าจอ', defect: 'SCREEN' },
+  { key: 'BUTTONS', label: 'ปุ่มกดเสีย', group: 'ภายนอก', checklistItem: 'ปุ่มกด (Power/Volume)', defect: 'OTHER' },
+  { key: 'PORT', label: 'ช่องชาร์จเสีย', group: 'ภายนอก', checklistItem: 'ช่องชาร์จ', defect: 'OTHER' },
+  { key: 'TOUCH', label: 'ทัชสกรีนเสีย', group: 'การทำงาน', checklistItem: 'หน้าจอสัมผัส', defect: 'SCREEN' },
+  { key: 'AUDIO', label: 'ลำโพง / ไมค์เสีย', group: 'การทำงาน', checklistItem: 'ลำโพง/ไมค์', defect: 'OTHER' },
+  { key: 'CAMERA', label: 'กล้องเสีย', group: 'การทำงาน', checklistItem: 'กล้องหน้า/หลัง', defect: 'OTHER' },
+  { key: 'WIRELESS', label: 'Wi-Fi / Bluetooth เสีย', group: 'การทำงาน', checklistItem: 'Wi-Fi / Bluetooth', defect: 'OTHER' },
+  { key: 'BIOMETRIC', label: 'Face ID / สแกนนิ้วเสีย', group: 'การทำงาน', checklistItem: 'Face ID / สแกนนิ้ว', defect: 'OTHER' },
+  { key: 'CHARGING', label: 'ชาร์จไม่เข้า', group: 'แบต · ซอฟต์แวร์', checklistItem: 'ชาร์จเข้า', defect: 'BATTERY' },
+  { key: 'NOT_RESET', label: 'ยังไม่รีเซ็ตเครื่อง', group: 'แบต · ซอฟต์แวร์', checklistItem: 'รีเซ็ตเครื่องแล้ว', defect: 'OTHER' },
+  { key: 'LOCKED', label: 'ติด iCloud / Google', group: 'แบต · ซอฟต์แวร์', checklistItem: 'ปลดล็อค iCloud/Google', defect: 'OTHER' },
+  { key: 'IMEI_BLOCKED', label: 'IMEI ติด block', group: 'แบต · ซอฟต์แวร์', checklistItem: 'IMEI ไม่ถูก block', defect: 'IMEI_BLOCKED' },
+  { key: 'WRONG_MODEL', label: 'ผิดรุ่น / ผิดสเปก', group: 'อื่น ๆ', defect: 'WRONG_MODEL' },
+  { key: 'DOA', label: 'เปิดไม่ติด (DOA)', group: 'อื่น ๆ', defect: 'DOA' },
+  { key: 'BOX_MISSING', label: 'ไม่มีกล่อง / อุปกรณ์', group: 'อื่น ๆ', defect: 'BOX_MISSING' },
+  { key: 'OTHER', label: 'อื่น ๆ (พิมพ์ในรายละเอียด)', group: 'อื่น ๆ', defect: 'OTHER', needsDetail: true },
+];
+
+export const failChipGroups = [...new Set(failChips.map((c) => c.group))];
+
+/** สาเหตุหลักเมื่อไม่ผ่านหลายข้อ — ร้ายแรงสุดก่อน */
+export const defectPriority: DefectReasonValue[] = [
+  'DOA', 'IMEI_BLOCKED', 'WRONG_MODEL', 'SCREEN', 'BATTERY', 'COSMETIC', 'BOX_MISSING', 'OTHER',
+];

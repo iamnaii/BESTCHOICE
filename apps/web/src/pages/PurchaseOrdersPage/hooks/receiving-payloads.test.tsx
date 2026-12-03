@@ -27,6 +27,7 @@ function unit(over: Partial<ReceivingUnitForm>): ReceivingUnitForm {
     status: 'PASS',
     rejectReason: 'จอแตก',
     defectReason: 'SCREEN',
+    failedItems: ['SCREEN'],
     batteryHealth: '88',
     warrantyExpired: false,
     warrantyExpireDate: '2027-01-01',
@@ -37,12 +38,11 @@ function unit(over: Partial<ReceivingUnitForm>): ReceivingUnitForm {
     ],
     sellingPrice: '12345.67',
     installmentPrice: '13500.25',
+    financePrice: '14900',
     costPrice: '10000.15',
     photos: ['photo'],
     anglePhotos: { ...emptyAnglePhotos(), front: 'front-photo' },
     deviceOrigin: 'TH',
-    shopWarrantyDays: '30',
-    warrantyTerms: ' เงื่อนไขทดสอบ ',
     brand: 'Apple',
     model: 'iPhone',
     color: 'ดำ',
@@ -105,12 +105,12 @@ it.each([
     const { po, direct } = await sendBoth(unit({ category, status }));
     const common = {
       deviceOrigin: 'TH',
-      shopWarrantyDays: 30,
-      warrantyTerms: 'เงื่อนไขทดสอบ',
       imeiSerial: 'TEST-IMEI',
       serialNumber: 'TEST-SERIAL',
       status,
-      rejectReason: status === 'REJECT' ? 'จอแตก' : undefined,
+      // ไม่ผ่าน: ข้อที่เลือก + รายละเอียดที่พิมพ์ · อุปกรณ์เสริมไม่มีข้อตรวจ (เหลือแค่รายละเอียด)
+      rejectReason:
+        status === 'REJECT' ? (category === 'ACCESSORY' ? 'จอแตก' : 'จอแตก / มีรอย · จอแตก') : undefined,
       defectReason: status === 'REJECT' ? 'SCREEN' : undefined,
       photos: ['photo'],
       ...(category === 'PHONE_USED' && status === 'PASS'
@@ -126,7 +126,17 @@ it.each([
             ],
           }
         : {}),
+      // เครื่องไม่ผ่านส่งผลตรวจด้วย (ข้อที่ไม่ผ่าน) — มือสองที่ผ่านส่งอยู่แล้วข้างบน
+      ...(status === 'REJECT' && category !== 'ACCESSORY'
+        ? {
+            checklistResults: [
+              { item: 'จอ', category: 'ภายนอก', passed: true },
+              { item: 'กล้อง', category: 'ระบบ', passed: false, note: 'มีรอย' },
+            ],
+          }
+        : {}),
       ...(status === 'PASS' ? { sellingPrice: 12345.67, installmentPrice: 13500.25 } : {}),
+      ...(status === 'PASS' && category !== 'ACCESSORY' ? { financePrice: 14900 } : {}),
     };
     expect(po).toEqual({ poItemId: 'po-item', ...common });
     expect(direct).toEqual({
@@ -150,8 +160,7 @@ it('preserves empty-field omission, nullable warranty fields and zero strings', 
       imeiSerial: '',
       serialNumber: '',
       deviceOrigin: '',
-      shopWarrantyDays: '',
-      warrantyTerms: ' ',
+      financePrice: '0',
       photos: [],
       anglePhotos: emptyAnglePhotos(),
       batteryHealth: '0',
@@ -163,8 +172,6 @@ it('preserves empty-field omission, nullable warranty fields and zero strings', 
   for (const payload of [po, direct]) {
     expect(payload).toMatchObject({
       deviceOrigin: null,
-      shopWarrantyDays: null,
-      warrantyTerms: null,
       batteryHealth: 0,
       sellingPrice: 0,
       warrantyExpired: true,
@@ -176,6 +183,9 @@ it('preserves empty-field omission, nullable warranty fields and zero strings', 
       'anglePhotos',
       'warrantyExpireDate',
       'installmentPrice',
+      'financePrice',
+      'shopWarrantyDays',
+      'warrantyTerms',
     ])
       expect(payload[key]).toBeUndefined();
   }

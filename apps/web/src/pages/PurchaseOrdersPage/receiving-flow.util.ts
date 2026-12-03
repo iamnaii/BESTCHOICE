@@ -1,9 +1,8 @@
-// รับสินค้า "ทีละเครื่อง" (owner-approved mockup, 2026-09-07): pure helpers behind the one-device
-// screens, the accessory count screen, the chip strip and the summary. No React here — the flow
-// component and the wizard's ตรวจรับ step both drive their unit arrays through these.
-import type { ReceivingUnitForm } from './types';
+// ตัวช่วยของการตรวจรับ (ไม่มี React) — ตารางตรวจรับ (`receiving-table/`) และตัวตรวจก่อนส่ง
+// (`receivingBlockers`) ใช้ชุดเดียวกัน: ผลตรวจ · ข้อที่ไม่ผ่าน · สิ่งที่ยังขาดของแต่ละชิ้น · ชื่อแถว
+import type { DefectReasonValue, ReceivingUnitForm } from './types';
 import { computeDuplicateIndices } from './components/useReceivingDuplicates';
-import { anglesComplete, anglesShot } from '@/constants/photo-angles';
+import { defectPriority, failChips } from './constants';
 
 export const isAccessoryUnit = (u: Pick<ReceivingUnitForm, 'category'>) => u.category === 'ACCESSORY';
 export const isUsedUnit = (u: Pick<ReceivingUnitForm, 'category'>) => u.category === 'PHONE_USED';
@@ -22,34 +21,61 @@ export function unitGroupKey(u: ReceivingUnitForm): string {
     .join('|');
 }
 
-export type ReceivingScreen =
-  | { kind: 'unit'; idx: number }
-  | { kind: 'group'; key: string; indices: number[] };
-
-/** Phones get one screen each; accessories share one screen per line (counted, not scanned). */
-export function buildScreens(units: ReceivingUnitForm[]): ReceivingScreen[] {
-  const screens: ReceivingScreen[] = [];
-  units.forEach((u, idx) => {
-    if (!isAccessoryUnit(u)) {
-      screens.push({ kind: 'unit', idx });
-      return;
-    }
-    const key = unitGroupKey(u);
-    const last = screens[screens.length - 1];
-    if (last && last.kind === 'group' && last.key === key) last.indices.push(idx);
-    else screens.push({ kind: 'group', key, indices: [idx] });
-  });
-  return screens;
-}
-
-export const screenIndices = (s: ReceivingScreen): number[] => (s.kind === 'unit' ? [s.idx] : s.indices);
-
-/** The screen a unit lives on (a phone's own, or its accessory group's). */
-export function screenOfUnit(screens: ReceivingScreen[], idx: number): number {
-  return Math.max(0, screens.findIndex((s) => screenIndices(s).includes(idx)));
-}
-
 const positive = (v: string) => v.trim() !== '' && Number(v) > 0;
+
+/** สาเหตุหลักจากข้อที่ไม่ผ่าน (ร้ายแรงสุดก่อน) · ไม่มีข้อ = '' */
+export function defectFromFailedItems(keys: string[]): DefectReasonValue | '' {
+  const defects = new Set(failChips.filter((c) => keys.includes(c.key)).map((c) => c.defect));
+  return defectPriority.find((d) => defects.has(d)) ?? '';
+}
+
+/**
+ * เลือกข้อที่ไม่ผ่านของเครื่อง: เก็บ key · สาเหตุหลัก · เช็กลิสต์ 13 ข้อ (ข้อที่เลือก = ไม่ผ่าน ที่เหลือ = ผ่าน)
+ * ลำดับ key ตาม `failChips` เสมอ ไม่ขึ้นกับลำดับที่กด
+ */
+export function applyFailedItems(u: ReceivingUnitForm, keys: string[]): ReceivingUnitForm {
+  const ordered = failChips.filter((c) => keys.includes(c.key));
+  const failedChecklist = new Set(ordered.map((c) => c.checklistItem).filter(Boolean));
+  return {
+    ...u,
+    failedItems: ordered.map((c) => c.key),
+    defectReason: defectFromFailedItems(keys),
+    checklist: u.checklist.map((c) => ({ ...c, passed: !failedChecklist.has(c.item) })),
+  };
+}
+
+/** กดข้อที่ไม่ผ่าน (เลือก ↔ เอาออก) */
+export function toggleFailedItem(u: ReceivingUnitForm, key: string): ReceivingUnitForm {
+  const keys = u.failedItems.includes(key) ? u.failedItems.filter((k) => k !== key) : [...u.failedItems, key];
+  return applyFailedItems(u, keys);
+}
+
+/** ผลตรวจของเครื่อง: ผ่าน = ล้างข้อที่ไม่ผ่านทิ้ง (ผ่านไม่ต้องติ๊กอะไร) · กลับเป็นยังไม่ตรวจ = ล้างเหมือนกัน */
+export function setUnitStatus(u: ReceivingUnitForm, status: ReceivingUnitForm['status']): ReceivingUnitForm {
+  if (status === 'REJECT') return { ...u, status };
+  if (isAccessoryUnit(u)) return { ...u, status, defectReason: '', rejectReason: '' };
+  return { ...applyFailedItems(u, []), status, rejectReason: '' };
+}
+
+const needsDetail = (u: ReceivingUnitForm) =>
+  failChips.some((c) => c.needsDetail && u.failedItems.includes(c.key));
+
+/** ชื่อข้อที่ไม่ผ่าน (ตัดวงเล็บช่วยกรอกออก) */
+export function failedItemLabels(u: Pick<ReceivingUnitForm, 'failedItems'>): string[] {
+  return failChips
+    .filter((c) => u.failedItems.includes(c.key))
+    .map((c) => c.label.replace(/\s*\(พิมพ์ในรายละเอียด\)$/, ''));
+}
+
+/**
+ * เหตุไม่ผ่านที่ส่งเข้าระบบ / พิมพ์ในใบรับของ: "จอแตก / มีรอย · กล้องเสีย · <รายละเอียด>"
+ * อุปกรณ์เสริมไม่มีข้อตรวจ — เหลือแค่รายละเอียด
+ */
+export function rejectReasonText(u: ReceivingUnitForm): string {
+  const detail = u.rejectReason.trim();
+  const labels = isAccessoryUnit(u) ? [] : failedItemLabels(u);
+  return [...labels, detail].filter(Boolean).join(' · ');
+}
 
 /** The first thing still missing on a unit, worded as the next-button hint; null = complete. */
 export function unitHint(u: ReceivingUnitForm): string | null {
@@ -62,38 +88,22 @@ export function unitHint(u: ReceivingUnitForm): string | null {
     if (!serial) return 'กรอกหมายเลขซีเรียลก่อน';
   }
   if (u.status === '') return 'เลือกผลตรวจ ผ่าน หรือ ไม่ผ่าน';
-  if (u.status === 'REJECT') return u.defectReason ? null : 'เลือกสาเหตุที่ไม่ผ่านก่อน';
+  if (u.status === 'REJECT') {
+    if (accessory) return u.defectReason ? null : 'เลือกสาเหตุที่ไม่ได้รับก่อน';
+    if (u.failedItems.length === 0) return 'เลือกข้อที่ไม่ผ่านก่อน';
+    if (needsDetail(u) && u.rejectReason.trim() === '') return 'พิมพ์รายละเอียดของข้อ อื่น ๆ';
+    return null;
+  }
   if (isUsedUnit(u)) {
     if (u.batteryHealth.trim() === '') return 'กรอก % แบตเตอรี่ก่อน';
     const battery = Number(u.batteryHealth);
-    if (!Number.isFinite(battery) || battery < 0 || battery > 100) return '% แบตเตอรี่ต้องอยู่ระหว่าง 0–100';
-    if (!u.warrantyExpired && u.warrantyExpireDate.trim() === '') return 'กรอกวันหมดประกันหรือติ๊กหมดประกันแล้ว';
+    if (!Number.isFinite(battery) || battery < 0 || battery > 100) return '% แบตเตอรี่ต้องอยู่ระหว่าง 0 ถึง 100';
+    if (u.warrantyExpired === null) return 'เลือกประกันศูนย์ ยังมี หรือ หมดแล้ว';
+    if (!u.warrantyExpired && u.warrantyExpireDate.trim() === '') return 'กรอกวันหมดประกันศูนย์';
   }
   if (!positive(u.sellingPrice)) return 'กรอกราคาเงินสดก่อน';
-  if (!accessory && !positive(u.installmentPrice)) return 'กรอกราคาผ่อนก่อน';
+  if (!accessory && !positive(u.installmentPrice)) return 'กรอกราคาผ่อน BESTCHOICE ก่อน';
   return null;
-}
-
-export type UnitState = 'todo' | 'done' | 'reject';
-
-export function unitState(u: ReceivingUnitForm): UnitState {
-  if (u.status === '' || unitHint(u)) return 'todo';
-  return u.status === 'PASS' ? 'done' : 'reject';
-}
-
-/** Hint for a whole screen — an accessory group shares its price and reject reason. */
-export function screenHint(units: ReceivingUnitForm[], s: ReceivingScreen): string | null {
-  for (const idx of screenIndices(s)) {
-    const hint = unitHint(units[idx]);
-    if (hint) return hint;
-  }
-  return null;
-}
-
-export function screenState(units: ReceivingUnitForm[], s: ReceivingScreen): UnitState {
-  const states = screenIndices(s).map((i) => unitState(units[i]));
-  if (states.some((x) => x === 'todo')) return 'todo';
-  return states.every((x) => x === 'reject') ? 'reject' : 'done';
 }
 
 /** Accessory group: the first `received` pieces pass, the rest fail with the group's reason. */
@@ -120,27 +130,6 @@ export function setGroupField<K extends keyof ReceivingUnitForm>(
   return next;
 }
 
-/** A device whose prices are still blank takes the prices keyed in on an earlier device of its line. */
-export function withPriceDefaults(units: ReceivingUnitForm[], idx: number): ReceivingUnitForm[] {
-  const u = units[idx];
-  if (!u || (u.sellingPrice.trim() && u.installmentPrice.trim())) return units;
-  const key = unitGroupKey(u);
-  for (let j = idx - 1; j >= 0; j--) {
-    const prev = units[j];
-    if (unitGroupKey(prev) !== key) continue;
-    if ((prev.deviceOrigin || '') !== (u.deviceOrigin || '')) continue;
-    if (!prev.sellingPrice.trim() && !prev.installmentPrice.trim()) continue;
-    const next = [...units];
-    next[idx] = {
-      ...u,
-      sellingPrice: u.sellingPrice.trim() ? u.sellingPrice : prev.sellingPrice,
-      installmentPrice: u.installmentPrice.trim() ? u.installmentPrice : prev.installmentPrice,
-    };
-    return next;
-  }
-  return units;
-}
-
 export interface ReceivingBlocker {
   idx: number;
   message: string;
@@ -157,46 +146,9 @@ export function receivingBlockers(units: ReceivingUnitForm[]): ReceivingBlocker[
   return out.sort((a, b) => a.idx - b.idx);
 }
 
-/**
- * Used phone that passed but whose six angles are not all shot yet — it lands in the
- * "รอถ่ายรูป" queue instead of going on sale. Soft by design (owner 2026-09-07): the next
- * button never blocks on photos, the hint just says where the unit will end up.
- */
-export const needsPhotoQueue = (u: ReceivingUnitForm): boolean =>
-  isUsedUnit(u) && u.status === 'PASS' && !anglesComplete(u.anglePhotos);
-
-/** "ถ่ายแล้ว n/6" for a used unit; null for anything without the six-angle panel. */
-export function photoProgress(u: ReceivingUnitForm): { shot: number; total: number } | null {
-  if (!isUsedUnit(u)) return null;
-  return { shot: anglesShot(u.anglePhotos), total: 6 };
-}
-
-/** Where the passed units go: straight to the shelf, or the photo queue first. */
-export function photoTally(units: ReceivingUnitForm[]): { readyForSale: number; pendingPhotos: number } {
-  let readyForSale = 0;
-  let pendingPhotos = 0;
-  units.forEach((u) => {
-    if (unitState(u) !== 'done') return;
-    if (needsPhotoQueue(u)) pendingPhotos += 1;
-    else readyForSale += 1;
-  });
-  return { readyForSale, pendingPhotos };
-}
-
-export function tally(units: ReceivingUnitForm[]): { passed: number; rejected: number; pending: number } {
-  let passed = 0;
-  let rejected = 0;
-  units.forEach((u) => {
-    const st = unitState(u);
-    if (st === 'done') passed += 1;
-    else if (st === 'reject') rejected += 1;
-  });
-  return { passed, rejected, pending: units.length - passed - rejected };
-}
-
 const looksLikeCode = (s: string) => s !== '' && /^[A-Za-z0-9-]+$/.test(s);
 
-/** Title + subtitle of a unit's screen, from the PO line / wizard row it came from. */
+/** Title + subtitle of a unit's row, from the PO line / wizard row it came from. */
 export function unitTitle(u: ReceivingUnitForm): { title: string; subtitle: string } {
   const base = u.label.replace(/ #\d+$/, '');
   if (isAccessoryUnit(u)) {

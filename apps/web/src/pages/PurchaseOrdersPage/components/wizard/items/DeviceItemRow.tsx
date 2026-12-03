@@ -3,18 +3,20 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { getModelInfo } from '@/data/productCatalog';
 import { cn } from '@/lib/utils';
 import type { ItemForm } from '../../../types';
-import { ActionsCell, CompactSelect, MoneyCells, cellCls, selectCls } from './RowChrome';
+import { ActionsCell, CompactSelect, MoneyCells, cellCls, selectCls, type VatState } from './RowChrome';
 
 interface DeviceItemRowProps {
   item: ItemForm;
   idx: number;
+  /** VAT state of the picked supplier — drives the row's VAT cell. */
+  vat: VatState;
   onChange: (field: string, value: string) => void;
   onDuplicate: () => void;
   onRemove: () => void;
 }
 
-/** One phone/tablet line of the items table: # | รุ่น | สภาพ | ความจุ | สี | จำนวน | ราคา | รวม | ⧉ × */
-export function DeviceItemRow({ item, idx, onChange, onDuplicate, onRemove }: DeviceItemRowProps) {
+/** One phone/tablet line of the items table: # | รุ่น | สภาพ | ความจุ | สี | จำนวน | ราคา | VAT | รวม | ⧉ × */
+export function DeviceItemRow({ item, idx, vat, onChange, onDuplicate, onRemove }: DeviceItemRowProps) {
   const info = item.brand && item.model ? getModelInfo(item.brand, item.model) : undefined;
   const isTablet = item.category === 'TABLET';
 
@@ -71,6 +73,7 @@ export function DeviceItemRow({ item, idx, onChange, onDuplicate, onRemove }: De
       <MoneyCells
         quantity={item.quantity}
         unitPrice={item.unitPrice}
+        vat={vat}
         onQuantity={(v) => onChange('quantity', v)}
         onUnitPrice={(v) => onChange('unitPrice', v)}
       />

@@ -46,7 +46,12 @@ import { loadVatRateDecimal } from '../../../utils/vat-rate.util';
 import { generateGRNumber, generatePONumber } from '../../../utils/sequence.util';
 import { syncPriceRowsFromColumns } from '../../../utils/product-price-sync.util';
 import { anglesComplete, pickAnglePhotos } from '../../quality-control/photo-angles.util';
-import { fillFinancePriceFromTemplate, resolveHasWarranty, templateKeyOf } from '../../../utils/product-finance-price.util';
+import {
+  fillFinancePriceFromTemplate,
+  resolveHasWarranty,
+  syncFinancePriceRow,
+  templateKeyOf,
+} from '../../../utils/product-finance-price.util';
 import { autofillProductPriceFromTemplate } from '../../../utils/product-price-autofill.util';
 
 /** Journal dependencies handed in by the PurchaseOrdersService facade (Nest-managed). */
@@ -363,9 +368,17 @@ export class PoReceivingService {
         }
 
         // สเปค 2026-11-19 ข้อ 3.2: ราคาขาย GFIN เป็นขั้นของตัวเอง — เติมแม้กรอกราคาขายตอนรับมาแล้ว
+        // 2026-12-03 (ตรวจรับเป็นตาราง): หน้าจอแสดงราคา GFIN จากราคากลางให้แก้ได้ — กรอกมา (> 0) = ใช้ค่าที่กรอก
+        // ไม่กรอก = เติมจากราคากลางตามเดิม
         // fail-soft เหมือนตัวเติมราคา แต่ปล่อย P2002/P2034 ขึ้นไปให้ retry loop ของ goodsReceiving()
         try {
-          await fillFinancePriceFromTemplate(tx, product.id, templateKeyOf(product));
+          if (item.financePrice !== undefined && item.financePrice > 0) {
+            const financePrice = new Prisma.Decimal(item.financePrice);
+            await tx.product.update({ where: { id: product.id }, data: { financePrice } });
+            await syncFinancePriceRow(tx, product.id, financePrice);
+          } else {
+            await fillFinancePriceFromTemplate(tx, product.id, templateKeyOf(product));
+          }
         } catch (e) {
           const code = (e as { code?: string })?.code;
           if (code === 'P2002' || code === 'P2034') throw e;
@@ -418,6 +431,8 @@ export class PoReceivingService {
             status: 'REJECT',
             rejectReason: item.rejectReason,
             defectReason: item.defectReason ?? null,
+            // 2026-12-03: เครื่องไม่ผ่านเก็บผลตรวจรายข้อ (ข้อที่ติ๊กว่าไม่ผ่าน) ไว้เป็นหลักฐานคืนผู้ขาย
+            checklistResults: item.checklistResults ? (item.checklistResults as unknown as Prisma.InputJsonValue) : undefined,
           },
         });
 
@@ -853,6 +868,7 @@ export class PoReceivingService {
               checklistResults: line.checklistResults,
               sellingPrice: line.sellingPrice,
               installmentPrice: line.installmentPrice,
+              financePrice: line.financePrice,
               anglePhotos: line.anglePhotos,
             }));
 

@@ -1,6 +1,6 @@
 import { directReceivePaymentErrors } from './direct-receive.util';
 import { describe, it, expect } from 'vitest';
-import { lineToUnits, buildDirectReceivePayload } from './direct-receive.util';
+import { lineToUnits, buildDirectReceivePayload, reseedUnits } from './direct-receive.util';
 import type { ItemForm, PoFormState, ReceivingUnitForm } from './types';
 
 const blank: ItemForm = {
@@ -25,6 +25,40 @@ describe('lineToUnits — one table row → quantity units for ตรวจร�
     // a phone waits for an explicit ผ่าน/ไม่ผ่าน on its own screen; an accessory line starts counted as received
     expect(units[0]).toMatchObject({ brand: 'Apple', model: 'iPhone 17 Pro', storage: '256GB', status: '', imeiSerial: '', installmentPrice: '', photos: [] });
     expect(units[2]).toMatchObject({ category: 'ACCESSORY', status: 'PASS' });
+  });
+});
+
+describe('reseedUnits — กลับไปแก้รายการแล้วกดถัดไป ผลตรวจเดิมไม่หาย', () => {
+  const inspected = (items: ItemForm[]) =>
+    items.flatMap(lineToUnits).map((u, i) => ({ ...u, imeiSerial: `IMEI-${i + 1}`, status: 'PASS' as const }));
+
+  it('ไม่มีผลตรวจเดิม = เครื่องเปล่าตามรายการ', () => {
+    const fresh = [phone].flatMap(lineToUnits);
+    expect(reseedUnits(fresh, [])).toBe(fresh);
+  });
+
+  it('เพิ่มจำนวน = เครื่องเดิมคงผลตรวจ + เครื่องใหม่เปล่า · ราคาทุนใช้ของรายการล่าสุด', () => {
+    const before = inspected([phone]);
+    const after = reseedUnits([{ ...phone, quantity: '3', unitPrice: '41900' }].flatMap(lineToUnits), before);
+    expect(after.map((u) => `${u.imeiSerial || '-'} · ${u.status || '-'} · ฿${u.costPrice}`)).toEqual([
+      'IMEI-1 · PASS · ฿41900',
+      'IMEI-2 · PASS · ฿41900',
+      '- · - · ฿41900',
+    ]);
+  });
+
+  it('ลดจำนวน = ตัดเครื่องท้ายออก · สินค้าอื่นไม่ปนกัน · ลบรายการ = เครื่องนั้นหายไป', () => {
+    const before = inspected([phone, film]);
+    const after = reseedUnits([{ ...phone, quantity: '1' }].flatMap(lineToUnits), before);
+    expect(after.map((u) => u.imeiSerial)).toEqual(['IMEI-1']);
+    const swapped = reseedUnits([film, phone].flatMap(lineToUnits), before);
+    expect(swapped.map((u) => u.imeiSerial)).toEqual(['IMEI-3', 'IMEI-1', 'IMEI-2']);
+  });
+
+  it('เปลี่ยนสี/ความจุ = สินค้าคนละตัว เริ่มตรวจใหม่', () => {
+    const before = inspected([phone]);
+    const after = reseedUnits([{ ...phone, storage: '512GB' }].flatMap(lineToUnits), before);
+    expect(after.every((u) => u.imeiSerial === '' && u.status === '')).toBe(true);
   });
 });
 

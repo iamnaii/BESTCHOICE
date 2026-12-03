@@ -1,9 +1,21 @@
 import { NumberInput } from '@/components/ui/NumberInput';
 import { NativeSelect } from '@/components/ui/native-select';
-import { Copy, X } from '@/lib/icons';
+import { Copy, Minus, X } from '@/lib/icons';
 import { cn } from '@/lib/utils';
 import { formatNumberDecimal } from '@/utils/formatters';
+import { vatOf } from '../../../poTotals';
 import { QtyStepper } from './QtyStepper';
+
+/**
+ * Whether the picked supplier charges VAT — decided by the supplier above the table,
+ * never toggled per row (owner 2026-12-03 แบบ ก). UNKNOWN = no supplier picked yet.
+ */
+export type VatState = 'VAT' | 'NO_VAT' | 'UNKNOWN';
+
+export function toVatState(supplierHasVat: boolean | null | undefined): VatState {
+  if (supplierHasVat == null) return 'UNKNOWN';
+  return supplierHasVat ? 'VAT' : 'NO_VAT';
+}
 
 /*
  * Shared table cells so device and accessory rows share the same columns.
@@ -71,19 +83,26 @@ export function CompactSelect({
   );
 }
 
-/** จำนวน · ราคา/ชิ้น · รวม — the three money columns, identical for every row type. */
+/**
+ * จำนวน · ราคา/ชิ้น · VAT · รวม — the money columns, identical for every row type.
+ * The price is entered before VAT; the row's VAT is that line × 7% (rounded per row, so the
+ * rows can differ from the footer by a satang — the footer is the figure that gets booked).
+ */
 export function MoneyCells({
   quantity,
   unitPrice,
+  vat,
   onQuantity,
   onUnitPrice,
 }: {
   quantity: string;
   unitPrice: string;
+  vat: VatState;
   onQuantity: (v: string) => void;
   onUnitPrice: (v: string) => void;
 }) {
-  const total = (Number(quantity) || 0) * (Number(unitPrice) || 0);
+  const beforeVat = (Number(quantity) || 0) * (Number(unitPrice) || 0);
+  const rowVat = vat === 'VAT' ? vatOf(beforeVat) : 0;
   return (
     <>
       <td className={cellCls}>
@@ -104,10 +123,34 @@ export function MoneyCells({
           />
         </span>
       </td>
+      <td className={cn(cellCls, 'text-right')} data-testid="row-vat">
+        <RowVat vat={vat} amount={rowVat} />
+      </td>
       <td className={cn(cellCls, 'text-right')}>
-        <span className="font-mono text-sm font-semibold tabular-nums text-foreground">{formatNumberDecimal(total, 2)}</span>
+        <span className="font-mono text-sm font-semibold tabular-nums text-foreground">{formatNumberDecimal(beforeVat + rowVat, 2)}</span>
       </td>
     </>
+  );
+}
+
+/** The VAT cell: the amount when the supplier charges VAT, "ไม่คิด" when not — never colour alone. */
+function RowVat({ vat, amount }: { vat: VatState; amount: number }) {
+  if (vat === 'VAT') {
+    return <span className="font-mono text-sm tabular-nums text-primary">+{formatNumberDecimal(amount, 2)}</span>;
+  }
+  if (vat === 'NO_VAT') {
+    return (
+      <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs leading-snug text-muted-foreground">
+        <Minus className="size-3.5" aria-hidden="true" />
+        ไม่คิด
+      </span>
+    );
+  }
+  return (
+    <span className="text-sm text-muted-foreground">
+      <span aria-hidden="true">—</span>
+      <span className="sr-only">รอเลือกผู้ขาย</span>
+    </span>
   );
 }
 

@@ -327,6 +327,12 @@ export class GoodsReceivingItemDto {
   @Min(0)
   installmentPrice?: number;
 
+  /** ราคาผ่อน GFIN → Product.financePrice (2026-12-03 ตรวจรับเป็นตาราง — ว่าง = เติมจากราคากลางตามเดิม) */
+  @IsNumber()
+  @IsOptional()
+  @Min(0)
+  financePrice?: number;
+
   /** รูป 6 มุม (มือสองเท่านั้น — หมวดอื่นถูกละเลย) */
   @IsOptional()
   @ValidateNested()
@@ -394,6 +400,7 @@ export class DirectReceiveItemDto {
   checklistResults?: ChecklistResultDto[];
   @IsNumber() @IsOptional() @Min(0) sellingPrice?: number;
   @IsNumber() @IsOptional() @Min(0) installmentPrice?: number;
+  @IsNumber() @IsOptional() @Min(0) financePrice?: number;
   @IsOptional() @ValidateNested() @Type(() => AnglePhotosDto) anglePhotos?: AnglePhotosDto;
 }
 

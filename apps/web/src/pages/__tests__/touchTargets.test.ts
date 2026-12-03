@@ -36,7 +36,6 @@ describe.each<[string, string | RegExp, { keepsBox?: boolean; desktopOnlyBox?: b
   ['UsersPage/UserDetailPage.tsx', 'กลับไปรายการผู้ใช้', { growsDown: true }],
   ['other-income/OtherIncomeEntryPage.tsx', 'กลับไปหน้ารายการ', { keepsBox: true }],
   ['assets/AssetEntryPage.tsx', 'กลับไปหน้ารายการ', { keepsBox: true }],
-  ['InspectionDetailPage.tsx', /\/>\s*กลับ\s*</, { keepsBox: true }],
   ['ExpenseFavoritesPage.tsx', /\/>\s*กลับ\s*</, {}],
   ['PurchaseOrdersPage/GoodsReceiptPrintPage.tsx', /\/>\s*กลับ\s*</, {}],
   // Text links / small buttons

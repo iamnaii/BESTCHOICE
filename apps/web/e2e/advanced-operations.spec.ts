@@ -5,10 +5,10 @@ import { gotoWithRetry } from './helpers/navigation';
 /**
  * Advanced Operations E2E Tests (P2 Priority)
  *
- * Covers: Inspections, Exchange, Repossession, Reports Export,
+ * Covers: Inspections (old-link redirect), Exchange, Repossession, Reports Export,
  * and Phase 6 pages (Trade-In, Promotions, Tax Reports, Commissions).
  *
- * Note: Basic smoke tests for /exchange, /repossessions, /inspections already
+ * Note: Basic smoke tests for /exchange, /repossessions already
  * exist in page-smoke.spec.ts. Role access for /exchange, /repossessions,
  * /financial-audit already exists in role-access.spec.ts. Reports are covered
  * in reports-notifications.spec.ts. This file adds content assertions and
@@ -16,12 +16,12 @@ import { gotoWithRetry } from './helpers/navigation';
  */
 
 test.describe('Advanced Operations', () => {
-  // ─── Inspection ───────────────────────────────────────────────────
-  test('BRANCH_MANAGER can access inspections page', async ({ page }) => {
+  // ─── Inspection (หน้าเก่าถูกถอด 2026-12-03 — เหลือ redirect ไป /stock) ─────
+  test('old /inspections link redirects to the stock page', async ({ page }) => {
     await loginAsRole(page, 'BRANCH_MANAGER');
     await gotoWithRetry(page, '/inspections');
-    await page.waitForTimeout(2000);
-    expect(page.url()).toContain('/inspections');
+    await page.waitForURL(/\/stock(\?|$)/, { timeout: 15000 });
+    expect(new URL(page.url()).pathname).toBe('/stock');
   });
 
   // ─── Repossession ─────────────────────────────────────────────────

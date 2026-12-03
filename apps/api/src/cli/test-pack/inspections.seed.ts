@@ -4,7 +4,9 @@ import type { CleanupStat, DomainSeeder, PlanRow, SeedContext, SeedStat } from '
 export const inspectionsSeeder: DomainSeeder = {
   key: 'inspections',
   label: 'ใบตรวจสภาพเครื่อง',
-  routes: ['/inspections', '/inspections/:id'],
+  // หน้า /inspections ถูกถอดแล้ว (2026-12-03 — เหลือ redirect ไป /stock) และไม่มีหน้าจออื่นแสดงใบตรวจที่ seed
+  // (ไม่ได้ตั้ง Product.inspectionId) — คงโดเมนไว้ให้ cleanup ล้างใบทดสอบเดิมได้ แต่ไม่มีหน้าให้ไล่ทดสอบ
+  routes: [],
   markerDoc: `Inspection.notes ขึ้นต้นด้วย "${TEST_NOTE_MARKER}"`,
 
   async plan(ctx: SeedContext): Promise<PlanRow[]> {

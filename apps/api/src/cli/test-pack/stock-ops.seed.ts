@@ -32,7 +32,6 @@ export const stockOpsSeeder: DomainSeeder = {
     '/stock/count',
     '/stock/adjustments',
     '/stock/alerts',
-    '/stock/workflow',
     '/inventory',
   ],
   markerDoc: `StockCount.countNumber ขึ้นต้น "${COUNT_NO_PREFIX}" · StockTransfer/StockAdjustment.notes ขึ้นต้นด้วย "${TEST_NOTE_MARKER}" · ReorderPoint/StockAlert.model = "${ALERT_MODEL}" (ค่าตรงตัว)`,

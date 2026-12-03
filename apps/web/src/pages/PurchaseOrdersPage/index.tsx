@@ -19,7 +19,7 @@ import type { AccessorySku } from './po-catalog.util';
 import { statusLabels, paymentStatusLabels } from './constants';
 import { POListTab } from './components/POListTab';
 import { AccountsPayableTab } from './components/AccountsPayableTab';
-import { PurchaseModal } from './components/PurchaseModal';
+import { PurchasePage } from './components/PurchasePage';
 import { PODetailModal } from './components/PODetailModal';
 import { SupplierPaymentDialog, VoidSupplierPaymentDialog } from './components/SupplierPaymentDialog';
 import TaxInvoiceDialog from './components/TaxInvoiceDialog';
@@ -112,6 +112,41 @@ function PurchaseOrdersWorkspace() {
     if (draftBranch && draftBranch !== openedBranch.current) { openCreate(true); openedBranch.current = draftBranch; }
     if (!draftBranch) openedBranch.current = '';
   }, [draftBranch, openCreate]);
+
+  // ซื้อสินค้าเป็นหน้าเต็ม (คำสั่งเจ้าของ 3/12) อยู่ที่ ?purchase=new — ปุ่มย้อนกลับของเบราว์เซอร์ปิดหน้าซื้อสินค้า
+  // แล้วกลับรายการใบสั่งซื้อ · ลิงก์ตรงเปิดหน้าซื้อสินค้าได้ (เฉพาะคนที่สร้างได้) · สองทิศจับเฉพาะตอนค่าเปลี่ยนจริง ไม่วนกันเอง
+  const purchaseParam = params.get('purchase') === 'new';
+  const prevPurchaseParam = useRef(false);
+  useEffect(() => {
+    const was = prevPurchaseParam.current;
+    prevPurchaseParam.current = purchaseParam;
+    if (was === purchaseParam) return;
+    if (purchaseParam && !data.isCreateModalOpen && canManagePO) openCreate(true);
+    else if (!purchaseParam && data.isCreateModalOpen) openCreate(false);
+  }, [purchaseParam, data.isCreateModalOpen, canManagePO, openCreate]);
+  const prevCreateOpen = useRef(data.isCreateModalOpen);
+  useEffect(() => {
+    const was = prevCreateOpen.current;
+    prevCreateOpen.current = data.isCreateModalOpen;
+    if (was === data.isCreateModalOpen) return;
+    window.scrollTo({ top: 0 });
+    // เปิด = เพิ่มประวัติหนึ่งขั้น (ย้อนกลับได้) · ปิดด้วยปุ่ม/บันทึกสำเร็จ = แทนที่ ไม่ทิ้งประวัติหน้าซื้อสินค้าค้าง
+    if (data.isCreateModalOpen && !purchaseParam)
+      setParams((previous) => {
+        const next = new URLSearchParams(previous);
+        next.set('purchase', 'new');
+        return next;
+      });
+    else if (!data.isCreateModalOpen && purchaseParam)
+      setParams(
+        (previous) => {
+          const next = new URLSearchParams(previous);
+          next.delete('purchase');
+          return next;
+        },
+        { replace: true },
+      );
+  }, [data.isCreateModalOpen, purchaseParam, setParams]);
   const poForm = usePOForm({
     accessBranchId: draftBranch ?? undefined,
     createMutation: data.createMutation,
@@ -192,162 +227,167 @@ function PurchaseOrdersWorkspace() {
 
   return (
     <div>
-      <PageHeader
-        title="ใบสั่งซื้อ (PO)"
-        subtitle={readOnly ? 'ดูอย่างเดียว — สร้าง รับสินค้า และจ่ายเงินทำโดยเจ้าของกิจการหรือผู้จัดการสาขา' : 'จัดการการสั่งซื้อสินค้า'}
-        action={
-          <div className="flex gap-2">
-            {/* /purchase-orders/qc เป็น route ของ OWNER/BM เท่านั้น — role ดูอย่างเดียวกดแล้วจะโดนเด้ง "ไม่มีสิทธิ์" */}
-            {canManagePO && (data.summary?.waitingQc ?? 0) > 0 && (
-              <Link
-                to="/purchase-orders/qc"
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-input rounded-lg hover:bg-muted transition-colors"
-              >
-                <Camera className="size-4" />
-                รอถ่ายรูป {data.summary?.waitingQc}
-              </Link>
-            )}
-            {data.pos.length > 0 && (
-              <button data-ui-control="button"
-                onClick={async () => {
-                  try {
-                    await exportToExcel({
-                      columns: [
-                        { header: 'เลข PO', key: 'poNumber', width: 15 },
-                        { header: 'ผู้จัดจำหน่าย', key: 'supplier', width: 20 },
-                        { header: 'วันที่สั่ง', key: 'orderDate', width: 15 },
-                        { header: 'ยอดรวม', key: 'totalAmount', width: 15 },
-                        { header: 'สถานะ', key: 'status', width: 15 },
-                        { header: 'สถานะชำระเงิน', key: 'paymentStatus', width: 15 },
-                      ],
-                      data: data.pos.map((po) => ({
-                        poNumber: po.poNumber,
-                        supplier: po.supplier.name,
-                        orderDate: formatDateShort(po.orderDate),
-                        totalAmount: Number(po.netAmount).toLocaleString(),
-                        status: statusLabels[po.status] || po.status,
-                        paymentStatus: paymentStatusLabels[po.paymentStatus] || po.paymentStatus,
-                      })),
-                      sheetName: 'ใบสั่งซื้อ',
-                      filename: `purchase_orders_${new Date().toISOString().slice(0, 10)}.xlsx`,
-                    });
-                    toast.success('ส่งออก Excel สำเร็จ');
-                  } catch {
-                    toast.error('ไม่สามารถส่งออก Excel ได้');
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-input rounded-lg hover:bg-muted transition-colors"
-              >
-                <Download className="size-4" />
-                ส่งออก Excel
-              </button>
-            )}
-            {/* One entry for both ways in (owner 2026-09-06): the wizard asks "ของถึงแล้วหรือยัง" on step 1 */}
-            {canManagePO && (
-              <button data-ui-control="button"
-                onClick={() => data.setIsCreateModalOpen(true)}
-                className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors"
-              >
-                <Plus className="inline size-4 align-text-bottom" aria-hidden="true" />{' '}ซื้อสินค้า
-              </button>
-            )}
-          </div>
-        }
-      />
-
-      <PurchasingSummaryStrip summary={data.summary} onCardClick={onSummaryCardClick} readOnly={readOnly} />
-
-      {/* Tabs */}
-      <div className="flex max-w-full min-w-0 overflow-x-auto overflow-y-hidden gap-1 mb-5 border-b border-border/60">
-        <button data-ui-control="button"
-          onClick={() => data.setActiveTab('list')}
-          className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors focus-visible:ring-inset focus-visible:ring-offset-0 ${data.activeTab === 'list' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-        >
-          รายการ PO
-        </button>
-        <button data-ui-control="button"
-          onClick={() => data.setActiveTab('payable')}
-          className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors focus-visible:ring-inset focus-visible:ring-offset-0 ${data.activeTab === 'payable' ? 'border-destructive text-destructive' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-        >
-          ยอดค้างชำระ ( ผู้จัดจำหน่าย )
-          {ledger.data && Number(ledger.data.totals.closing) > 0 && (
-            <span className="ml-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-destructive/10 text-destructive dark:bg-destructive/15">
-              {(Number(ledger.data.totals.closing) || 0).toLocaleString()}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {data.activeTab === 'list' ? (
-        <POListTab
-          statusFilter={data.statusFilter}
-          setStatusFilter={data.setStatusFilterAndResetOverdue}
-          pos={data.pos}
-          isLoading={data.isLoading}
-          openDetailModal={data.openDetailModal}
-          openReceiveModal={data.openReceiveModal}
-          openPaymentModal={data.openPaymentModal}
-          approveMutation={data.approveMutation}
-          orderMutation={data.orderMutation}
-          rejectPOMutation={data.rejectPOMutation}
-          cancelMutation={data.cancelMutation}
-          onCancelPO={data.openCancelDialog}
-          setConfirmDialog={data.setConfirmDialog}
+      {data.isCreateModalOpen ? (
+        <PurchasePage
+          isOpen
+          onClose={() => data.setIsCreateModalOpen(false)}
+          confirmClose={(message, proceed) => data.setConfirmDialog({ open: true, message, action: proceed })}
+          form={poForm.form}
+          setForm={poForm.setForm}
+          items={poForm.items}
+          removeItem={poForm.removeItem}
+          duplicateItem={poForm.duplicateItem}
+          updateItem={poForm.updateItem}
+          toggleModel={poForm.toggleModel}
+          addCatalogItem={poForm.addCatalogItem}
+          addAccessoryItem={poForm.addAccessoryItem}
+          addExistingAccessoryItem={poForm.addExistingAccessoryItem}
+          searchAccessorySkus={searchAccessorySkus}
           suppliers={data.suppliers}
-          overdueOnly={data.overdueOnly}
-          setOverdueOnly={data.setOverdueOnly}
-          readOnly={readOnly}
-          canApprove={canApprovePO}
+          suppliersLoading={data.suppliersLoading}
+          suppliersError={data.suppliersError}
+          selectedSupplier={poForm.selectedSupplier}
+          onSupplierSelect={onSupplierSelect}
+          supplierHasVat={poForm.supplierHasVat}
+          subtotal={poForm.subtotal}
+          createMutation={data.createMutation}
+          handleCreate={poForm.handleCreate}
+          attachmentUrl={poForm.attachmentUrl}
+          setAttachmentUrl={poForm.setAttachmentUrl}
+          formAttachments={poForm.formAttachments}
+          setFormAttachments={poForm.setFormAttachments}
+          wizard={wizard}
+          totals={totals}
+          directReceiveMutation={data.directReceiveMutation}
         />
       ) : (
-        <AccountsPayableTab
-          ledger={ledger.data}
-          isLoading={ledger.isLoading}
-          month={ledgerMonth}
-          setMonth={(m) => {
-            setLedgerMonth(m);
-            setLedgerSupplierId(null);
-          }}
-          selectedSupplierId={ledgerSupplierId}
-          onSelectSupplier={setLedgerSupplierId}
-          movements={ledgerMovements.data}
-          movementsLoading={ledgerMovements.isLoading}
-          onOpenPo={openPoFromLedger}
-          readOnly={readOnly}
-        />
-      )}
+        <>
+          <PageHeader
+            title="ใบสั่งซื้อ (PO)"
+            subtitle={readOnly ? 'ดูอย่างเดียว — สร้าง รับสินค้า และจ่ายเงินทำโดยเจ้าของกิจการหรือผู้จัดการสาขา' : 'จัดการการสั่งซื้อสินค้า'}
+            action={
+              <div className="flex gap-2">
+                {/* /purchase-orders/qc เป็น route ของ OWNER/BM เท่านั้น — role ดูอย่างเดียวกดแล้วจะโดนเด้ง "ไม่มีสิทธิ์" */}
+                {canManagePO && (data.summary?.waitingQc ?? 0) > 0 && (
+                  <Link
+                    to="/purchase-orders/qc"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-input rounded-lg hover:bg-muted transition-colors"
+                  >
+                    <Camera className="size-4" />
+                    รอถ่ายรูป {data.summary?.waitingQc}
+                  </Link>
+                )}
+                {data.pos.length > 0 && (
+                  <button data-ui-control="button"
+                    onClick={async () => {
+                      try {
+                        await exportToExcel({
+                          columns: [
+                            { header: 'เลข PO', key: 'poNumber', width: 15 },
+                            { header: 'ผู้จัดจำหน่าย', key: 'supplier', width: 20 },
+                            { header: 'วันที่สั่ง', key: 'orderDate', width: 15 },
+                            { header: 'ยอดรวม', key: 'totalAmount', width: 15 },
+                            { header: 'สถานะ', key: 'status', width: 15 },
+                            { header: 'สถานะชำระเงิน', key: 'paymentStatus', width: 15 },
+                          ],
+                          data: data.pos.map((po) => ({
+                            poNumber: po.poNumber,
+                            supplier: po.supplier.name,
+                            orderDate: formatDateShort(po.orderDate),
+                            totalAmount: Number(po.netAmount).toLocaleString(),
+                            status: statusLabels[po.status] || po.status,
+                            paymentStatus: paymentStatusLabels[po.paymentStatus] || po.paymentStatus,
+                          })),
+                          sheetName: 'ใบสั่งซื้อ',
+                          filename: `purchase_orders_${new Date().toISOString().slice(0, 10)}.xlsx`,
+                        });
+                        toast.success('ส่งออก Excel สำเร็จ');
+                      } catch {
+                        toast.error('ไม่สามารถส่งออก Excel ได้');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-input rounded-lg hover:bg-muted transition-colors"
+                  >
+                    <Download className="size-4" />
+                    ส่งออก Excel
+                  </button>
+                )}
+                {/* One entry for both ways in (owner 2026-09-06): the wizard asks "ของถึงแล้วหรือยัง" on step 1 */}
+                {canManagePO && (
+                  <button data-ui-control="button"
+                    onClick={() => data.setIsCreateModalOpen(true)}
+                    className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors"
+                  >
+                    <Plus className="inline size-4 align-text-bottom" aria-hidden="true" />{' '}ซื้อสินค้า
+                  </button>
+                )}
+              </div>
+            }
+          />
 
-      <PurchaseModal
-        isOpen={data.isCreateModalOpen}
-        onClose={() => data.setIsCreateModalOpen(false)}
-        form={poForm.form}
-        setForm={poForm.setForm}
-        items={poForm.items}
-        removeItem={poForm.removeItem}
-        duplicateItem={poForm.duplicateItem}
-        updateItem={poForm.updateItem}
-        toggleModel={poForm.toggleModel}
-        addCatalogItem={poForm.addCatalogItem}
-        addAccessoryItem={poForm.addAccessoryItem}
-        addExistingAccessoryItem={poForm.addExistingAccessoryItem}
-        searchAccessorySkus={searchAccessorySkus}
-        suppliers={data.suppliers}
-        suppliersLoading={data.suppliersLoading}
-        suppliersError={data.suppliersError}
-        selectedSupplier={poForm.selectedSupplier}
-        onSupplierSelect={onSupplierSelect}
-        supplierHasVat={poForm.supplierHasVat}
-        subtotal={poForm.subtotal}
-        createMutation={data.createMutation}
-        handleCreate={poForm.handleCreate}
-        attachmentUrl={poForm.attachmentUrl}
-        setAttachmentUrl={poForm.setAttachmentUrl}
-        formAttachments={poForm.formAttachments}
-        setFormAttachments={poForm.setFormAttachments}
-        wizard={wizard}
-        totals={totals}
-        directReceiveMutation={data.directReceiveMutation}
-      />
+          <PurchasingSummaryStrip summary={data.summary} onCardClick={onSummaryCardClick} readOnly={readOnly} />
+
+          {/* Tabs */}
+          <div className="flex max-w-full min-w-0 overflow-x-auto overflow-y-hidden gap-1 mb-5 border-b border-border/60">
+            <button data-ui-control="button"
+              onClick={() => data.setActiveTab('list')}
+              className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors focus-visible:ring-inset focus-visible:ring-offset-0 ${data.activeTab === 'list' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            >
+              รายการ PO
+            </button>
+            <button data-ui-control="button"
+              onClick={() => data.setActiveTab('payable')}
+              className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors focus-visible:ring-inset focus-visible:ring-offset-0 ${data.activeTab === 'payable' ? 'border-destructive text-destructive' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            >
+              ยอดค้างชำระ ( ผู้จัดจำหน่าย )
+              {ledger.data && Number(ledger.data.totals.closing) > 0 && (
+                <span className="ml-1.5 px-2 py-0.5 rounded-full text-xs font-semibold bg-destructive/10 text-destructive dark:bg-destructive/15">
+                  {(Number(ledger.data.totals.closing) || 0).toLocaleString()}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {data.activeTab === 'list' ? (
+            <POListTab
+              statusFilter={data.statusFilter}
+              setStatusFilter={data.setStatusFilterAndResetOverdue}
+              pos={data.pos}
+              isLoading={data.isLoading}
+              openDetailModal={data.openDetailModal}
+              openReceiveModal={data.openReceiveModal}
+              openPaymentModal={data.openPaymentModal}
+              approveMutation={data.approveMutation}
+              orderMutation={data.orderMutation}
+              rejectPOMutation={data.rejectPOMutation}
+              cancelMutation={data.cancelMutation}
+              onCancelPO={data.openCancelDialog}
+              setConfirmDialog={data.setConfirmDialog}
+              suppliers={data.suppliers}
+              overdueOnly={data.overdueOnly}
+              setOverdueOnly={data.setOverdueOnly}
+              readOnly={readOnly}
+              canApprove={canApprovePO}
+            />
+      ) : (
+            <AccountsPayableTab
+              ledger={ledger.data}
+              isLoading={ledger.isLoading}
+              month={ledgerMonth}
+              setMonth={(m) => {
+                setLedgerMonth(m);
+                setLedgerSupplierId(null);
+              }}
+              selectedSupplierId={ledgerSupplierId}
+              onSelectSupplier={setLedgerSupplierId}
+              movements={ledgerMovements.data}
+              movementsLoading={ledgerMovements.isLoading}
+              onOpenPo={openPoFromLedger}
+              readOnly={readOnly}
+            />
+          )}
+        </>
+      )}
 
       {linkedPoId && linkedPO.isError && <div role="alert" className="flex items-center gap-2 py-3 text-sm">
         โหลดใบสั่งซื้อไม่ได้ <button className="min-h-11 text-primary" onClick={() => linkedPO.refetch()}>ลองใหม่</button>

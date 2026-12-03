@@ -16,8 +16,8 @@ vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), succe
 /** ข3 — ช่องเอกสารจากผู้จัดจำหน่ายต้องถูกส่งไปกับคำขอรับสินค้าตามใบสั่งซื้อจริง (ไม่ใช่แค่โชว์บนจอ) */
 const unit: ReceivingUnitForm = {
   poItemId: 'line-1', label: 'เคส #1', category: 'ACCESSORY', imeiSerial: '', serialNumber: '',
-  status: 'PASS', rejectReason: '', defectReason: '', batteryHealth: '', warrantyExpired: false,
-  warrantyExpireDate: '', hasBox: true, checklist: [], sellingPrice: '', installmentPrice: '',
+  status: 'PASS', rejectReason: '', defectReason: '', failedItems: [], batteryHealth: '', warrantyExpired: false,
+  warrantyExpireDate: '', hasBox: true, checklist: [], sellingPrice: '', installmentPrice: '', financePrice: '',
   photos: [], anglePhotos: emptyAnglePhotos(), costPrice: '150',
 };
 

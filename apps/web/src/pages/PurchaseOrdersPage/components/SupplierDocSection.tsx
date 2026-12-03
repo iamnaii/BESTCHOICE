@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, FileText } from '@/lib/icons';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
+import ThaiDateInput from '@/components/ui/ThaiDateInput';
 import { useDebounce } from '@/hooks/useDebounce';
 import {
   SUPPLIER_DOC_LABEL,
@@ -14,7 +15,7 @@ import {
   type SupplierDocErrors,
   type SupplierDocForm,
 } from '../supplier-doc.util';
-import { fieldCls } from './UnitInspectScreen';
+import { fieldCls } from './receiving-field-styles';
 
 export interface ReceivingDocCheck {
   duplicates: { grNumber: string; receivedAt: string; poNumber: string }[];
@@ -126,9 +127,9 @@ export function SupplierDocSection({ doc, setDoc, supplierHasVat, check, errors,
               <label htmlFor="supplier-doc-date" className="mb-1.5 block text-[13px] text-muted-foreground">
                 วันที่ในเอกสาร
               </label>
-              <input
+              {/* วว/ดด/ปปปป (พ.ศ.) ทุกเครื่อง — input type="date" แสดงตามภาษาเบราว์เซอร์ (เคยขึ้น mm/dd/yyyy) */}
+              <ThaiDateInput
                 id="supplier-doc-date"
-                type="date"
                 value={doc.date}
                 min={earliestSupplierDocIso(today)}
                 max={today}

@@ -13,6 +13,20 @@ vi.mock('@/lib/api', () => ({
   getErrorMessage: (e: unknown) => (e as Error)?.message ?? 'unknown',
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+// ช่องวันที่จริง (วว/ดด/ปปปป พ.ศ.) อ่านอย่างเดียว + ปฏิทิน — แทนด้วย <input> ที่รับ ISO ตรง ๆ (ส่ง id/aria-* ต่อให้หาด้วยป้ายได้)
+vi.mock('@/components/ui/ThaiDateInput', () => ({
+  default: ({
+    value,
+    onChange,
+    className: _className,
+    ...rest
+  }: {
+    value: string;
+    onChange: (e: { target: { value: string } }) => void;
+    className?: string;
+    [key: string]: unknown;
+  }) => <input {...rest} value={value} onChange={(e) => onChange({ target: { value: e.target.value } })} />,
+}));
 
 const po = { id: 'po-1', poNumber: 'PO-1', supplier: { id: 's1', name: 'ร้าน A', contactName: null, phone: '', hasVat: true } } as never;
 const receiving = { id: 'gr-1', grNumber: 'GR-1', createdAt: '2026-10-05T03:00:00Z', notes: null, supplierDocType: 'DELIVERY_NOTE', supplierDocNumber: 'DN-1', supplierDocDate: '2026-10-04T17:00:00Z', receivedBy: { id: 'u', name: 'ก' }, items: [], taxInvoice: null } as never;

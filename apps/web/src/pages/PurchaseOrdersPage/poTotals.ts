@@ -26,6 +26,11 @@ export interface PoTotals {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** VAT 7% of a pre-VAT amount, HALF_UP at the satang — the one formula the items table and the summary share. */
+export function vatOf(amountBeforeVat: number): number {
+  return round2(amountBeforeVat * VAT_RATE);
+}
+
 export function computePoTotals({
   items,
   discount,
@@ -38,7 +43,7 @@ export function computePoTotals({
   );
   const discountNum = Math.min(Number(discount) || 0, subtotal);
   const subtotalAfterDiscount = subtotal - discountNum;
-  const vatAmount = supplierHasVat ? round2(subtotalAfterDiscount * VAT_RATE) : 0;
+  const vatAmount = supplierHasVat ? vatOf(subtotalAfterDiscount) : 0;
   const totalWithVat = subtotalAfterDiscount + vatAmount;
   const discountAfterVatNum = supplierHasVat
     ? Math.min(Number(discountAfterVat) || 0, totalWithVat)

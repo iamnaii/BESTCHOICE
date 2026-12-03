@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import type { ReceivingUnitForm } from '../types';
 
 /** Pure: indices of PASS units whose normalized IMEI collides with another PASS unit. */
@@ -17,8 +16,4 @@ export function computeDuplicateIndices(units: ReceivingUnitForm[]): Set<number>
     if (arr.length > 1) arr.forEach((i) => dupes.add(i));
   }
   return dupes;
-}
-
-export function useReceivingDuplicates(units: ReceivingUnitForm[]): Set<number> {
-  return useMemo(() => computeDuplicateIndices(units), [units]);
 }

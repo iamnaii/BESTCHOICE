@@ -110,25 +110,47 @@ export type DefectReasonValue =
 /** ผลตรวจของหนึ่งชิ้น — '' = ยังไม่ได้เลือก (จอรับทีละเครื่องบังคับกด ผ่าน/ไม่ผ่าน เอง, 2026-09-07) */
 export type ReceivingStatus = 'PASS' | 'REJECT' | '';
 
+/** ราคาขาย 3 ช่องของเครื่อง (ชุดเดียวกับการ์ดราคาหน้าเพิ่มเครื่อง): เงินสด · ผ่อน BESTCHOICE · ผ่อน GFIN */
+export interface ReceivingPriceFields {
+  cash: string;
+  bc: string;
+  finance: string;
+}
+
 export interface ReceivingUnitForm {
-  deviceOrigin?: string; shopWarrantyDays?: string; warrantyTerms?: string;
+  /** เครื่องไทย / เครื่องนอก ('' = ยังไม่ระบุ) — ใช้ค้นราคากลาง (ตั้งทั้งกลุ่มได้) */
+  deviceOrigin?: string;
   poItemId: string;
   label: string;
   category: string;
   imeiSerial: string;
   serialNumber: string;
   status: ReceivingStatus;
+  /** รายละเอียดที่พิมพ์เอง (ไม่ผ่าน) — ตอนส่งต่อท้ายชื่อข้อที่ไม่ผ่าน (`rejectReasonText`) */
   rejectReason: string;
+  /** สาเหตุหลัก — มือถือ/แท็บเล็ตคิดจากข้อที่ไม่ผ่าน (`applyFailedItems`) · อุปกรณ์เสริมเลือกเอง */
   defectReason: DefectReasonValue | '';
+  /** ข้อที่ไม่ผ่าน (key ของ `failChips`) — ผ่าน = ว่าง ไม่ต้องติ๊กอะไร (คำสั่งเจ้าของ 3/12) */
+  failedItems: string[];
   batteryHealth: string;
-  warrantyExpired: boolean;
+  /** ประกันศูนย์ (มือสอง): null = ยังไม่เลือก · false = ยังมี · true = หมดแล้ว */
+  warrantyExpired: boolean | null;
   warrantyExpireDate: string;
   hasBox: boolean;
   checklist: { item: string; category: string; passed: boolean; note: string }[];
   /** ราคาเงินสด (ราคาเต็มจำนวน) → Product.cashPrice — the field keeps its old name */
   sellingPrice: string;
-  /** ราคาผ่อน → Product.installmentPrice (phones only; accessories sell at one price) */
+  /** ราคาผ่อน BESTCHOICE → Product.installmentPrice (phones only; accessories sell at one price) */
   installmentPrice: string;
+  /** ราคาผ่อน GFIN → Product.financePrice · ไม่บังคับ — ว่าง = ระบบเติมจากราคากลางตอนรับ */
+  financePrice: string;
+  /**
+   * ราคากลางชุดที่เติมลงเครื่องนี้ล่าสุด — ช่องที่ยังเท่าชุดนี้ = อัตโนมัติ (เปลี่ยนตามราคากลางได้)
+   * ช่องที่แก้เอง = คงไว้ + มีดินสอ "ราคากลาง X" · null/ไม่มี = ยังไม่ได้เติม / ไม่พบ
+   */
+  templatePrices?: ReceivingPriceFields | null;
+  /** กุญแจค้นราคากลาง (`templateLookupQuery`) ของ `templatePrices` — ไม่ตรงกุญแจปัจจุบัน = ต้องค้นใหม่ */
+  templateKey?: string | null;
   /** รูปหลักฐานอิสระ (ตำหนิ/ความเสียหาย) → Product.photos + ใบรับของ */
   photos: string[];
   /** รูปสินค้า 6 มุม (มือสอง) → ProductPhoto — ครบ 6 + มีราคา = เข้าคลังพร้อมขายทันที */

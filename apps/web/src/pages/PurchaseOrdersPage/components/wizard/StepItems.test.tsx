@@ -325,3 +325,69 @@ describe('StepItems — footer', () => {
     expect(screen.getByText('87,300.00 บาท')).toBeInTheDocument();
   });
 });
+
+describe('StepItems — VAT column (owner 2026-12-03 แบบ ก: "อยากให้เห็นช่อง VAT ด้วย")', () => {
+  const phone: ItemForm = { ...iphone16pro, storage: '256GB', color: 'Black Titanium', unitPrice: '41234.56' };
+  const two: ItemForm = { ...iphone16pro, model: 'iPhone 16 Pro', quantity: '2', unitPrice: '38000' };
+  const cells = () => screen.getAllByTestId('row-vat').map((c) => c.textContent);
+
+  it('VAT supplier: chip, headers say the price is before VAT, each row shows its VAT and the total with VAT', () => {
+    renderStep([phone, two], { supplierHasVat: true, subtotal: 117234.56 });
+    expect(screen.getByText('คิด VAT 7%')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'ราคา/ชิ้น ก่อน VAT' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'VAT 7% ของแถวนี้' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'รวม รวม VAT' })).toBeInTheDocument();
+    expect(cells()).toEqual(['+2,886.42', '+5,320.00']);
+    expect(row(1).getByText('44,120.98')).toBeInTheDocument();
+    expect(row(2).getByText('81,320.00')).toBeInTheDocument();
+  });
+
+  it('VAT supplier: footer splits before VAT + VAT 7% = with VAT (same formula as the summary)', () => {
+    renderStep([phone, two], { supplierHasVat: true, subtotal: 117234.56 });
+    const footer = within(screen.getByTestId('vat-breakdown'));
+    expect(footer.getByText('ยอดก่อน VAT')).toBeInTheDocument();
+    expect(footer.getByText('117,234.56')).toBeInTheDocument();
+    expect(footer.getByText('8,206.42')).toBeInTheDocument();
+    expect(footer.getByText('ยอดรวม VAT')).toBeInTheDocument();
+    expect(footer.getByText('125,440.98 บาท')).toBeInTheDocument();
+    expect(screen.getByText(/ใส่ส่วนลดได้ในขั้น สรุป \+ จ่ายเงิน แล้ว VAT จะคิดใหม่หลังหักส่วนลด/)).toBeInTheDocument();
+  });
+
+  it('receive wording: cost labels in the footer', () => {
+    renderStep([phone], {
+      supplierHasVat: true,
+      subtotal: 41234.56,
+      labels: { total: 'รวมทุน', footerTotal: 'ต้นทุนรวม', footerBeforeVat: 'ต้นทุนก่อน VAT', footerWithVat: 'ต้นทุนรวม VAT' },
+    });
+    expect(screen.getByText('ต้นทุนก่อน VAT')).toBeInTheDocument();
+    expect(screen.getByText('ต้นทุนรวม VAT')).toBeInTheDocument();
+    expect(screen.getByText('44,120.98 บาท')).toBeInTheDocument();
+  });
+
+  it('non-VAT supplier: the column stays and says ไม่คิด, totals are the price as paid', () => {
+    renderStep([phone, caseItem], { supplierHasVat: false, subtotal: 41234.56 });
+    expect(screen.getAllByText('ไม่คิด VAT').length).toBeGreaterThan(0);
+    expect(screen.getByRole('columnheader', { name: 'VAT ไม่คิด' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'รวม ไม่มี VAT' })).toBeInTheDocument();
+    expect(cells()).toEqual(['ไม่คิด', 'ไม่คิด']); // accessory rows too
+    expect(row(1).getByText('41,234.56')).toBeInTheDocument();
+    expect(screen.queryByTestId('vat-breakdown')).toBeNull();
+    expect(screen.getByText('41,234.56 บาท')).toBeInTheDocument();
+    expect(screen.getByText(/ไม่จด VAT — ราคาในตารางคือยอดที่จ่ายจริง/)).toBeInTheDocument();
+  });
+
+  it('no supplier yet: the column shows a dash and the chip asks for a supplier', () => {
+    renderStep([phone], { subtotal: 41234.56 });
+    expect(screen.getByText('VAT: รอเลือกผู้ขาย')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'VAT' })).toBeInTheDocument();
+    expect(cells()).toEqual(['—รอเลือกผู้ขาย']);
+    expect(row(1).getByText('41,234.56')).toBeInTheDocument();
+    expect(screen.queryByTestId('vat-breakdown')).toBeNull();
+  });
+
+  it('the empty state spans every column', () => {
+    renderStep([], { supplierHasVat: true });
+    expect(screen.getByText('ยังไม่มีรายการ').closest('td')).toHaveAttribute('colspan', '10');
+  });
+});
+

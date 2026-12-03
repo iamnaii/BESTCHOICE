@@ -73,4 +73,39 @@ describe('goodsReceiving — ราคาขาย GFIN ของเครื่
     expect(autofill[0].data.installmentPrice.toString()).toBe('31900');
     expect(financeWrites()[0][0].data.financePrice.toString()).toBe('32900');
   });
+
+  // 2026-12-03 ตรวจรับเป็นตาราง: หน้าจอแสดงราคา GFIN จากราคากลางให้แก้ได้
+  it('กรอกราคา GFIN มา → ใช้ค่าที่กรอก ไม่ทับด้วยราคากลาง + แถวราคาตามค่าที่กรอก', async () => {
+    await service.goodsReceiving(
+      'po-1',
+      { items: [{ poItemId: 'poi-1', status: 'PASS', imeiSerial: 'IMEI-FIN-3', sellingPrice: 29900, installmentPrice: 31500, financePrice: 33500 }] } as never,
+      'user-1',
+    );
+    expect(financeWrites()).toHaveLength(1);
+    expect(financeWrites()[0][0].data.financePrice.toString()).toBe('33500');
+    const financeRow = tx.productPrice.create.mock.calls.find(
+      ([args]: [{ data: { label?: string; amount?: Prisma.Decimal } }]) => args.data.amount?.toString() === '33500',
+    );
+    expect(financeRow).toBeDefined();
+  });
+
+  it('ราคา GFIN 0 = ไม่ได้กรอก → เติมจากราคากลาง', async () => {
+    await service.goodsReceiving(
+      'po-1',
+      { items: [{ poItemId: 'poi-1', status: 'PASS', imeiSerial: 'IMEI-FIN-4', sellingPrice: 29900, financePrice: 0 }] } as never,
+      'user-1',
+    );
+    expect(financeWrites()[0][0].data.financePrice.toString()).toBe('32900');
+  });
+
+  it('เครื่องไม่ผ่าน → เก็บผลตรวจรายข้อในใบรับของ (ไม่สร้างเครื่อง)', async () => {
+    const checklistResults = [{ item: 'จอแตก / มีรอย', category: 'ภายนอก', passed: false }];
+    await service.goodsReceiving(
+      'po-1',
+      { items: [{ poItemId: 'poi-1', status: 'REJECT', imeiSerial: 'IMEI-REJ-1', defectReason: 'SCREEN', rejectReason: 'จอแตก', checklistResults }] } as never,
+      'user-1',
+    );
+    expect(tx.product.create).not.toHaveBeenCalled();
+    expect(tx.goodsReceivingItem.create.mock.calls[0][0].data).toMatchObject({ status: 'REJECT', defectReason: 'SCREEN', checklistResults });
+  });
 });

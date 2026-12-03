@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computePoTotals } from './poTotals';
+import { computePoTotals, vatOf } from './poTotals';
 
 describe('computePoTotals — mirrors po-lifecycle.service.create()', () => {
   it('no-VAT supplier: net = subtotal - discount, no VAT line', () => {
@@ -73,3 +73,23 @@ describe('computePoTotals — mirrors po-lifecycle.service.create()', () => {
     expect(t.netAmount).toBe(100);
   });
 });
+
+describe('vatOf — the one VAT formula the items table and the summary share', () => {
+  it('7% HALF_UP at the satang', () => {
+    expect(vatOf(41234.56)).toBe(2886.42); // 2886.4192
+    expect(vatOf(0.5)).toBe(0.04); // 0.035 → 0.04 (half up)
+    expect(vatOf(0)).toBe(0);
+  });
+
+  it('matches computePoTotals with no discount, so the items footer equals the summary', () => {
+    const t = computePoTotals({
+      items: [{ quantity: '1', unitPrice: '41234.56' }, { quantity: '2', unitPrice: '38000' }],
+      discount: '',
+      discountAfterVat: '',
+      supplierHasVat: true,
+    });
+    expect(t.vatAmount).toBe(vatOf(t.subtotal));
+    expect(t.totalWithVat).toBe(125440.98);
+  });
+});
+

@@ -367,22 +367,7 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void; 
     // ข3 ข้อ 4: จด VAT = ใบกำกับภาษี · ไม่จด = ใบส่งของ / ใบแจ้งหนี้ (เปลี่ยนได้)
     setReceivingSupplierDoc(defaultSupplierDoc(po.supplier.hasVat));
 
-    // Fetch all pricing templates and match on client side — both selling prices (2026-09-07)
-    const pricingCache = new Map<string, { cash: string; installment: string }>();
-    try {
-      const { data: templates } = await api.get('/pricing-templates');
-      if (Array.isArray(templates)) {
-        for (const t of templates) {
-          const key = `${(t.brand || '').toLowerCase()}|${(t.model || '').toLowerCase()}|${(t.storage || '').toLowerCase()}|${(t.category || '').toUpperCase()}`;
-          const cash = Number(t.cashPrice) > 0 ? String(Number(t.cashPrice)) : '';
-          const installment = Number(t.installmentBestchoicePrice) > 0 ? String(Number(t.installmentBestchoicePrice)) : '';
-          if (cash || installment) pricingCache.set(key, { cash, installment });
-        }
-      }
-    } catch {
-      /* failed to fetch pricing templates */
-    }
-
+    // ราคา 3 ช่องเติมจากราคากลางทีหลัง (`useReceivingTemplates` — กุญแจเดียวกับหน้าเพิ่มเครื่อง · 2026-12-03)
     const units: ReceivingUnitForm[] = [];
     for (const item of po.items) {
       const remaining = item.quantity - item.receivedQty;
@@ -397,16 +382,6 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void; 
               item.model ? `สำหรับ ${item.model}` : '',
             ].filter(Boolean)
         : [item.brand, item.model, colorDisplayName(item.color), item.storage].filter(Boolean);
-
-      // Try to find matching pricing template (with storage, then without)
-      let defaults = { cash: '', installment: '' };
-      if (!isAccessory && item.brand && item.model) {
-        const category = (item.category || 'PHONE_NEW').toUpperCase();
-        const key = `${item.brand.toLowerCase()}|${item.model.toLowerCase()}|${(item.storage || '').toLowerCase()}|${category}`;
-        // Fallback: try without storage
-        const keyNoStorage = `${item.brand.toLowerCase()}|${item.model.toLowerCase()}||${category}`;
-        defaults = pricingCache.get(key) ?? (item.storage ? pricingCache.get(keyNoStorage) : undefined) ?? defaults;
-      }
 
       for (let i = 0; i < remaining; i++) {
         units.push({
@@ -426,13 +401,15 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void; 
           status: isAccessory ? 'PASS' : '',
           rejectReason: '',
           defectReason: '',
+          failedItems: [],
           batteryHealth: '',
-          warrantyExpired: false,
+          warrantyExpired: null,
           warrantyExpireDate: '',
           hasBox: true,
           checklist: defaultChecklist.map((c) => ({ ...c, passed: true, note: '' })),
-          sellingPrice: defaults.cash,
-          installmentPrice: defaults.installment,
+          sellingPrice: '',
+          installmentPrice: '',
+          financePrice: '',
           photos: [],
           anglePhotos: emptyAnglePhotos(),
           costPrice: Number(item.unitPrice) > 0 ? String(Number(item.unitPrice)) : '',
@@ -456,28 +433,7 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void; 
     setCloseShortTarget(po);
   };
 
-  const updateReceivingUnit = (idx: number, field: string, value: string) => {
-    const newUnits = [...receivingUnits];
-    const boolFields = ['hasBox', 'warrantyExpired'];
-    const parsed = boolFields.includes(field) ? value === 'true' : value;
-    newUnits[idx] = { ...newUnits[idx], [field]: parsed };
-    setReceivingUnits(newUnits);
-  };
-
-  const updateChecklist = (
-    unitIdx: number,
-    checkIdx: number,
-    field: 'passed' | 'note',
-    value: boolean | string,
-  ) => {
-    const newUnits = [...receivingUnits];
-    const newChecklist = [...newUnits[unitIdx].checklist];
-    newChecklist[checkIdx] = { ...newChecklist[checkIdx], [field]: value };
-    newUnits[unitIdx] = { ...newUnits[unitIdx], checklist: newChecklist };
-    setReceivingUnits(newUnits);
-  };
-
-  /** ยืนยันรับสินค้า — the summary's confirm button (no form submit any more, 2026-09-07). */
+  /** ยืนยันรับสินค้า — ปุ่มยืนยันของตารางตรวจรับ (หน้ารับสินค้าตาม PO ตรวจช่องที่ขาด + เอกสารผู้ขายก่อนเรียก) */
   const handleGoodsReceiving = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!selectedPO) return;
@@ -562,8 +518,6 @@ export function usePurchaseOrdersData(options?: { onCreateSuccess?: () => void; 
     openPaymentModal,
     openCancelDialog,
     openCloseShortDialog,
-    updateReceivingUnit,
-    updateChecklist,
     handleGoodsReceiving,
   };
 }

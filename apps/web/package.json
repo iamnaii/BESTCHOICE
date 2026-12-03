@@ -1,6 +1,6 @@
 {
   "name": "@installment/web",
-  "version": "26.12.11",
+  "version": "26.12.14",
   "private": true,
   "type": "module",
   "scripts": {

@@ -26,17 +26,44 @@ export function lineToUnits(item: ItemForm): ReceivingUnitForm[] {
     status: item.category === 'ACCESSORY' ? 'PASS' : '',
     rejectReason: '',
     defectReason: '',
+    failedItems: [],
     batteryHealth: '',
-    warrantyExpired: false,
+    warrantyExpired: null,
     warrantyExpireDate: '',
     hasBox: true,
     checklist: defaultChecklist.map((c) => ({ ...c, passed: true, note: '' })),
     sellingPrice: '',
     installmentPrice: '',
+    financePrice: '',
     photos: [],
     anglePhotos: emptyAnglePhotos(),
     costPrice: item.unitPrice,
   }));
+}
+
+/** สินค้าตัวเดียวกัน = ประเภท ยี่ห้อ รุ่น สี ความจุ (อุปกรณ์: ชนิด + ยี่ห้อ) — ไม่นับราคาทุนและจำนวน */
+function unitIdentity(u: ReceivingUnitForm): string {
+  return [u.category, u.brand, u.model, u.color, u.storage, u.accessoryType, u.accessoryBrand]
+    .map((v) => v ?? '')
+    .join('|');
+}
+
+/**
+ * กลับไปแก้รายการแล้วกดถัดไปอีกครั้ง — ผลตรวจที่กรอกไว้ต้องไม่หาย:
+ * เครื่องใหม่แต่ละเครื่องหยิบผลตรวจของเครื่องเดิมที่เป็นสินค้าตัวเดียวกันตามลำดับ (ชื่อ + ราคาทุนใช้ของรายการล่าสุด)
+ * จำนวนลด = ตัดเครื่องท้ายของสินค้านั้นออก · จำนวนเพิ่ม / สินค้าใหม่ = เครื่องเปล่า
+ */
+export function reseedUnits(fresh: ReceivingUnitForm[], previous: ReceivingUnitForm[]): ReceivingUnitForm[] {
+  if (previous.length === 0) return fresh;
+  const pool = new Map<string, ReceivingUnitForm[]>();
+  for (const u of previous) {
+    const key = unitIdentity(u);
+    pool.set(key, [...(pool.get(key) ?? []), u]);
+  }
+  return fresh.map((seed) => {
+    const kept = pool.get(unitIdentity(seed))?.shift();
+    return kept ? { ...kept, label: seed.label, costPrice: seed.costPrice } : seed;
+  });
 }
 
 /**

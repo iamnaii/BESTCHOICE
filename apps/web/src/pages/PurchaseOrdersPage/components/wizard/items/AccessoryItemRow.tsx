@@ -8,11 +8,13 @@ import { cn } from '@/lib/utils';
 import { chargerConnectorTypes } from '../../../constants';
 import { catalogEntries, isAccessoryProductCode } from '../../../po-catalog.util';
 import type { ItemForm } from '../../../types';
-import { ActionsCell, LabeledControl, MoneyCells, cellCls, inputCls, selectCls } from './RowChrome';
+import { ActionsCell, LabeledControl, MoneyCells, cellCls, inputCls, selectCls, type VatState } from './RowChrome';
 
 interface AccessoryItemRowProps {
   item: ItemForm;
   idx: number;
+  /** VAT state of the picked supplier — drives the row's VAT cell. */
+  vat: VatState;
   onChange: (field: string, value: string) => void;
   onToggleModel: (modelName: string) => void;
   onDuplicate: () => void;
@@ -26,7 +28,7 @@ interface AccessoryItemRowProps {
  * needs: ฟิล์ม may fit several models, เคส one, ชุดชาร์จ a connector, หูฟัง/อื่นๆ free text.
  * A re-ordered EXISTING product shows its name + code read-only — nothing left to pick.
  */
-export function AccessoryItemRow({ item, idx, onChange, onToggleModel, onDuplicate, onRemove }: AccessoryItemRowProps) {
+export function AccessoryItemRow({ item, idx, vat, onChange, onToggleModel, onDuplicate, onRemove }: AccessoryItemRowProps) {
   const existing = isAccessoryProductCode(item.accessoryType);
   const type = item.accessoryType || 'อุปกรณ์เสริม';
   const label = existing ? item.sourceName || item.model : type;
@@ -69,6 +71,7 @@ export function AccessoryItemRow({ item, idx, onChange, onToggleModel, onDuplica
       <MoneyCells
         quantity={item.quantity}
         unitPrice={item.unitPrice}
+        vat={vat}
         onQuantity={(v) => onChange('quantity', v)}
         onUnitPrice={(v) => onChange('unitPrice', v)}
       />

@@ -19,7 +19,18 @@ COPY apps/web/package.json apps/web/
 # with `Cannot find module 'express'`. Card-reader brings express@4.21.x
 # to root node_modules, which main.js resolves via the standard walk.
 COPY apps/card-reader/package.json apps/card-reader/
-COPY packages/ packages/
+# Workspace package MANIFESTS only (2026-12-03). Copying the whole packages/ tree here made every
+# edit to packages/shared source invalidate this layer and re-run `npm ci` (Docker job 1 → 10 min;
+# packages/ changes in ~40% of main commits). npm ci needs only the manifests + lockfile.
+# A NEW package under packages/ must be added to this list (same tree as the old whole-dir copy).
+COPY packages/shared/package.json packages/shared/tsconfig.json packages/shared/
+COPY packages/icons/package.json packages/icons/
+# packages/shared has `"prepare": "npm run build"` (tsc) and npm ci runs workspace prepare scripts —
+# with no src/, tsc fails (TS18003 no inputs) and so would the install. A one-line stub keeps it
+# green. The stub's dist is NEVER shipped: the builder stage copies the real packages/ and rebuilds
+# shared via apps/api `prebuild`, and the runner takes packages/shared/dist from the builder
+# (node_modules/@installment/shared is a relative symlink into whichever stage's packages/ exists).
+RUN mkdir -p packages/shared/src && echo 'export {};' > packages/shared/src/index.ts
 # --include=dev: force devDeps even when NODE_ENV=production
 RUN npm ci --include=dev
 

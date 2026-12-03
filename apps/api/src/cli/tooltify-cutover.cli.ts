@@ -275,6 +275,8 @@ function planReport(p: ImportPlan, privateReview = false) {
             branchId: i.branchId,
             kind: i.original.kind,
             status: i.payload.desiredStatus,
+            // What the Product will be after apply (used phones and held devices: PHOTO_PENDING).
+            targetStatus: i.targetStatus,
             cost: i.payload.cost,
             pricingMode: i.decision?.pricing.mode ?? null,
             templateId: i.resolution.templateId,

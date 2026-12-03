@@ -29,6 +29,7 @@ import type {
 } from './types';
 
 import { buildReconciliationSnapshot } from './reconciliation-snapshot';
+import { importedProductStatus } from './import-status';
 export { stockTargetFingerprint, salesTargetFingerprint };
 type Db = Prisma.TransactionClient;
 export async function readImportDatabaseIdentity(db: Db) {
@@ -138,6 +139,11 @@ export async function replayItem(
   return {
     ...item,
     ...base,
+    // Same value evaluateStock planned: CREATE wrote the mapped status, MATCH kept the target's own.
+    targetStatus:
+      receipt.disposition === 'MATCH'
+        ? (product?.status ?? null)
+        : importedProductStatus(item.original.category, item.decision.desiredStatus),
     resolution: stored,
     payload: {
       ...item.original,
@@ -187,6 +193,7 @@ function stockDraft(
     disposition: 'CONFLICT',
     reason: null,
     targetId: null,
+    targetStatus: null,
     dependencyFingerprint: '',
     payloadHash: hash({ row, decision, accessoryMapping }),
   };

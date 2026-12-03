@@ -207,6 +207,12 @@ export type PlannedStockItem = PlanItemBase & {
   resolution: StockResolution;
   decision: Extract<SourceDecision, { action: 'RESOLVE_STOCK' }> | null;
   accessoryMapping: Extract<SourceDecision, { action: 'MAP_ACCESSORY_UNITS' }> | null;
+  /**
+   * Status of the Product this item creates (CREATE — `importedProductStatus`) or matched as observed
+   * at planning (MATCH — an earlier batch may have written the decision status itself). null = CONFLICT.
+   * The reconciliation snapshot expects this value, so CREATE and MATCH both reconcile.
+   */
+  targetStatus: ProductStatus | null;
 };
 export type PlannedSalesItem = PlanItemBase & {
   kind: 'SALES';

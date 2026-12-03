@@ -1,4 +1,5 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import { isAccessDenied } from './helpers/access';
 import { loginAsRole } from './helpers/auth';
 import { gotoWithRetry } from './helpers/navigation';
 
@@ -8,17 +9,6 @@ import { gotoWithRetry } from './helpers/navigation';
  * Confirms 3 new pages render for OWNER / FINANCE_MANAGER / ACCOUNTANT and
  * are denied for SALES. Smoke-only: structure not data — no fixture seeding.
  */
-
-async function isAccessDenied(page: Page, targetUrl: string): Promise<boolean> {
-  await page.waitForTimeout(2000);
-  const redirectedAway = !page.url().includes(targetUrl);
-  const deniedMsg = await page
-    .getByText(/ไม่มีสิทธิ์|access denied|unauthorized|403|ไม่อนุญาต/i)
-    .first()
-    .isVisible({ timeout: 2000 })
-    .catch(() => false);
-  return redirectedAway || deniedMsg;
-}
 
 test.describe('SP3 — Tax Module pages (ACCOUNTANT can view)', () => {
   test.beforeEach(async ({ page }) => {

@@ -13,6 +13,20 @@ import { formatDateShort } from '@/utils/formatters';
 import { defaultSupplierDoc, type SupplierDocForm } from '../supplier-doc.util';
 
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false }));
+// ช่องวันที่จริง (วว/ดด/ปปปป พ.ศ.) อ่านอย่างเดียว + ปฏิทิน — แทนด้วย <input> ที่รับ ISO ตรง ๆ (ส่ง id/aria-* ต่อให้หาด้วยป้ายได้)
+vi.mock('@/components/ui/ThaiDateInput', () => ({
+  default: ({
+    value,
+    onChange,
+    className: _className,
+    ...rest
+  }: {
+    value: string;
+    onChange: (e: { target: { value: string } }) => void;
+    className?: string;
+    [key: string]: unknown;
+  }) => <input {...rest} value={value} onChange={(e) => onChange({ target: { value: e.target.value } })} />,
+}));
 vi.mock('sonner', () => ({
   toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }),
 }));

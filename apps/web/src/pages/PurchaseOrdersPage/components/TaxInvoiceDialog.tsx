@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import api, { getErrorMessage } from '@/lib/api';
 import { formLabelClass } from '@/components/ui/form-styles';
 import Modal from '@/components/ui/Modal';
+import ThaiDateInput from '@/components/ui/ThaiDateInput';
 import { Button } from '@/components/ui/button';
 import { useDebounce } from '@/hooks/useDebounce';
 import type { GoodsReceivingRecord, PurchaseOrder } from '../types';
@@ -91,7 +92,7 @@ export default function TaxInvoiceDialog({ open, onClose, po, receiving, onRecor
         </div>
         <div>
           <label htmlFor="ti-date" className={formLabelClass}>วันที่ในใบกำกับ</label>
-          <input id="ti-date" type="date" className={INPUT_CLS} value={date} max={today} min={earliestSupplierDocIso(today)} onChange={(e) => setDate(e.target.value)} />
+          <ThaiDateInput id="ti-date" className={INPUT_CLS} value={date} max={today} min={earliestSupplierDocIso(today)} onChange={(e) => setDate(e.target.value)} />
           {errors.date && <p className="mt-1 text-xs text-destructive leading-snug">{errors.date}</p>}
         </div>
         <div>

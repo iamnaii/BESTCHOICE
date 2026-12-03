@@ -1,9 +1,17 @@
+import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
+  assertUsedPhoneStockEntry,
   ENTER_STOCK_AUDIT_ACTION,
   hasSellingPrice,
+  resolveUsedPhoneCreateStatus,
   unconfirmedLeftoverPrices,
   unconfirmedPriceMessage,
+  USED_PHONE_CREATE_STATUS_MESSAGE,
+  USED_PHONE_PHOTO_FIRST_MESSAGE,
+  USED_PHONE_NO_REFURBISHED_MESSAGE,
+  USED_PHONE_RECATEGORY_MESSAGE,
+  USED_PHONE_SET_PHOTO_PENDING_MESSAGE,
 } from './product-enter-stock.util';
 
 const D = (v: string) => new Prisma.Decimal(v);
@@ -171,5 +179,126 @@ describe('hasSellingPrice — แถว "ราคาผ่อนไฟแนน
   it('มีแถวเงินสด หรือแถวผ่อน BESTCHOICE → true', () => {
     expect(hasSellingPrice({ prices: [row('ราคาเงินสด', true), row('ราคาผ่อนไฟแนนซ์')] })).toBe(true);
     expect(hasSellingPrice({ prices: [row('ราคาผ่อน BESTCHOICE')] })).toBe(true);
+  });
+});
+
+describe('resolveUsedPhoneCreateStatus — มือสองจากหน้าเพิ่มสินค้า ใช้กติกาเดียวกับรับสินค้า (2026-12-03)', () => {
+  it('ไม่ส่งสถานะ + รูปครบ 6 มุม → พร้อมขาย', () => {
+    expect(resolveUsedPhoneCreateStatus(undefined, true)).toBe('IN_STOCK');
+  });
+
+  it('ไม่ส่งสถานะ + รูปไม่ครบ → รอถ่ายรูป', () => {
+    expect(resolveUsedPhoneCreateStatus(undefined, false)).toBe('PHOTO_PENDING');
+  });
+
+  it('ส่ง PHOTO_PENDING → รอถ่ายรูปเสมอ', () => {
+    expect(resolveUsedPhoneCreateStatus('PHOTO_PENDING', true)).toBe('PHOTO_PENDING');
+    expect(resolveUsedPhoneCreateStatus('PHOTO_PENDING', false)).toBe('PHOTO_PENDING');
+  });
+
+  it('ส่ง IN_STOCK + รูปครบ → พร้อมขาย', () => {
+    expect(resolveUsedPhoneCreateStatus('IN_STOCK', true)).toBe('IN_STOCK');
+  });
+
+  it('ส่ง IN_STOCK + รูปไม่ครบ → 400 (ไม่เปลี่ยนให้เงียบ ๆ)', () => {
+    expect(() => resolveUsedPhoneCreateStatus('IN_STOCK', false)).toThrow(
+      new BadRequestException(USED_PHONE_CREATE_STATUS_MESSAGE),
+    );
+  });
+
+  it.each(['PO_RECEIVED', 'INSPECTION', 'QC_PENDING', 'RESERVED', 'SOLD_CASH'])(
+    'ส่ง %s → 400 แม้รูปครบ',
+    (status) => {
+      expect(() => resolveUsedPhoneCreateStatus(status, true)).toThrow(
+        new BadRequestException(USED_PHONE_CREATE_STATUS_MESSAGE),
+      );
+    },
+  );
+});
+
+describe('assertUsedPhoneStockEntry — มือสองขึ้นขายผ่าน "ยืนยันรูปครบ" เท่านั้น (2026-12-03)', () => {
+  const used = (status: string) => ({ status, category: 'PHONE_USED' });
+
+  it('รอถ่ายรูป → พร้อมขาย = ข้อความ ก', () => {
+    expect(() => assertUsedPhoneStockEntry(used('PHOTO_PENDING'), { status: 'IN_STOCK' })).toThrow(
+      new BadRequestException(USED_PHONE_PHOTO_FIRST_MESSAGE),
+    );
+  });
+
+  it.each(['INSPECTION', 'DAMAGED', 'PO_RECEIVED'])('%s → พร้อมขาย = ข้อความ ข (อัปโหลดรูปในสถานะนี้ไม่ได้)', (status) => {
+    expect(() => assertUsedPhoneStockEntry(used(status), { status: 'IN_STOCK' })).toThrow(
+      new BadRequestException(USED_PHONE_SET_PHOTO_PENDING_MESSAGE),
+    );
+  });
+
+  it('มือถือใหม่ที่พร้อมขาย → เปลี่ยนหมวดเป็นมือสอง (คงพร้อมขาย) = ข้อความ ค', () => {
+    const newInStock = { status: 'IN_STOCK', category: 'PHONE_NEW' };
+    expect(() => assertUsedPhoneStockEntry(newInStock, { category: 'PHONE_USED' })).toThrow(
+      new BadRequestException(USED_PHONE_RECATEGORY_MESSAGE),
+    );
+    expect(() =>
+      assertUsedPhoneStockEntry(newInStock, { category: 'PHONE_USED', status: 'IN_STOCK' }),
+    ).toThrow(new BadRequestException(USED_PHONE_RECATEGORY_MESSAGE));
+  });
+
+  it('เปลี่ยนหมวดเป็นมือสองพร้อมตั้งรอถ่ายรูป = ผ่าน', () => {
+    expect(() =>
+      assertUsedPhoneStockEntry(
+        { status: 'IN_STOCK', category: 'PHONE_NEW' },
+        { category: 'PHONE_USED', status: 'PHOTO_PENDING' },
+      ),
+    ).not.toThrow();
+  });
+
+  it('มือสอง → มือถือใหม่ + พร้อมขายในครั้งเดียว = ข้อความ ก (ห้ามเปลี่ยนหมวดเพื่อข้ามรูป)', () => {
+    expect(() =>
+      assertUsedPhoneStockEntry(used('PHOTO_PENDING'), { category: 'PHONE_NEW', status: 'IN_STOCK' }),
+    ).toThrow(new BadRequestException(USED_PHONE_PHOTO_FIRST_MESSAGE));
+  });
+
+  it('มือสองที่พร้อมขายอยู่แล้ว แก้ฟิลด์อื่น (ส่งสถานะเดิม / ไม่ส่ง) = ผ่าน', () => {
+    expect(() => assertUsedPhoneStockEntry(used('IN_STOCK'), { status: 'IN_STOCK' })).not.toThrow();
+    expect(() => assertUsedPhoneStockEntry(used('IN_STOCK'), {})).not.toThrow();
+  });
+
+  it('มือสองเปลี่ยนไปสถานะอื่นที่ไม่ใช่พร้อมขาย = ผ่าน', () => {
+    expect(() => assertUsedPhoneStockEntry(used('PHOTO_PENDING'), { status: 'INSPECTION' })).not.toThrow();
+  });
+
+  it('หมวดอื่นไม่เกี่ยว', () => {
+    expect(() =>
+      assertUsedPhoneStockEntry({ status: 'PHOTO_PENDING', category: 'PHONE_NEW' }, { status: 'IN_STOCK' }),
+    ).not.toThrow();
+    expect(() =>
+      assertUsedPhoneStockEntry({ status: 'INSPECTION', category: 'TABLET' }, { status: 'IN_STOCK' }),
+    ).not.toThrow();
+  });
+
+  describe('ตั้ง "ซ่อมแล้ว" (REFURBISHED) ด้วยมือไม่ได้ — กันอ้อมปุ่ม "นำเข้าคลังพร้อมขาย" (2026-12-03 Q1)', () => {
+    it.each(['PHOTO_PENDING', 'DAMAGED', 'INSPECTION'])('มือสอง %s → ซ่อมแล้ว = ปฏิเสธ', (status) => {
+      expect(() => assertUsedPhoneStockEntry(used(status), { status: 'REFURBISHED' })).toThrow(
+        new BadRequestException(USED_PHONE_NO_REFURBISHED_MESSAGE),
+      );
+    });
+
+    it('มือสองที่เป็น ซ่อมแล้ว อยู่แล้ว (ระบบตั้งไว้ก่อน) แก้ฟิลด์อื่น/ส่งสถานะเดิม = ผ่าน', () => {
+      expect(() => assertUsedPhoneStockEntry(used('REFURBISHED'), { status: 'REFURBISHED' })).not.toThrow();
+      expect(() => assertUsedPhoneStockEntry(used('REFURBISHED'), {})).not.toThrow();
+    });
+
+    it('มือถือใหม่ → ซ่อมแล้ว = ผ่าน (กติกาเฉพาะมือสอง)', () => {
+      expect(() =>
+        assertUsedPhoneStockEntry({ status: 'DAMAGED', category: 'PHONE_NEW' }, { status: 'REFURBISHED' }),
+      ).not.toThrow();
+    });
+
+    it('เปลี่ยนหมวดเป็นมือสอง + ตั้งซ่อมแล้วในครั้งเดียว = ปฏิเสธ', () => {
+      expect(() =>
+        assertUsedPhoneStockEntry(
+          { status: 'IN_STOCK', category: 'PHONE_NEW' },
+          { category: 'PHONE_USED', status: 'REFURBISHED' },
+        ),
+      ).toThrow(new BadRequestException(USED_PHONE_NO_REFURBISHED_MESSAGE));
+    });
   });
 });

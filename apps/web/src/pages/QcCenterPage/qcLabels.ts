@@ -5,7 +5,7 @@ export const sourceLabels: Record<QcSource, string> = {
   PO: 'จาก PO',
   TRADE_IN: 'รับซื้อมือสอง',
   REPOSSESSION: 'ยึดเครื่องคืน',
-  OTHER: 'อื่น ๆ',
+  OTHER: 'เพิ่มเอง',
 };
 
 export const sourceClasses: Record<QcSource, string> = {
@@ -21,6 +21,7 @@ export const SOURCE_FILTER_OPTIONS: { value: QcSource | ''; label: string }[] = 
   { value: 'PO', label: sourceLabels.PO },
   { value: 'TRADE_IN', label: sourceLabels.TRADE_IN },
   { value: 'REPOSSESSION', label: sourceLabels.REPOSSESSION },
+  { value: 'OTHER', label: sourceLabels.OTHER },
 ];
 
 /**

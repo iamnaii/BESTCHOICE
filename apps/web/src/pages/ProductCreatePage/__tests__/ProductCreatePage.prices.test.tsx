@@ -12,6 +12,7 @@ import {
   RECEIPT_WARRANTY_TERMS_KEY,
 } from '@installment/shared';
 import ProductCreatePage from '../index';
+import { CREATED_PHOTO_PENDING_MESSAGE, USED_PHONE_STATUS_NOTE } from '../utils/usedPhoneStatus';
 
 vi.mock('@/lib/api', () => ({
   default: { get: vi.fn(), post: vi.fn() },
@@ -627,5 +628,47 @@ describe('ProductCreatePage — เครื่องไทย/เครื่�
     await user.click(save);
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ deviceOrigin: 'THAI' });
+  });
+});
+
+describe('ProductCreatePage — มือสอง: ระบบเลือกสถานะจากรูป 6 มุม (2026-12-03)', () => {
+  const save = async (user: UserEvent) => {
+    const btn = screen.getByRole('button', { name: 'บันทึกสินค้า' });
+    await waitFor(() => expect(btn).toBeEnabled());
+    await user.click(btn);
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    return vi.mocked(api.post).mock.calls[0][1] as Record<string, unknown>;
+  };
+
+  it('เลือกมือสอง → ไม่มีช่องสถานะ มีข้อความอธิบาย · บันทึกแล้วไม่ส่งสถานะ', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'มือถือมือสอง' }));
+    expect(screen.queryByLabelText('สถานะ *')).not.toBeInTheDocument();
+    expect(screen.getByText(USED_PHONE_STATUS_NOTE)).toBeInTheDocument();
+    await fillIphone15(user);
+    const payload = await save(user);
+    expect(payload).toMatchObject({ category: 'PHONE_USED' });
+    expect(payload).not.toHaveProperty('status');
+  });
+
+  it('ระบบตอบว่าเครื่องเข้าหน้า "รอถ่ายรูป" → แจ้งพนักงาน', async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { id: 'product-1', status: 'PHOTO_PENDING' } });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'มือถือมือสอง' }));
+    await fillIphone15(user);
+    await save(user);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(CREATED_PHOTO_PENDING_MESSAGE));
+  });
+
+  it('มือถือใหม่ยังมีช่องสถานะ และส่งค่าที่เลือก', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await fillIphone15(user);
+    expect(screen.getByLabelText('สถานะ *')).toBeInTheDocument();
+    const payload = await save(user);
+    expect(payload).toMatchObject({ category: 'PHONE_NEW', status: 'IN_STOCK' });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('เพิ่มสินค้าสำเร็จ'));
   });
 });

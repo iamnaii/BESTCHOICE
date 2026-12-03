@@ -5,7 +5,12 @@ import UsedDeviceDetailsFields from '@/components/product/UsedDeviceDetailsField
 import { DeviceOriginField, PartsHistoryField } from '@/components/product/DeviceDisclosureFields';
 import { ColorSelector, StorageSelector } from '@/components/product/VariantSelector';
 import { categoryOptions } from '@/lib/constants';
-import { productStatusMap } from '@/lib/status-badges';
+import {
+  DENIED_TARGETS_BY_STATUS,
+  editStatusOptions,
+  SYSTEM_MANAGED_STATUSES,
+  usedPhoneStockHint,
+} from '../utils/editStatusOptions';
 import { useId as useUiFieldId } from 'react';
 import { formControlClass } from '@/components/ui/form-styles';
 
@@ -27,31 +32,6 @@ interface EditProductModalProps {
   /** สถานะจริงปัจจุบันของสินค้า (ไม่ใช่ค่าในฟอร์ม) — ใช้ตัดสินว่าแก้สถานะมือได้ไหม */
   currentStatus: string;
 }
-
-/**
- * สถานะที่ระบบตั้งผ่าน flow ขาย/จอง/ยึดเครื่อง — แก้มือจากหน้านี้ไม่ได้
- * ต้องตรงกับ SYSTEM_MANAGED_STATUSES ฝั่ง API (products/product-status.util.ts)
- * ซึ่งเป็นตัวบังคับจริง — ฝั่งนี้แค่ไม่โชว์ตัวเลือกที่ยังไงก็โดนปฏิเสธ
- */
-const SYSTEM_MANAGED_STATUSES = new Set([
-  'RESERVED',
-  'SOLD_CASH',
-  'SOLD_INSTALLMENT',
-  'SOLD_RESELL',
-  'REPOSSESSED',
-]);
-
-/**
- * Phase 5 Task 3 — คู่ transition ที่มีปุ่มเฉพาะของมันแล้ว ห้ามแก้ตรงจากฟอร์มนี้
- * ต้องตรงกับ `MANUAL_TRANSITION_DENY` ฝั่ง API (products/product-status.util.ts)
- * ซึ่งเป็นตัวบังคับจริง — ฝั่งนี้แค่ไม่โชว์ตัวเลือกที่ยังไงก็โดนปฏิเสธ
- */
-const DENIED_TARGETS_BY_STATUS: Record<string, { targets: Set<string>; hint: string }> = {
-  REFURBISHED: {
-    targets: new Set(['IN_STOCK']),
-    hint: 'เครื่องมือสองที่รับคืน ต้องใช้ปุ่ม "นำเข้าคลังพร้อมขาย" ด้านบน — จะได้ตรวจว่ามีราคาขายแล้วและบันทึกว่าใครยืนยัน',
-  },
-};
 
 export default function EditProductModal({
   isOpen,
@@ -125,15 +105,9 @@ export default function EditProductModal({
               onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}
               disabled={statusLocked}
             >
-              {Object.entries(productStatusMap)
-                .filter(
-                  ([val]) =>
-                    val === currentStatus ||
-                    (!SYSTEM_MANAGED_STATUSES.has(val) && !deniedRule?.targets.has(val)),
-                )
-                .map(([val, s]) => (
-                  <option key={val} value={val}>{s.label}</option>
-                ))}
+              {editStatusOptions(currentStatus, editForm.category).map((opt) => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
             </NativeSelect>
             {statusLocked && (
               <p className="mt-1 text-xs text-muted-foreground leading-snug">
@@ -142,6 +116,11 @@ export default function EditProductModal({
             )}
             {!statusLocked && deniedRule && (
               <p className="mt-1 text-xs text-muted-foreground leading-snug">{deniedRule.hint}</p>
+            )}
+            {!statusLocked && !deniedRule && usedPhoneStockHint(editForm.category, currentStatus) && (
+              <p className="mt-1 text-xs text-muted-foreground leading-snug">
+                {usedPhoneStockHint(editForm.category, currentStatus)}
+              </p>
             )}
           </div>
         </div>

@@ -40,6 +40,8 @@ import { ShopAccountResolver } from '../../journal/shop-account-resolver.service
 import { CompanyResolverService } from '../../journal/company-resolver.service';
 import { SupplierPaymentService } from './supplier-payment.service';
 import { ensureDepositRejectTodo } from './po-deposit-reject-todo';
+import { assertProductNotHeld } from '../../products/product-hold.util';
+import { resolveBookedInventory } from '../../inventory/booked-inventory.util';
 import { loadVatRateDecimal } from '../../../utils/vat-rate.util';
 import { generateGRNumber, generatePONumber } from '../../../utils/sequence.util';
 import { syncPriceRowsFromColumns } from '../../../utils/product-price-sync.util';
@@ -913,6 +915,12 @@ export class PoReceivingService {
         );
       }
 
+      // คำตัดสินเจ้าของ 2026-12-03 Q3: "ไม่รับเข้าคลัง" = ลบเครื่อง (soft delete ปลด IMEI) ⇒ ผ่านด่านเดียวกับลบสินค้า
+      // (`ProductsService.remove`) — เครื่องที่ยังถูกจอง/ผูกสัญญา/ออเดอร์ค้าง ห้ามลบ (ไม่งั้นรับ IMEI เดิมเข้าใหม่แล้วขายซ้ำได้)
+      for (const product of products) {
+        await assertProductNotHeld(tx, product, 'DELETE');
+      }
+
       // ลบเฉพาะเครื่องที่ยังอยู่ในคิวรอถ่ายรูปจริง ณ ตอนเขียน — กดพร้อมกับยืนยันรูป/เปลี่ยนสถานะเข้าคลัง
       // แล้วอีกฝั่ง commit ก่อน (ค่าที่อ่านข้างบนเก่าไปแล้ว) ต้องไม่ลบเครื่องที่เพิ่งเข้าคลังและลงบัญชีไปแล้ว
       const removed = await tx.product.updateMany({
@@ -938,6 +946,19 @@ export class PoReceivingService {
         const names = products.filter((p) => booked.some((b) => b.productId === p.id)).map((p) => p.name);
         throw new BadRequestException(
           `สินค้าต่อไปนี้ลงบัญชีรับเข้าคลังแล้ว จึงตีกลับจากคิวรอถ่ายรูปไม่ได้ — กรุณาแจ้งฝ่ายบัญชี: ${names.join(', ')}`,
+        );
+      }
+
+      // ด่านลงบัญชีสินค้าคงคลังของ `ProductsService.remove` — เครื่องรับซื้อ/เทิร์น/ยึด/เปลี่ยนเครื่องที่ลงบัญชีรับเข้าแล้ว
+      // (ไม่มีใบรับของ จึงหลุดด่านใบรับของข้างบน) ลบแล้วสินค้าคงคลังค้างโดยไม่มีเครื่อง ⇒ ต้องตัดจำหน่ายผ่านคำขอให้เจ้าของอนุมัติ
+      // (ถึงตรงนี้ได้ = ไม่มีเครื่องที่ใบรับของลงบัญชีแล้ว เพราะด่านข้างบนโยนไปก่อน ข้อความจึงไม่ซ้ำกัน)
+      const bookedElsewhere: string[] = [];
+      for (const product of products) {
+        if ((await resolveBookedInventory(tx, product.id)).booked) bookedElsewhere.push(product.name);
+      }
+      if (bookedElsewhere.length > 0) {
+        throw new BadRequestException(
+          `สินค้าต่อไปนี้ลงบัญชีสินค้าคงคลังแล้ว จึงตีกลับจากคิวรอถ่ายรูปไม่ได้ — ใช้เมนู คลังสินค้า › ตัดสินค้า เหตุผล "ตัดจำหน่าย" แทน: ${bookedElsewhere.join(', ')}`,
         );
       }
 

@@ -24,10 +24,12 @@ import { syncPriceRowsFromColumns } from '../../utils/product-price-sync.util';
 import { assertManualStatusChangeAllowed, productStatusLabel } from './product-status.util';
 import {
   assertSellableOnEnterStock,
+  assertUsedPhoneStockEntry,
   CREATE_NO_SELLING_PRICE_MESSAGE,
   enterStockAuditData,
   hasSellingPrice,
   positiveDecimalOrNull,
+  resolveUsedPhoneCreateStatus,
   unconfirmedLeftoverPrices,
   unconfirmedPriceMessage,
 } from './product-enter-stock.util';
@@ -349,7 +351,13 @@ export class ProductsService {
       throw new BadRequestException('ตั้งราคา default ได้เพียงรายการเดียว');
     }
 
-    const isInStock = !data.status || data.status === 'IN_STOCK';
+    // มือสอง: ระบบเลือกสถานะจากรูป 6 มุม — กติกาเดียวกับรับสินค้าจากใบสั่งซื้อ (คำตัดสินเจ้าของ 2026-12-03)
+    // หมวดอื่นตามที่ส่งมา · ไม่ตรงกติกา = 400 ก่อนเปิดธุรกรรม
+    const status =
+      data.category === 'PHONE_USED'
+        ? resolveUsedPhoneCreateStatus(data.status, anglesComplete(angles))
+        : data.status;
+    const isInStock = !status || status === 'IN_STOCK';
     // 3 สถานะ: undefined = ไม่แตะ | null = เคลียร์คอลัมน์ | Decimal = ตั้งราคา
     // ห้ามยุบเป็น `!== undefined ? new Prisma.Decimal(x) : undefined` — new Prisma.Decimal(null) throw
     const cashDecimal =
@@ -376,6 +384,7 @@ export class ProductsService {
       const product = await tx.product.create({
         data: {
           ...data,
+          ...(status !== undefined ? { status } : {}),
           costPrice,
           ...(cashDecimal !== undefined ? { cashPrice: cashDecimal } : {}),
           ...(installmentDecimal !== undefined ? { installmentPrice: installmentDecimal } : {}),
@@ -467,6 +476,8 @@ export class ProductsService {
     if (dto.status !== undefined) {
       assertManualStatusChangeAllowed(existing.status, dto.status);
     }
+    // มือถือมือสองขึ้นขายผ่าน "ยืนยันรูปครบ" เท่านั้น — ต้องก่อนด่านราคา ให้ข้อความเรื่องรูปขึ้นก่อน (2026-12-03)
+    assertUsedPhoneStockEntry(existing, dto);
 
     /**
      * Fix round 1 [Important 1] — **ด่านปลายทาง** ไม่ใช่ด่านราย transition

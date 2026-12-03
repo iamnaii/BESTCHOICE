@@ -16,16 +16,23 @@ describe('PurchaseOrdersService.rejectQC', () => {
       $queryRaw: jest.fn().mockResolvedValue([]),
       product: {
         findMany: jest.fn().mockResolvedValue(products),
+        findUnique: jest.fn().mockResolvedValue({ checklistResults: null }),
         updateMany: jest.fn().mockResolvedValue({ count: products.length }),
       },
       goodsReceivingItem: {
         findMany: jest.fn().mockResolvedValue(bookedProductIds.map((productId) => ({ productId }))),
+        // resolveBookedInventory — เครื่องเพิ่มเอง/ไม่มีใบรับของ
+        findFirst: jest.fn().mockResolvedValue(null),
       },
+      // assertProductNotHeld(DELETE) — ไม่มีสัญญา/การจอง/ออเดอร์ค้าง
+      contract: { findFirst: jest.fn().mockResolvedValue(null) },
+      productReservation: { findFirst: jest.fn().mockResolvedValue(null) },
+      onlineOrder: { findFirst: jest.fn().mockResolvedValue(null) },
       // Todo ตีกลับ (2026-10-11): ใบสั่งซื้อของเครื่อง + รายการบัญชีของใบ (มัดจำค้าง) + งานที่เปิดอยู่
       purchaseOrder: {
         findUnique: jest.fn().mockResolvedValue({ id: 'po-1', poNumber: 'PO-2026-10-001', netAmount: '15000', status: 'PARTIALLY_RECEIVED', items: [{ quantity: 5, receivedQty: 3 }] }),
       },
-      journalEntry: { findMany: jest.fn().mockResolvedValue([]) },
+      journalEntry: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
       todo: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 't1' }) },
     };
     return tx;
@@ -180,5 +187,63 @@ describe('PurchaseOrdersService.rejectQC', () => {
     const error = await service.rejectQC(['p1', 'p2'], 'จอแตก', 'owner-1').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ConflictException);
     expect((error as Error).message).toMatch(/รีเฟรชหน้าจอ/);
+  });
+
+  // คำตัดสินเจ้าของ 2026-12-03 Q3: ปุ่ม "ไม่รับเข้าคลัง" ต้องผ่านด่านเดียวกับการลบสินค้า (`ProductsService.remove`)
+  describe('ด่านเดียวกับลบสินค้า (assertProductNotHeld DELETE + resolveBookedInventory)', () => {
+    it('เครื่องถูกจองบนเว็บ (ACTIVE reservation) → ปฏิเสธ ไม่ลบอะไรเลย', async () => {
+      const tx = buildTx([{ id: 'p1', status: 'PHOTO_PENDING', name: 'iPhone จอง' }]);
+      tx.productReservation.findFirst.mockResolvedValue({ expiresAt: new Date('2099-01-01T00:00:00Z') });
+      prisma = { $transaction: jest.fn().mockImplementation((fn: any) => fn(tx)) };
+      service = await build();
+
+      await expect(service.rejectQC(['p1'], 'จอแตก', 'bm-1')).rejects.toThrow(/ถูกลูกค้าจองไว้บนเว็บ/);
+      expect(tx.product.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('เครื่องที่ลงบัญชีสินค้าแล้วจากรับซื้อ (trade-in) → ข้อความใหม่ชี้ ตัดสินค้า › ตัดจำหน่าย (tx ย้อนกลับเพราะโยน)', async () => {
+      const tx = buildTx([
+        { id: 'p1', status: 'PHOTO_PENDING', name: 'iPhone รับซื้อ' },
+        { id: 'p2', status: 'PHOTO_PENDING', name: 'iPhone เพิ่มเอง' },
+      ]);
+      tx.product.findUnique.mockImplementation(({ where }: { where: { id: string } }) =>
+        Promise.resolve({ checklistResults: where.id === 'p1' ? { source: 'trade-in', tradeInId: 'ti-1' } : null }),
+      );
+      // เฉพาะคำค้นของ trade-in (tradeInId) เจอรายการ — คำค้นยึด/เปลี่ยนเครื่องของเครื่องอื่นไม่เจอ
+      tx.journalEntry.findFirst.mockImplementation((args: unknown) =>
+        Promise.resolve(
+          JSON.stringify(args).includes('ti-1')
+            ? {
+                id: 'je-1',
+                entryNumber: 'JE-202612-00001',
+                metadata: { flow: 'shop-trade-in', tradeInId: 'ti-1' },
+                lines: [{ accountCode: 'S11-2002', debit: '8000', credit: '0' }],
+              }
+            : null,
+        ),
+      );
+      prisma = { $transaction: jest.fn().mockImplementation((fn: any) => fn(tx)) };
+      service = await build();
+
+      const error = await service.rejectQC(['p1', 'p2'], 'จอแตก', 'bm-1').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as Error).message).toBe(
+        'สินค้าต่อไปนี้ลงบัญชีสินค้าคงคลังแล้ว จึงตีกลับจากคิวรอถ่ายรูปไม่ได้ — ใช้เมนู คลังสินค้า › ตัดสินค้า เหตุผล "ตัดจำหน่าย" แทน: iPhone รับซื้อ',
+      );
+    });
+
+    it('เครื่องเพิ่มเองที่ไม่มีใบรับของ ไม่ถูกจอง ไม่ลงบัญชี → ลบได้เหมือนเดิม', async () => {
+      const tx = buildTx([{ id: 'p1', status: 'PHOTO_PENDING', name: 'iPhone เพิ่มเอง' }]);
+      prisma = { $transaction: jest.fn().mockImplementation((fn: any) => fn(tx)) };
+      service = await build();
+
+      const res = await service.rejectQC(['p1'], 'จอแตก', 'bm-1');
+      expect(res.rejected).toBe(1);
+      expect(tx.product.updateMany).toHaveBeenCalledTimes(1);
+      // ด่านการถือครองตรวจก่อนคำสั่งลบ
+      expect(tx.contract.findFirst.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.product.updateMany.mock.invocationCallOrder[0],
+      );
+    });
   });
 });

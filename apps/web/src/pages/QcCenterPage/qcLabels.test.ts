@@ -5,6 +5,8 @@ import {
   filterBySource,
   headerCheckState,
   primaryActionLabel,
+  SOURCE_FILTER_OPTIONS,
+  sourceLabels,
 } from './qcLabels';
 import type { QcPendingProduct } from './useQcCenter';
 
@@ -74,5 +76,18 @@ describe('headerCheckState', () => {
     expect(headerCheckState(['a', 'b'], new Set())).toBe('none');
     expect(headerCheckState(['a', 'b'], new Set(['a']))).toBe('some');
     expect(headerCheckState(['a', 'b'], new Set(['a', 'b']))).toBe('all');
+  });
+});
+
+describe('ที่มา "เพิ่มเอง" — เครื่องจากหน้าเพิ่มสินค้า (2026-12-03)', () => {
+  it('ป้าย OTHER = เพิ่มเอง และกรองได้', () => {
+    expect(sourceLabels.OTHER).toBe('เพิ่มเอง');
+    expect(SOURCE_FILTER_OPTIONS).toContainEqual({ value: 'OTHER', label: 'เพิ่มเอง' });
+    const rows = [mk({ id: 'po' }), mk({ id: 'own', source: 'OTHER' })];
+    expect(filterBySource(rows, 'OTHER').map((r) => r.id)).toEqual(['own']);
+  });
+
+  it('เครื่องที่เพิ่มเอง "ไม่รับเข้าคลัง" ได้', () => {
+    expect(canRejectFromQueue(mk({ source: 'OTHER' }))).toBe(true);
   });
 });

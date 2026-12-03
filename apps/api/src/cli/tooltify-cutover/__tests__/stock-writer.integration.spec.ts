@@ -1,5 +1,6 @@
 import { isAccessoryCompatible } from '@installment/shared';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
 import { afterAll, expect, it, vi } from 'vitest';
 import { hasSellingPrice } from '../../../modules/products/product-enter-stock.util';
 import * as priceSync from '../../../utils/product-price-sync.util';
@@ -28,6 +29,22 @@ function planFor(input: Input) {
 }
 function decision(input: Input) {
   return input.decisions.entries.find((entry) => entry.action === 'RESOLVE_STOCK')!;
+}
+function withVerifiedSource(input: Input) {
+  const totals = { units: input.rows.length, cost: '100.00' };
+  return {
+    ...input,
+    sourceSummary: {
+      kind: 'STOCK' as const,
+      reported: totals,
+      detail: totals,
+      delta: { units: 0, cost: '0.00' },
+      groups: [
+        { branchId: input.rows[0].branchId, kind: 'DEVICE' as const, skuHash: null, totals },
+      ],
+      evidenceFileSha256s: [input.rows[0].source.fileSha256],
+    },
+  };
 }
 function protectedCounts() {
   return Promise.all([
@@ -109,7 +126,8 @@ it('creates one verified snapshot unit despite two historical sales of the same 
     branchId: row.branchId,
     ownedByCompanyId: shop.id,
     stockInDate: new Date(row.importedAt),
-    status: 'IN_STOCK',
+    // A used phone goes on sale only after its six photos (owner rule 2026-12-03): priced, queued.
+    status: 'PHOTO_PENDING',
     legacyProductCode: 'TTFY-CUTOVER:' + receipt.batchId + ':' + row.sourceKey,
     priceAutofilledAt: expect.any(Date),
   });
@@ -193,7 +211,8 @@ it('keeps a finance-only QC unit unsellable and refuses to publish the same pric
     where: { imeiSerial: input.rows[0].barcode },
     include: { prices: true },
   });
-  expect(p).toMatchObject({ status: 'QC_PENDING', cashPrice: null, installmentPrice: null });
+  // A held device lands in the photo queue (QC_PENDING is retired) and stays unsellable without cash.
+  expect(p).toMatchObject({ status: 'PHOTO_PENDING', cashPrice: null, installmentPrice: null });
   expect(p.prices).toHaveLength(1);
   expect(p.prices[0]).toMatchObject({ label: priceSync.FINANCE_LABEL, isDefault: false });
   expect(hasSellingPrice(p)).toBe(false);
@@ -229,7 +248,7 @@ it('keeps installment empty when the selected template has zero cash and a posit
     include: { prices: true },
   });
   expect(product).toMatchObject({
-    status: 'QC_PENDING',
+    status: 'PHOTO_PENDING',
     cashPrice: null,
     installmentPrice: null,
     priceAutofilledAt: null,
@@ -293,6 +312,50 @@ it('MATCH preserves the complete existing Product and price rows', async () => {
     await db.product.findUniqueOrThrow({ where: { id: existing.id }, include: { prices: true } }),
   ).toEqual(existing);
 });
+
+it.each([
+  [
+    'a used phone this importer queued for photos',
+    'PHONE_USED',
+    'IN_STOCK',
+    'PHOTO_PENDING',
+    false,
+  ],
+  [
+    'a device an earlier importer left as QC_PENDING',
+    'PHONE_NEW',
+    'QC_PENDING',
+    'QC_PENDING',
+    true,
+  ],
+] as const)(
+  'a later import MATCHes %s and both batches reconcile',
+  async (_label, category, desiredStatus, status, legacy) => {
+    const input = withVerifiedSource(await stockInput(db));
+    input.rows[0].category = category;
+    decision(input).desiredStatus = desiredStatus;
+    if (legacy) {
+      // Before 2026-12-03 the writer stored the decision status itself.
+      await db.product.create({ data: { ...productData(input.rows[0]), status } });
+    } else {
+      const first = await planFor(input);
+      expect(stock(first.items[0])).toMatchObject({ disposition: 'CREATE', targetStatus: status });
+      const created = await applyBatch(db, first, write);
+      expect((await verifyAppliedBatch(db, created.batchId, first.planHash)).issues).toEqual([]);
+    }
+    const target = () =>
+      db.product.findFirstOrThrow({ where: { imeiSerial: input.rows[0].barcode } });
+    const before = await target();
+    expect(before.status).toBe(status);
+
+    input.manifest.canonicalSetId = randomUUID();
+    const again = await planFor(input);
+    expect(stock(again.items[0])).toMatchObject({ disposition: 'MATCH', targetStatus: status });
+    const matched = await applyBatch(db, again, write);
+    expect((await verifyAppliedBatch(db, matched.batchId, again.planHash)).issues).toEqual([]);
+    expect(await target()).toEqual(before);
+  },
+);
 
 it.each(['deleted', 'sold', 'held'])('keeps a %s target intact', async (variant) => {
   const input = await stockInput(db);

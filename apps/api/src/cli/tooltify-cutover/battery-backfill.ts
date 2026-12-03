@@ -76,7 +76,8 @@ export async function backfillBatteryHealth(
       p.deletedAt ||
       p.branchId !== plan.branchId ||
       p.imeiSerial !== r.imei ||
-      !['IN_STOCK', 'QC_PENDING'].includes(p.status) ||
+      // QC_PENDING = written by the importer before 2026-12-03; PHOTO_PENDING = written since.
+      !['IN_STOCK', 'QC_PENDING', 'PHOTO_PENDING'].includes(p.status) ||
       !['PHONE_NEW', 'PHONE_USED', 'TABLET'].includes(p.category) ||
       !p.legacyProductCode?.startsWith('TTFY-CUTOVER:') ||
       p.stockInDate?.getTime() !== new Date(r.stockInDate).getTime()

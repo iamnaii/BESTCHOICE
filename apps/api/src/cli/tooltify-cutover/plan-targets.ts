@@ -17,6 +17,7 @@ import {
 } from '../../utils/product-price-sync.util';
 import { hashImportValue as hash, receiptDigest } from './canonicalize';
 import type { CanonicalSaleLine, PlannedItem, PlannedSalesItem, PlannedStockItem } from './types';
+import { importedProductStatus, importedStatusMatches } from './import-status';
 
 type Db = Prisma.TransactionClient;
 const stockInclude = { prices: { orderBy: { id: 'asc' as const } } };
@@ -353,7 +354,7 @@ async function evaluateStock(db: Db, item: PlannedStockItem): Promise<PlannedSto
       (supplierLink !== undefined && target.supplierId !== supplierLink.targetId) ||
       target.deletedAt ||
       target.branchId !== raw.branchId ||
-      target.status !== payload.desiredStatus ||
+      !importedStatusMatches(target.status, raw.category, payload.desiredStatus) ||
       (target.ownedByCompanyId !== null && target.ownedByCompanyId !== branch?.companyId) ||
       target.category !== raw.category ||
       target.brand !== payload.brand ||
@@ -402,6 +403,12 @@ async function evaluateStock(db: Db, item: PlannedStockItem): Promise<PlannedSto
     reason,
     disposition: reason ? 'CONFLICT' : target ? 'MATCH' : 'CREATE',
     targetId: target?.id ?? null,
+    targetStatus:
+      reason || !decision
+        ? null
+        : target
+          ? target.status
+          : importedProductStatus(raw.category, decision.desiredStatus),
     dependencyFingerprint: hash({
       branch,
       template,

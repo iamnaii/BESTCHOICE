@@ -9,6 +9,7 @@ import {
 import { syncPriceRowsFromColumns } from '../../utils/product-price-sync.util';
 import { stockTargetFingerprint } from './plan-targets';
 import type { PlannedStockItem, TargetWriteResult } from './types';
+import { importedProductStatus } from './import-status';
 
 /** applyBatch owns dependency checks, the durable batch ID, the item transaction and its receipt. */
 export async function writeStockItem(
@@ -25,6 +26,10 @@ export async function writeStockItem(
     (payload.desiredStatus !== 'IN_STOCK' && payload.desiredStatus !== 'QC_PENDING')
   )
     throw Error('UNRESOLVED_STOCK_DECISION');
+  // QC_PENDING is retired (no queue, no exit) and a used phone goes on sale only after its six photos:
+  // devices that are not ready to sell land in the photo queue. See import-status.ts.
+  const finalStatus = importedProductStatus(payload.category, payload.desiredStatus);
+  if (finalStatus !== item.targetStatus) throw Error('IMPORT_TARGET_STATUS_MISMATCH');
 
   const explicit =
     decision.pricing.mode === 'EXPLICIT' || decision.pricing.mode === 'MASTER_INSTALLMENTS';
@@ -46,7 +51,8 @@ export async function writeStockItem(
       cashPrice: explicit ? resolution.cashPrice : null,
       installmentPrice: explicit ? resolution.installmentPrice : null,
       financePrice: explicit ? resolution.financePrice : null,
-      status: 'QC_PENDING',
+      // Held until pricing is verified below; only IN_STOCK is published after the price gate.
+      status: finalStatus === 'IN_STOCK' ? 'PHOTO_PENDING' : finalStatus,
       stockInDate: new Date(payload.importedAt),
       legacyProductCode: 'TTFY-CUTOVER:' + item.batchId + ':' + item.sourceKey,
     },
@@ -81,7 +87,7 @@ export async function writeStockItem(
     if (expected === null ? priced[column] !== null : !priced[column]?.equals(expected))
       throw Error('IMPORT_DEPENDENCY_CHANGED');
   }
-  if (payload.desiredStatus === 'IN_STOCK')
+  if (finalStatus === 'IN_STOCK')
     await tx.product.update({ where: { id: product.id }, data: { status: 'IN_STOCK' } });
 
   return {

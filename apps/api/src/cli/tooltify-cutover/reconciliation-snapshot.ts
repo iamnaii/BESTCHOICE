@@ -216,7 +216,8 @@ export function expectedTarget(item: PlannedItem) {
     identityHash(item),
     r.branchId,
     r.category,
-    r.desiredStatus,
+    // The Product status after apply (CREATE maps the decision; MATCH keeps the target's), not the decision.
+    item.targetStatus,
     new Prisma.Decimal(r.cost).toFixed(2),
     ...(['cashPrice', 'installmentPrice', 'financePrice'] as const).map((k) =>
       r[k] === null ? null : new Prisma.Decimal(r[k]).toFixed(2),

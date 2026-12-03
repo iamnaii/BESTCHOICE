@@ -28,27 +28,39 @@ import { gotoWithRetry } from './helpers/navigation';
  * `53-1403` ที่ตาราง PEAK mapping เรนเดอร์ในหน้า /settings/accounting ทำให้
  * เทส "ต้องถูกปฏิเสธ" ของ ACCOUNTANT/FINANCE_MANAGER เขียวมาตลอดทั้งที่หน้านั้น
  * เปิดให้เข้าได้จริงตั้งแต่ #1286 (พังตอน #1542 ย้ายตารางออกไปหน้า ผังบัญชี)
+ *
+ * ข้อความที่อยู่ใน `<table>` ไม่นับ — ข้อความปฏิเสธสิทธิ์จริง (หัวข้อ "ไม่มีสิทธิ์เข้าถึง"
+ * ของ ProtectedRoute · toast ของ MainLayout) ไม่เคยอยู่ในตาราง ส่วนในตารางคือข้อมูลจาก DB
+ * และ getByText อ่านข้อความทั้ง `<tbody>` ต่อกันโดยไม่มีตัวคั่น: หน้า /audit-logs มีแถวที่
+ * คอลัมน์ ms = "4" ต่อด้วยแถวถัดไปที่ขึ้นต้น "03/12/2569" → "-403/12/2569" ตรง `\b403\b`
+ * เทส OWNER Audit Logs จึงล้มเฉพาะวันที่ 3 ของเดือนเมื่อข้อมูลบังเอิญเรียงแบบนั้น
  */
+const ACCESS_DENIED_TEXT = /ไม่มีสิทธิ์|access denied|unauthorized|\b403\b|ไม่อนุญาต/i;
+
 async function isAccessDenied(page: Page, targetUrl: string): Promise<boolean> {
   await page.waitForTimeout(2000);
   const redirectedAway = !page.url().includes(targetUrl);
-  const deniedLocator = page
-    .getByText(/ไม่มีสิทธิ์|access denied|unauthorized|\b403\b|ไม่อนุญาต/i)
-    .first();
-  const deniedMsg = await deniedLocator.isVisible({ timeout: 2000 }).catch(() => false);
-  if (redirectedAway || deniedMsg) {
+  let matched: string | null = null;
+  for (const candidate of await page.getByText(ACCESS_DENIED_TEXT).all()) {
+    if (!(await candidate.isVisible().catch(() => false))) continue;
     // บอกว่าเจออะไร — เทส OWNER Audit Logs ล้มบน CI โดยไม่มีหลักฐานว่าเจอข้อความไหน
-    const matched = deniedMsg
-      ? await deniedLocator
-          .evaluate((el) => {
-            const path: string[] = [];
-            for (let n: Element | null = el; n && path.length < 6; n = n.parentElement) {
-              path.push(n.tagName.toLowerCase() + (n.id ? `#${n.id}` : ''));
-            }
-            return `${path.join(' < ')} :: ${el.outerHTML.slice(0, 600)}`;
-          })
-          .catch((e: unknown) => `evaluate failed: ${String(e)}`)
-      : null;
+    const hit = await candidate
+      .evaluate((el) => {
+        if (el.closest('table')) return null;
+        const path: string[] = [];
+        for (let n: Element | null = el; n && path.length < 6; n = n.parentElement) {
+          path.push(n.tagName.toLowerCase() + (n.id ? `#${n.id}` : ''));
+        }
+        return `${path.join(' < ')} :: ${el.outerHTML.slice(0, 600)}`;
+      })
+      .catch(() => null);
+    if (hit) {
+      matched = hit;
+      break;
+    }
+  }
+  const deniedMsg = matched !== null;
+  if (redirectedAway || deniedMsg) {
     console.log(`[isAccessDenied] ${targetUrl} url=${page.url()} matched=${matched}`);
   }
   return redirectedAway || deniedMsg;

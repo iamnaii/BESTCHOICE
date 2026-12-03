@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { BadRequestException } from '@nestjs/common';
 import { ProductsService } from './products.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CREATE_NO_SELLING_PRICE_MESSAGE } from './product-enter-stock.util';
+import { CREATE_NO_SELLING_PRICE_MESSAGE, USED_PHONE_CREATE_STATUS_MESSAGE } from './product-enter-stock.util';
 
 describe('ProductsService — คอลัมน์ราคา (B0)', () => {
   let service: ProductsService;
@@ -28,6 +28,7 @@ describe('ProductsService — คอลัมน์ราคา (B0)', () => {
       },
       pricingTemplate: { findMany: jest.fn().mockResolvedValue([]) },
       systemConfig: { findFirst: jest.fn().mockResolvedValue(null) },
+      productPhoto: { create: jest.fn().mockResolvedValue({ id: 'ph-1' }) },
     };
     prisma = {
       $transaction: jest.fn(async (cb: any) => cb(tx)),
@@ -302,6 +303,66 @@ describe('ProductsService — คอลัมน์ราคา (B0)', () => {
           name: 'iPhone 15', brand: 'Apple', model: '15', category: 'PHONE_NEW', costPrice: 15000, branchId: 'b1',
         } as never),
       ).resolves.toBeTruthy();
+    });
+  });
+  describe('create: มือสองใช้กติกาเดียวกับรับสินค้า — รูปครบ 6 มุมจึงขึ้นขาย (2026-12-03)', () => {
+    const ALL_ANGLES = { front: 'f', back: 'b', left: 'l', right: 'r', top: 't', bottom: 'u' };
+    const used = (extra: Record<string, unknown> = {}) =>
+      ({
+        name: 'iPhone 13', brand: 'Apple', model: '13', category: 'PHONE_USED',
+        costPrice: 9000, branchId: 'b1', cashPrice: 12900, ...extra,
+      }) as never;
+
+    it('รูปครบ 6 มุม ไม่ส่งสถานะ → พร้อมขาย + วันเข้าคลัง + แถวรูปครบ', async () => {
+      await service.create(used({ anglePhotos: ALL_ANGLES }));
+      const data = tx.product.create.mock.calls[0][0].data;
+      expect(data.status).toBe('IN_STOCK');
+      expect(data.stockInDate).toBeInstanceOf(Date);
+      expect(tx.productPhoto.create.mock.calls[0][0].data.isCompleted).toBe(true);
+    });
+
+    it('รูปไม่ครบ → รอถ่ายรูป ไม่มีวันเข้าคลัง · เก็บมุมที่ถ่ายแล้ว · ไม่ตรวจราคาตอนสร้าง', async () => {
+      tx.product.findUnique.mockResolvedValue({
+        id: 'p1', deletedAt: null, status: 'PHOTO_PENDING', cashPrice: null, installmentPrice: null, prices: [],
+      });
+      await expect(
+        service.create(used({ cashPrice: null, anglePhotos: { front: 'f', back: 'b' } })),
+      ).resolves.toBeTruthy();
+      const data = tx.product.create.mock.calls[0][0].data;
+      expect(data.status).toBe('PHOTO_PENDING');
+      expect(data.stockInDate).toBeUndefined();
+      expect(tx.productPhoto.create.mock.calls[0][0].data).toMatchObject({
+        front: 'f', back: 'b', isCompleted: false,
+      });
+    });
+
+    it('ไม่มีรูปเลย → รอถ่ายรูป ไม่สร้างแถวรูป', async () => {
+      await service.create(used());
+      expect(tx.product.create.mock.calls[0][0].data.status).toBe('PHOTO_PENDING');
+      expect(tx.productPhoto.create).not.toHaveBeenCalled();
+    });
+
+    it('ส่ง IN_STOCK มาแต่รูปไม่ครบ → 400 ก่อนเปิดธุรกรรม', async () => {
+      await expect(
+        service.create(used({ status: 'IN_STOCK', anglePhotos: { front: 'f' } })),
+      ).rejects.toThrow(new BadRequestException(USED_PHONE_CREATE_STATUS_MESSAGE));
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('ส่ง INSPECTION มา → 400', async () => {
+      await expect(service.create(used({ status: 'INSPECTION', anglePhotos: ALL_ANGLES }))).rejects.toThrow(
+        new BadRequestException(USED_PHONE_CREATE_STATUS_MESSAGE),
+      );
+    });
+
+    it('มือถือใหม่ไม่เปลี่ยน: ไม่ส่งสถานะ → ไม่ตั้งสถานะเอง (ค่าเริ่มต้นของฐานข้อมูล) + วันเข้าคลัง', async () => {
+      await service.create({
+        name: 'iPhone 15', brand: 'Apple', model: '15', category: 'PHONE_NEW',
+        costPrice: 15000, branchId: 'b1', cashPrice: 18000,
+      } as never);
+      const data = tx.product.create.mock.calls[0][0].data;
+      expect(data.status).toBeUndefined();
+      expect(data.stockInDate).toBeInstanceOf(Date);
     });
   });
 });

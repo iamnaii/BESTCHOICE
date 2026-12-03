@@ -63,7 +63,7 @@ describe('PurchaseOrdersService.getQCPending — คิวรอถ่ายร�
     );
   });
 
-  it('ที่มาต่อแถว: ยึดเครื่องคืน > รับซื้อมือสอง > จาก PO > อื่น ๆ + เลขสัญญาของเครื่องยึด', async () => {
+  it('ที่มาต่อแถว: ยึดเครื่องคืน > รับซื้อมือสอง > จาก PO > เพิ่มเอง + เลขสัญญาของเครื่องยึด', async () => {
     prisma.product.findMany.mockResolvedValue([
       row({
         id: 'repo',

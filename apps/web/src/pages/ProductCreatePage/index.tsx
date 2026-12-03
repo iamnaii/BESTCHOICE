@@ -49,6 +49,12 @@ import {
   type PriceTemplate,
 } from './utils/priceCard';
 import { buildAutoProductName } from './utils/autoProductName';
+import {
+  createdMessage,
+  createStatusPayload,
+  isUsedPhone,
+  USED_PHONE_STATUS_NOTE,
+} from './utils/usedPhoneStatus';
 
 const inputCls = formControlClass;
 
@@ -305,7 +311,7 @@ export default function ProductCreatePage() {
         costPrice: parseFloat(form.costPrice),
         supplierId: form.supplierId || undefined,
         branchId: form.branchId,
-        status: form.status,
+        ...createStatusPayload(form.category, form.status),
         ...(form.category === 'PHONE_USED'
           ? {
               batteryHealth: form.batteryHealth ? Number(form.batteryHealth) : undefined,
@@ -333,7 +339,7 @@ export default function ProductCreatePage() {
       return api.post('/products', payload);
     },
     onSuccess: (res) => {
-      toast.success('เพิ่มสินค้าสำเร็จ');
+      toast.success(createdMessage(res.data?.status));
       navigate(`/products/${res.data.id}`);
     },
     onError: (err: unknown) => {
@@ -572,26 +578,32 @@ export default function ProductCreatePage() {
               inputCls={inputCls}
               onChange={handleFormFieldChange}
             >
-              <div>
-                <label
-                  htmlFor={`${fieldId}-status`}
-                  className="mb-3 block text-sm font-medium leading-snug text-foreground"
-                >
-                  สถานะ *
-                </label>
-                <NativeSelect
-                  id={`${fieldId}-status`}
-                  value={form.status}
-                  onChange={(e) => setForm({ ...form, status: e.target.value })}
-                  className={inputCls}
-                >
-                  {statusOptions.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
+              {isUsedPhone(form.category) ? (
+                <p className="rounded-lg border border-border bg-muted px-3 py-2 text-sm leading-snug text-muted-foreground">
+                  {USED_PHONE_STATUS_NOTE}
+                </p>
+              ) : (
+                <div>
+                  <label
+                    htmlFor={`${fieldId}-status`}
+                    className="mb-3 block text-sm font-medium leading-snug text-foreground"
+                  >
+                    สถานะ *
+                  </label>
+                  <NativeSelect
+                    id={`${fieldId}-status`}
+                    value={form.status}
+                    onChange={(e) => setForm({ ...form, status: e.target.value })}
+                    className={inputCls}
+                  >
+                    {statusOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+              )}
             </BranchSupplierCard>
           </div>
 

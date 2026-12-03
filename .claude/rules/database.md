@@ -266,7 +266,7 @@ helper เดียวกัน (`apps/api/src/modules/products/product-enter-st
 | ประตู | ด่านราคา | `via` ใน AuditLog |
 |---|---|---|
 | `ProductsService.returnToStock` — ปุ่ม "นำเข้าคลังพร้อมขาย" | บังคับ **ยืนยันราคา** (ดูล่าง) | `BUTTON` |
-| `ProductsService.update` — PATCH เปลี่ยนสถานะด้วยมือ | บังคับ **มีราคา** (`assertSellableOnEnterStock`) | `PATCH` |
+| `ProductsService.update` — PATCH เปลี่ยนสถานะด้วยมือ | บังคับ **มีราคา** (`assertSellableOnEnterStock`) · **มือถือมือสองห้าม** (`assertUsedPhoneStockEntry` — ต้องผ่าน "ยืนยันรูปครบ" · 2026-12-03) · มือถือมือสองตั้ง "ซ่อมแล้ว" ด้วยมือไม่ได้ | `PATCH` |
 | `ProductPhotosService.completePhotos` — ยืนยันรูป 6 มุม | **soft gate** (ดูล่าง) | `PHOTO_COMPLETE` |
 
 **สามประตูนี้ + stock adjustment `FOUND` (ตอนเจ้าของอนุมัติ — `StockAdjustmentsService.approve`) เรียก `ReceivingAcceptanceJournal.bookIfPending` ใน tx เดียวกับการเปลี่ยนสถานะ**
@@ -274,6 +274,14 @@ helper เดียวกัน (`apps/api/src/modules/products/product-enter-st
 (ยกเลิกสัญญา/ใบขาย/เปลี่ยนเครื่อง · ปลดจอง · ปลดของแถม) เป็นการคืนสภาพเครื่องที่เคยเข้าคลังมาแล้ว จึงไม่ต้องเรียก.
 ประตูใหม่ที่พาเครื่องจากสถานะก่อนเข้าคลังมา `IN_STOCK` ต้องเรียกด้วย — กติกาเต็ม + กติกากดพร้อมกันใน
 `.claude/rules/accounting.md` หัวข้อ "รับสินค้าเข้าจากใบสั่งซื้อ".
+
+**หน้าเพิ่มสินค้า (`ProductsService.create`) — มือถือมือสอง (คำตัดสินเจ้าของ 2026-12-03):** กติกาเดียวกับ `po-receiving` —
+`resolveUsedPhoneCreateStatus`: รูปครบ 6 มุม = `IN_STOCK` (ด่านราคาเดิมของ create) · ไม่ครบ = `PHOTO_PENDING` (แถว `ProductPhoto` เก็บมุมที่ถ่ายแล้ว
+`isCompleted = false` → เข้าคิว "รอถ่ายรูป" ที่มา "เพิ่มเอง") · สถานะที่ส่งมาไม่ตรงกติกา = 400 ไม่เปลี่ยนให้เงียบ ๆ · หน้าเว็บไม่ส่งสถานะของมือสอง ·
+ไม่มีใบรับของ ⇒ "ยืนยันรูปครบ" ไม่ลงบัญชี (`bookIfPending` คืน `null`) · ต่างจาก `po-receiving` เรื่องเดียว: ไม่มีราคา = 400 (หน้าบังคับกรอกราคาอยู่แล้ว)
+ไม่ใช่ส่งเข้าคิว · แท็บเล็ตไม่มีหมวดมือสองแยก จึงใช้เฉพาะ `PHONE_USED`
+
+**ช่องที่รู้และยอมรับ (คำตัดสินเจ้าของ 2026-12-03):** (ก) เปลี่ยนหมวดมือสอง → มือถือใหม่ (สถานะเดิมรอถ่ายรูป) แล้วค่อย PATCH เป็นพร้อมขาย = ข้ามรูปได้ — ยอมรับเป็นทางแก้หมวดที่บันทึกผิด · มี audit `PRODUCT_RETURNED_TO_STOCK` via `PATCH` · ปักด้วยเทส `products.service.spec.ts` · (ข) ปุ่ม "ไม่รับเข้าคลัง" (`PoReceivingService.rejectQC` — เมนู รอถ่ายรูป) ผ่านด่าน `assertProductNotHeld(DELETE)` + `resolveBookedInventory` เหมือนลบสินค้าแล้ว · ผู้จัดการสาขากดได้ (ต่างจาก DELETE ที่เป็น OWNER) · ยังไม่ตรวจสาขาของเครื่อง (มีมาก่อน)
 
 ทุกประตูเขียน AuditLog รูปเดียวกัน (`ENTER_STOCK_AUDIT_ACTION = 'PRODUCT_RETURNED_TO_STOCK'`,
 `enterStockAuditData()`) ที่บันทึกราคาเก่า→ใหม่เสมอ ⇒ ตรวจย้อนได้ว่าเครื่องไหนเข้าคลังโดย
@@ -382,6 +390,8 @@ AuditLog) — **POS ยังขายเฉพาะ `IN_STOCK` เหมือ
 ```
 รับสินค้า (PO/รับเข้าตรง): ใหม่/อุปกรณ์ ──▶ IN_STOCK · มือสองครบ 6 มุม + ราคา ──▶ IN_STOCK
                            มือสองไม่ครบ ──▶ PHOTO_PENDING ──(ถ่ายครบ + มีราคา — completePhotos)──▶ IN_STOCK
+เพิ่มสินค้าเอง (มือสอง):   ครบ 6 มุม + ราคา ──▶ IN_STOCK · ไม่ครบ ──▶ PHOTO_PENDING ──(ยืนยันรูปครบ)──▶ IN_STOCK
+                           (PATCH เป็นพร้อมขาย/ซ่อมแล้วไม่ได้ — assertUsedPhoneStockEntry)
 รับซื้อมือสอง (trade-in) ──▶ PHOTO_PENDING ──(ถ่ายครบ + ตั้งราคา)──▶ IN_STOCK ──(POS)──▶ SOLD_CASH
                                                                         │
                                                    (เปิดสัญญา) ─────────┴──▶ SOLD_INSTALLMENT

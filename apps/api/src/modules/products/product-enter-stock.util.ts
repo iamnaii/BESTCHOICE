@@ -10,16 +10,20 @@ import { CASH_LABEL, FINANCE_LABEL, INSTALLMENT_LABEL } from '../../utils/produc
  *
  * ผู้ใช้ helper นี้ = **ประตูที่คนกดเพื่อพาเครื่องเข้าคลัง** (ณ 2026-08-22):
  * 1. `ProductsService.returnToStock` — ปุ่ม "นำเข้าคลังพร้อมขาย" (บังคับ **ยืนยันราคา**)
- * 2. `ProductsService.update`        — PATCH เปลี่ยนสถานะด้วยมือ (บังคับ **มีราคา**)
+ * 2. `ProductsService.update`        — PATCH เปลี่ยนสถานะด้วยมือ (บังคับ **มีราคา** · **มือถือมือสองห้าม** —
+ *    `assertUsedPhoneStockEntry` ต้องผ่าน "ยืนยันรูปครบ" · 2026-12-03)
  * 3. `ProductPhotosService.completePhotos` — ยืนยันรูป 6 มุม `PHOTO_PENDING → IN_STOCK`
  *    (soft gate: ไม่มีราคา = ไม่เลื่อนสถานะ ไม่ใช่ปฏิเสธงานทั้งใบ — ดู Minor 4 รอบ 3)
  *
  * การนำเข้า Tooltify จาก snapshot ใช้ `hasSellingPrice` กับ Product และแถวราคาที่อ่านซ้ำ
  * ใน transaction ก่อนเปลี่ยนสินค้าใหม่จาก `QC_PENDING` เป็น `IN_STOCK`
  *
- * ประตูที่ **ไม่** ผ่าน helper นี้โดยตั้งใจ (ครบทุกจุดที่เขียน `status: 'IN_STOCK'`
+ * ประตูที่ **ไม่** ผ่านด่านราคา/ยืนยันราคาของ helper นี้โดยตั้งใจ (ครบทุกจุดที่เขียน `status: 'IN_STOCK'`
  * นอกเหนือจาก 3 ข้อบน — ตรวจซ้ำ 2026-08-22, fix round 4 Minor 3):
  * - `po-receiving` — สายรับ**ของใหม่** อัตโนมัติ (ตั้งราคาในใบเดียวกันอยู่แล้ว)
+ * - `ProductsService.create` (หน้าเพิ่มสินค้า) — ด่านราคาของตัวเอง (`CREATE_NO_SELLING_PRICE_MESSAGE`) ·
+ *   มือถือมือสองเลือกสถานะจากรูป 6 มุมด้วย `resolveUsedPhoneCreateStatus` (กติกาเดียวกับ `po-receiving` · 2026-12-03) ·
+ *   ไม่มีใบรับของ จึงไม่เรียก `bookIfPending`
  * - `stock-adjustments` reason `FOUND` — มี allow-list ของตัวเอง (กู้ของหาย/ของเสีย
  *   เท่านั้น) + 4-eyes + แถว `StockAdjustment` เป็นหลักฐาน
  * - เส้นทาง **ยกเลิก** (`contract-cancellation.service.ts`,
@@ -128,6 +132,77 @@ export const CREATE_NO_SELLING_PRICE_MESSAGE =
 export function assertSellableOnEnterStock(product: EnterStockProduct): void {
   if (!hasSellingPrice(product)) {
     throw new BadRequestException(NO_PRICE_MESSAGE);
+  }
+}
+
+/**
+ * มือถือมือสองจากหน้าเพิ่มสินค้า (`POST /products`) — กติกาเดียวกับรับสินค้าจากใบสั่งซื้อ
+ * (คำตัดสินเจ้าของ 2026-12-03): ถ่ายรูปครบ 6 มุมในหน้านั้น = พร้อมขาย · ไม่ครบ = รอถ่ายรูป
+ * (ไปกด "ยืนยันรูปครบ" ทีหลัง — `ProductPhotosService.completePhotos`)
+ *
+ * หน้าเว็บไม่ส่งสถานะของมือสอง ⇒ ข้อความนี้ถึงเฉพาะผู้เรียก API ตรง · สถานะที่ไม่ตรงกติกา = 400
+ * ไม่เปลี่ยนให้เงียบ ๆ · ราคา: ผล `IN_STOCK` ยังผ่านด่าน `CREATE_NO_SELLING_PRICE_MESSAGE` ของ create ตามเดิม
+ */
+export const USED_PHONE_CREATE_STATUS_MESSAGE =
+  'มือถือมือสองไม่ต้องเลือกสถานะ — ระบบเลือกให้เอง: ถ่ายรูปครบ 6 มุม = พร้อมขาย · ยังไม่ครบ = รอถ่ายรูป';
+
+export function resolveUsedPhoneCreateStatus(
+  requested: string | undefined,
+  anglesDone: boolean,
+): 'IN_STOCK' | 'PHOTO_PENDING' {
+  if (!requested) return anglesDone ? 'IN_STOCK' : 'PHOTO_PENDING';
+  if (requested === 'PHOTO_PENDING') return 'PHOTO_PENDING';
+  if (requested === 'IN_STOCK' && anglesDone) return 'IN_STOCK';
+  throw new BadRequestException(USED_PHONE_CREATE_STATUS_MESSAGE);
+}
+
+/**
+ * มือถือมือสองขึ้นขาย (`IN_STOCK`) ผ่านหน้าแก้ไขสินค้า (`PATCH /products/:id`) ไม่ได้ — ต้องผ่าน "ยืนยันรูปครบ"
+ * (`ProductPhotosService.completePhotos`) เท่านั้น (คำตัดสินเจ้าของ 2026-12-03) · ไม่ดูว่ารูปครบหรือยัง
+ *
+ * ข้อความแยกตามสถานะเดิม เพราะอัปโหลดรูปได้เฉพาะ รอถ่ายรูป/พร้อมขาย/ติดจอง
+ * (`product-photos.service.ts` `ALLOWED_UPLOAD_STATUSES`) · "เกี่ยวกับมือสอง" = หมวดเดิม **หรือ** หมวดหลังแก้เป็นมือสอง
+ * ⇒ เปลี่ยนหมวดมือสองเป็นมือถือใหม่พร้อมตั้งพร้อมขายในครั้งเดียวไม่ผ่าน (แก้หมวดผิดได้โดยบันทึกหมวดก่อน)
+ * ผู้เรียกต้องเรียกหลัง `assertManualStatusChangeAllowed` และก่อนด่านราคา (ข้อความเรื่องรูปต้องขึ้นก่อน)
+ */
+export const USED_PHONE_PHOTO_FIRST_MESSAGE =
+  'มือถือมือสองขึ้นขายได้หลังถ่ายรูปครบ 6 มุมเท่านั้น — ถ่ายที่แท็บ "รูปถ่าย" ของหน้าสินค้า แล้วกด "ยืนยันรูปครบ" ' +
+  '(ถ้ามีราคาขายแล้ว เครื่องจะขึ้นขายเอง)';
+export const USED_PHONE_SET_PHOTO_PENDING_MESSAGE =
+  'มือถือมือสองขึ้นขายได้หลังถ่ายรูปครบ 6 มุมเท่านั้น — เปลี่ยนสถานะเป็น "รอถ่ายรูป" ก่อน ' +
+  'แล้วถ่ายที่แท็บ "รูปถ่าย" ของหน้าสินค้า และกด "ยืนยันรูปครบ"';
+export const USED_PHONE_RECATEGORY_MESSAGE =
+  'เปลี่ยนหมวดเป็นมือถือมือสองต้องตั้งสถานะเป็น "รอถ่ายรูป" ในครั้งเดียวกัน — ' +
+  'มือถือมือสองขึ้นขายได้หลังถ่ายรูปครบ 6 มุมเท่านั้น';
+
+/**
+ * ตั้ง "ซ่อมแล้ว" (REFURBISHED) ด้วยมือกับมือถือมือสองไม่ได้ (คำตัดสินเจ้าของ 2026-12-03 Q1) — REFURBISHED → พร้อมขายมีปุ่ม
+ * "นำเข้าคลังพร้อมขาย" (`returnToStock`) ที่ไม่ตรวจรูป ⇒ รอถ่ายรูป → ซ่อมแล้ว → ปุ่ม = ขึ้นขายโดยไม่มีรูป · ทางออกที่ทำได้จริง:
+ * ตั้งสถานะเป็น "รอถ่ายรูป" (ทุกสถานะต้นทางที่ตั้งมือได้ — `assertManualStatusChangeAllowed`) แล้วถ่ายที่แท็บ "รูปถ่าย"
+ * (อัปโหลดรับเฉพาะรอถ่ายรูป/พร้อมขาย/ติดจอง) และกด "ยืนยันรูปครบ" · เครื่องที่เป็นซ่อมแล้วอยู่ก่อน (ระบบตั้งไว้) ไม่แตะ
+ */
+export const USED_PHONE_NO_REFURBISHED_MESSAGE =
+  'มือถือมือสองตั้งสถานะ "ซ่อมแล้ว" ไม่ได้ — ซ่อมเสร็จแล้วให้เปลี่ยนสถานะเป็น "รอถ่ายรูป" ' +
+  'แล้วถ่ายที่แท็บ "รูปถ่าย" ของหน้าสินค้า และกด "ยืนยันรูปครบ"';
+
+export function assertUsedPhoneStockEntry(
+  existing: { status: string; category: string },
+  dto: { status?: string; category?: string },
+): void {
+  const nextCategory = dto.category ?? existing.category;
+  if (existing.category !== 'PHONE_USED' && nextCategory !== 'PHONE_USED') return;
+  if (dto.status === 'REFURBISHED' && existing.status !== 'REFURBISHED') {
+    throw new BadRequestException(USED_PHONE_NO_REFURBISHED_MESSAGE);
+  }
+  if (dto.status === 'IN_STOCK' && existing.status !== 'IN_STOCK') {
+    throw new BadRequestException(
+      existing.status === 'PHOTO_PENDING'
+        ? USED_PHONE_PHOTO_FIRST_MESSAGE
+        : USED_PHONE_SET_PHOTO_PENDING_MESSAGE,
+    );
+  }
+  if (existing.category !== 'PHONE_USED' && (dto.status ?? existing.status) === 'IN_STOCK') {
+    throw new BadRequestException(USED_PHONE_RECATEGORY_MESSAGE);
   }
 }
 

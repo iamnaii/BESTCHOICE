@@ -4,6 +4,12 @@ import { Prisma } from '@prisma/client';
 import { ProductsService } from './products.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ReceivingAcceptanceJournal } from '../purchase-orders/services/receiving-acceptance-journal';
+import {
+  USED_PHONE_NO_REFURBISHED_MESSAGE,
+  USED_PHONE_PHOTO_FIRST_MESSAGE,
+  USED_PHONE_RECATEGORY_MESSAGE,
+  USED_PHONE_SET_PHOTO_PENDING_MESSAGE,
+} from './product-enter-stock.util';
 
 // ขั้นลงบัญชีรับสินค้าตอนเครื่องเข้าคลัง (คำตอบฝ่ายบัญชี 2026-09-30 ข้อ 8) ทดสอบกับฐานจริงที่
 // po-receiving-journal.integration.spec.ts — ที่นี่ตรวจแค่ว่าทางเข้าคลังเรียกมัน
@@ -892,6 +898,69 @@ describe('ProductsService.update — ด่านปลายทาง IN_STOCK 
     ).resolves.toBeDefined();
     expect(tx.auditLog.create).not.toHaveBeenCalled();
     expect(bookIfPending).not.toHaveBeenCalled(); // อยู่ในคลังอยู่แล้ว ไม่ได้ "เข้าคลัง"
+  });
+
+  describe('มือถือมือสอง — ขึ้นขายผ่าน "ยืนยันรูปครบ" เท่านั้น (2026-12-03)', () => {
+    it('รอถ่ายรูป → พร้อมขาย แม้มีราคาแล้ว → 400 ข้อความ ก ไม่เปิดธุรกรรม', async () => {
+      setProduct({ category: 'PHONE_USED', status: 'PHOTO_PENDING', cashPrice: '12900' });
+      await expect(service.update('p-1', { status: 'IN_STOCK' }, 'user-9')).rejects.toThrow(
+        new BadRequestException(USED_PHONE_PHOTO_FIRST_MESSAGE),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it.each(['INSPECTION', 'DAMAGED', 'PO_RECEIVED'])(
+      '%s → พร้อมขาย → 400 ข้อความ ข (ข้อความเรื่องรูปขึ้นก่อนเรื่องราคา)',
+      async (status) => {
+        setProduct({ category: 'PHONE_USED', status });
+        await expect(service.update('p-1', { status: 'IN_STOCK' })).rejects.toThrow(
+          new BadRequestException(USED_PHONE_SET_PHOTO_PENDING_MESSAGE),
+        );
+      },
+    );
+
+    it('มือถือใหม่ที่พร้อมขาย → เปลี่ยนหมวดเป็นมือสอง → 400 ข้อความ ค', async () => {
+      setProduct({ category: 'PHONE_NEW', status: 'IN_STOCK', cashPrice: '15900' });
+      await expect(service.update('p-1', { category: 'PHONE_USED' })).rejects.toThrow(
+        new BadRequestException(USED_PHONE_RECATEGORY_MESSAGE),
+      );
+    });
+
+    it('เปลี่ยนหมวดเป็นมือสองพร้อมตั้งรอถ่ายรูป → ผ่าน', async () => {
+      setProduct({ category: 'PHONE_NEW', status: 'IN_STOCK', cashPrice: '15900' });
+      await expect(
+        service.update('p-1', { category: 'PHONE_USED', status: 'PHOTO_PENDING' }, 'user-9'),
+      ).resolves.toBeDefined();
+    });
+
+    it('มือสอง → มือถือใหม่ + พร้อมขายในครั้งเดียว → 400 ข้อความ ก', async () => {
+      setProduct({ category: 'PHONE_USED', status: 'PHOTO_PENDING', cashPrice: '12900' });
+      await expect(
+        service.update('p-1', { category: 'PHONE_NEW', status: 'IN_STOCK' }),
+      ).rejects.toThrow(new BadRequestException(USED_PHONE_PHOTO_FIRST_MESSAGE));
+    });
+
+    it('มือสองที่พร้อมขายอยู่แล้ว แก้ชื่อ (ส่งสถานะเดิม) → ผ่าน', async () => {
+      setProduct({ category: 'PHONE_USED', status: 'IN_STOCK', cashPrice: '12900' });
+      await expect(
+        service.update('p-1', { status: 'IN_STOCK', name: 'ชื่อใหม่' }, 'user-9'),
+      ).resolves.toBeDefined();
+    });
+
+    it('มือสองรอถ่ายรูป → ตั้ง "ซ่อมแล้ว" ด้วยมือ → 400 ก่อนเปิดธุรกรรม (กันอ้อมปุ่มนำเข้าคลัง · 2026-12-03 Q1)', async () => {
+      setProduct({ category: 'PHONE_USED', status: 'PHOTO_PENDING', cashPrice: '12900' });
+      await expect(service.update('p-1', { status: 'REFURBISHED' }, 'user-9')).rejects.toThrow(
+        new BadRequestException(USED_PHONE_NO_REFURBISHED_MESSAGE),
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('เปลี่ยนหมวดมือสอง → มือถือใหม่ (สถานะเดิม รอถ่ายรูป) → ผ่าน — ยอมรับโดยเจ้าของ 2026-12-03 (ทางแก้หมวดที่บันทึกผิด)', async () => {
+      setProduct({ category: 'PHONE_USED', status: 'PHOTO_PENDING', cashPrice: '12900' });
+      await expect(
+        service.update('p-1', { category: 'PHONE_NEW' }, 'user-9'),
+      ).resolves.toBeDefined();
+    });
   });
 });
 

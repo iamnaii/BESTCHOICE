@@ -1,5 +1,5 @@
 import { GeneratedEffectBudget, renderOwnedGeneratedPdf } from './generated-document-effects';
-import { DOCUMENT_STYLE, documentTypographyCss } from '@installment/shared';
+import { colorDisplayName, DOCUMENT_STYLE, documentTypographyCss } from '@installment/shared';
 import { embeddedDocumentFonts } from '../../../assets/fonts/document-fonts';
 import { creditSnapshot, cashDownPayment } from '../../trade-in/services/trade-in-credit.service';
 import { Injectable, Logger } from '@nestjs/common';
@@ -306,7 +306,8 @@ ${(() => {
       '{model}': esc(contract.product?.model || ''),
       '{imei}': esc(contract.product?.imeiSerial || '-'),
       '{serial_number}': esc(contract.product?.serialNumber || '-'),
-      '{product_color}': esc(contract.product?.color || '-'),
+      // สีอังกฤษที่รู้จัก = "Black (สีดำ)" (คำตัดสินเจ้าของ 3 ธ.ค. 2569) · ค่าไทย/ไม่รู้จักพิมพ์ตามเดิม
+      '{product_color}': esc(colorDisplayName(contract.product?.color) || '-'),
       '{product_storage}': esc(contract.product?.storage || '-'),
       '{product_category}': contract.product?.category === 'PHONE_NEW' ? 'มือ1' : contract.product?.category === 'PHONE_USED' ? 'มือ2' : esc(contract.product?.category || ''),
       '{selling_price}': Number(contract.sellingPrice).toLocaleString(),

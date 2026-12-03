@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import {
   DEFAULT_RECEIPT_WARRANTY_TERMS,
-  formatDefaultWarrantyTerms,
+  alignWarrantyTermsDays,
   PAYMENT_METHOD_RECEIPT_LABEL,
   PAPER_SPACING_CSS,
   paperSpacingScript,
@@ -234,7 +234,8 @@ export function toSaleReceiptModel(
 
   // เงื่อนไขของเครื่องที่ตรงกับข้อความมาตรฐานท้ายใบเสร็จ (หน้าเพิ่มสินค้าเติมให้เป็นค่าเริ่มต้น) — พิมพ์ในกล่องประกันครั้งเดียว
   const baseTerms = ctx.terms?.trim() || DEFAULT_RECEIPT_WARRANTY_TERMS;
-  const shopTerms = warrantyDays > 0 ? formatDefaultWarrantyTerms(baseTerms, warrantyDays) : '';
+  // ข้อ 1 ตามวันประกันของใบนี้ (เจ้าของ 3 ธ.ค. 2569) — ข้อความที่ตั้งทับแบบเขียนตัวเลขไว้ก็ปรับตาม
+  const shopTerms = warrantyDays > 0 ? alignWarrantyTermsDays(baseTerms, warrantyDays) : '';
   const productTerms = disclosure?.warrantyTerms?.trim() || null;
   const ownTerms =
     productTerms && productTerms !== shopTerms && productTerms !== baseTerms ? productTerms : null;

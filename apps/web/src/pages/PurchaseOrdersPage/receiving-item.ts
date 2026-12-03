@@ -1,12 +1,16 @@
+import { alignWarrantyTermsDays } from '@installment/shared';
 import { shotAnglePhotos } from '@/constants/photo-angles';
 import type { ReceivingUnitForm } from './types';
 
 export function buildReceivingItemData(i: ReceivingUnitForm) {
   const isUsed = i.category === 'PHONE_USED';
+  const shopWarrantyDays = i.shopWarrantyDays ? Number(i.shopWarrantyDays) : null;
+  const terms = i.warrantyTerms?.trim();
   return {
     deviceOrigin: i.deviceOrigin || null,
-    shopWarrantyDays: i.shopWarrantyDays ? Number(i.shopWarrantyDays) : null,
-    warrantyTerms: i.warrantyTerms?.trim() || null,
+    shopWarrantyDays,
+    // ข้อ 1 ตามวันประกันที่กรอกคู่กัน (คำตัดสินเจ้าของ 3 ธ.ค. 2569) · ว่าง = ใช้ค่ามาตรฐานของร้าน ไม่แตะข้อความ
+    warrantyTerms: terms ? alignWarrantyTermsDays(terms, shopWarrantyDays) : null,
     imeiSerial: i.imeiSerial || undefined,
     serialNumber: i.serialNumber || undefined,
     status: i.status,

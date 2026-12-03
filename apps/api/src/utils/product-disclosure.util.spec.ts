@@ -33,4 +33,16 @@ describe('product disclosure snapshot', () => {
     const tampered = readProductDisclosure({ version: 1, deviceOrigin: null, shopWarrantyDays: 0, warrantyTerms: null, partsHistory: 'MADE_UP' });
     expect(tampered).toEqual({ version: 1, deviceOrigin: null, shopWarrantyDays: 0, warrantyTerms: null });
   });
+  it('ข้อ 1 ของเงื่อนไขตามวันประกันร้านของเครื่อง (เจ้าของ 3 ธ.ค. 2569) ทั้งตอนเก็บและตอนอ่านสำเนาเก่า', () => {
+    const stale = '1. ระยะเวลารับประกัน 30 วัน นับแต่วันที่ซื้อ\n3. แบตเตอรี่ อุปกรณ์เสริม และหน้าจอ รับประกัน 7 วัน';
+    const captured = captureProductDisclosure({ category: 'PHONE_USED', shopWarrantyDays: 60, warrantyTerms: stale }, '30');
+    expect(captured.warrantyTerms).toBe(
+      '1. ระยะเวลารับประกัน 60 วัน นับแต่วันที่ซื้อ\n3. แบตเตอรี่ อุปกรณ์เสริม และหน้าจอ รับประกัน 7 วัน',
+    );
+    const legacy = readProductDisclosure({ version: 1, deviceOrigin: null, shopWarrantyDays: 60, warrantyTerms: stale });
+    expect(legacy?.warrantyTerms).toContain('1. ระยะเวลารับประกัน 60 วัน');
+    expect(legacy?.warrantyTerms).toContain('รับประกัน 7 วัน');
+    // ไม่มีประกันร้าน = ข้อความเดิม (ไม่เขียน "0 วัน")
+    expect(readProductDisclosure({ version: 1, deviceOrigin: null, shopWarrantyDays: 0, warrantyTerms: stale })?.warrantyTerms).toBe(stale);
+  });
 });

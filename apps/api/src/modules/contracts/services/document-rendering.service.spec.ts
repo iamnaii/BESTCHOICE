@@ -17,4 +17,13 @@ describe('contract device disclosure', () => {
     const html = await service.replacePlaceholders('<body>Legacy</body>', contract);
     expect(html).toBe('<body>Legacy</body>');
   });
+  it('พิมพ์สีเครื่องแบบ "Black (สีดำ)" ทั้ง {product_color} และ PHONE.COLOR (เจ้าของ 3 ธ.ค. 2569)', async () => {
+    const tpl = '<body>สี {product_color} | {{= PHONE.COLOR}}</body>';
+    const english = await service.replacePlaceholders(tpl, { ...contract, product: { ...contract.product, color: 'Black' } });
+    expect(english).toContain('สี Black (สีดำ) | Black (สีดำ)');
+    const thai = await service.replacePlaceholders(tpl, { ...contract, product: { ...contract.product, color: 'สีดำ' } });
+    expect(thai).toContain('สี สีดำ | สีดำ');
+    const none = await service.replacePlaceholders(tpl, { ...contract, product: { ...contract.product, color: null } });
+    expect(none).toContain('สี - | -');
+  });
 });

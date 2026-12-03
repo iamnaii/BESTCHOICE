@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import api, { getErrorMessage } from '@/lib/api';
-import { resolveListingWarrantyTerms } from '@installment/shared';
+import { alignWarrantyTermsDays, resolveListingWarrantyTerms } from '@installment/shared';
 
 interface Props {
   product: { id: string; shopWarrantyDays?: number | null; warrantyTerms?: string | null; defaultShopWarrantyDays?: number; defaultWarrantyTerms?: string };
@@ -21,7 +21,11 @@ export default function ProductWarrantyForm({ product, canEdit }: Props) {
 
   const validDays = days === '' || (Number.isSafeInteger(Number(days)) && Number(days) >= 0);
   const effectiveDays = days === '' ? product.defaultShopWarrantyDays ?? 0 : Number(days);
-  const displayedTerms = terms ?? resolveListingWarrantyTerms(null, effectiveDays, product.defaultWarrantyTerms) ?? '';
+  // ข้อ 1 ตามจำนวนวันประกันของเครื่อง (คำตัดสินเจ้าของ 3 ธ.ค. 2569) — แก้วันด้านบนแล้วข้อ 1 เปลี่ยนตามทันที
+  const displayedTerms =
+    terms != null
+      ? alignWarrantyTermsDays(terms, effectiveDays)
+      : (resolveListingWarrantyTerms(null, effectiveDays, product.defaultWarrantyTerms) ?? '');
   const dirty = days !== serverDays || terms !== serverTerms;
   const save = useMutation({
     mutationFn: () => api.patch(`/products/${product.id}/online-listing`, {
@@ -75,6 +79,7 @@ export default function ProductWarrantyForm({ product, canEdit }: Props) {
         />
         <p className="text-xs text-muted-foreground leading-snug">
           {terms?.trim() ? 'ใช้เงื่อนไขเฉพาะเครื่อง' : effectiveDays > 0 ? 'ใช้เงื่อนไขมาตรฐานของร้านอัตโนมัติ ตามระยะประกันเครื่องนี้' : 'เครื่องนี้ไม่มีประกันร้าน'}
+          {effectiveDays > 0 && ' · ข้อ 1 ใช้จำนวนวันประกันด้านบนอัตโนมัติ'}
           {' · '}แสดงบนหน้าสินค้าที่ลูกค้าเลือก
         </p>
         {terms?.trim() && effectiveDays > 0 && (

@@ -1,4 +1,4 @@
-import { partsHistoryText, type PartsHistoryValue } from '@installment/shared';
+import { alignWarrantyTermsDays, partsHistoryText, type PartsHistoryValue } from '@installment/shared';
 import { ChevronDown } from '@/lib/icons';
 
 export interface DeviceDisclosureInfo {
@@ -15,11 +15,14 @@ export function deviceOriginLabel(origin?: string | null) {
   return origin === 'THAI' ? 'เครื่องไทย' : origin === 'IMPORTED' ? 'เครื่องนอก' : 'ยังไม่ระบุไทย/นอก';
 }
 
+function warrantyDays(product: DeviceDisclosureInfo) {
+  return product.effectiveShopWarrantyDays !== undefined
+    ? product.effectiveShopWarrantyDays
+    : product.shopWarrantyDays;
+}
+
 function shopWarrantyLabel(product: DeviceDisclosureInfo) {
-  const days =
-    product.effectiveShopWarrantyDays !== undefined
-      ? product.effectiveShopWarrantyDays
-      : product.shopWarrantyDays;
+  const days = warrantyDays(product);
   return days == null
     ? 'ประกันตามเงื่อนไขร้าน'
     : days === 0
@@ -57,14 +60,20 @@ export function DeviceDisclosureSummary({
         </div>
       )}
       {product.warrantyTerms && !hideTerms && (
-        <p className="whitespace-pre-wrap break-words">{product.warrantyTerms}</p>
+        // ข้อ 1 ตามวันประกันร้านของเครื่อง (คำตัดสินเจ้าของ 3 ธ.ค. 2569) — ไม่ขัดกับบรรทัด "ประกันร้าน N วัน" ข้างบน
+        <p className="whitespace-pre-wrap break-words">
+          {alignWarrantyTermsDays(product.warrantyTerms, warrantyDays(product))}
+        </p>
       )}
     </div>
   );
 }
 
-/** เงื่อนไขประกันร้านแบบพับ — `<details>` ปิดไว้ก่อน (แผงรายละเอียดใบขาย) · ไม่มีเงื่อนไข = ไม่แสดง */
-export function WarrantyTermsDetails({ terms }: { terms?: string | null }) {
+/**
+ * เงื่อนไขประกันร้านแบบพับ — `<details>` ปิดไว้ก่อน (แผงรายละเอียดใบขาย) · ไม่มีเงื่อนไข = ไม่แสดง ·
+ * `days` = วันประกันร้านของเครื่อง/ใบขาย → ข้อ 1 ใช้ตัวเลขนี้ (คำตัดสินเจ้าของ 3 ธ.ค. 2569)
+ */
+export function WarrantyTermsDetails({ terms, days }: { terms?: string | null; days?: number | null }) {
   if (!terms?.trim()) return null;
   return (
     <details className="group rounded-lg border border-border bg-muted/50 px-3 text-xs text-muted-foreground">
@@ -72,7 +81,9 @@ export function WarrantyTermsDetails({ terms }: { terms?: string | null }) {
         <span>เงื่อนไขประกันร้าน</span>
         <ChevronDown className="size-3.5 shrink-0 group-open:rotate-180" aria-hidden="true" />
       </summary>
-      <p className="whitespace-pre-wrap break-words pb-2 leading-snug">{terms}</p>
+      <p className="whitespace-pre-wrap break-words pb-2 leading-snug">
+        {alignWarrantyTermsDays(terms, days)}
+      </p>
     </details>
   );
 }

@@ -33,6 +33,18 @@ it('shows the approved standard automatically and follows duration without stori
   await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/products/p1/online-listing', { shopWarrantyDays: null }));
 });
 
+it('เงื่อนไขเฉพาะเครื่องที่เขียน 30 วันค้างไว้ แสดงข้อ 1 ตามวันประกันของเครื่อง (เจ้าของ 3 ธ.ค. 2569)', async () => {
+  mount(true, { id: 'p1', shopWarrantyDays: 60, warrantyTerms: '1. ระยะเวลารับประกัน 30 วัน นับแต่วันที่ซื้อ\n3. แบตเตอรี่ รับประกัน 7 วัน' });
+  const terms = screen.getByLabelText('ผู้รับประกันและเงื่อนไขความคุ้มครอง') as HTMLTextAreaElement;
+  expect(terms.value).toBe('1. ระยะเวลารับประกัน 60 วัน นับแต่วันที่ซื้อ\n3. แบตเตอรี่ รับประกัน 7 วัน');
+  expect(screen.getByText(/ข้อ 1 ใช้จำนวนวันประกันด้านบนอัตโนมัติ/)).toBeInTheDocument();
+  // แสดงอย่างเดียว ไม่บันทึกทับเงียบ ๆ
+  expect(screen.getByRole('button', { name: 'บันทึกประกันเครื่อง' })).toBeDisabled();
+  await userEvent.clear(screen.getByLabelText('ระยะเวลาประกันร้าน (วัน)'));
+  await userEvent.type(screen.getByLabelText('ระยะเวลาประกันร้าน (วัน)'), '90');
+  expect(terms.value).toContain('1. ระยะเวลารับประกัน 90 วัน');
+});
+
 it('does not add shop coverage to a device without warranty', () => {
   mount(true, { id: 'p1', shopWarrantyDays: 0, warrantyTerms: null });
   expect(screen.getByLabelText('ผู้รับประกันและเงื่อนไขความคุ้มครอง')).toHaveValue('');

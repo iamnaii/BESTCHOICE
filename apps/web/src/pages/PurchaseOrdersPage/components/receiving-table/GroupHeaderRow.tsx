@@ -11,7 +11,7 @@ import { rowState, type ReceivingGroup } from '../../receiving-table.util';
 import { COLUMN_COUNT, Segmented, tableInputCls } from './cells';
 import { formatCost, type ReceivingTableNav } from './table-context';
 
-const KIND_PILL: Record<ReceivingGroup['kind'], { label: string; cls: string }> = {
+export const KIND_PILL: Record<ReceivingGroup['kind'], { label: string; cls: string }> = {
   new: { label: 'ใหม่', cls: 'border-info/30 bg-info/10 text-foreground' },
   used: { label: 'มือสอง', cls: 'border-warning/30 bg-warning/15 text-warning-strong' },
   accessory: { label: 'อุปกรณ์', cls: 'border-border bg-muted text-muted-foreground' },
@@ -23,14 +23,14 @@ function common<T>(values: T[]): T | null {
 }
 
 /** Radix popover ซ้อน (ปฏิทินของช่องวันที่) — คลิกในปฏิทินไม่ปิดหน้าต่าง "ตั้งทั้งกลุ่ม" */
-const keepOpenForNestedPopper = (e: { target: EventTarget | null; preventDefault: () => void }) => {
+export const keepOpenForNestedPopper = (e: { target: EventTarget | null; preventDefault: () => void }) => {
   if ((e.target as HTMLElement | null)?.closest('[data-radix-popper-content-wrapper]'))
     e.preventDefault();
 };
 
 const sectionLabelCls = 'mb-1.5 text-[13px] font-medium leading-snug text-muted-foreground';
 
-function GroupSettings({
+export function GroupSettings({
   group,
   units,
   nav,

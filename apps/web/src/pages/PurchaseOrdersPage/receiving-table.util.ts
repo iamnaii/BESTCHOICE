@@ -281,6 +281,8 @@ export interface ReceivingGap {
   field: CellField;
   /** "เครื่องที่ 5 แบต % · ประกันศูนย์" / "ฟิล์มกระจก ราคา" */
   text: string;
+  /** ชื่อปลายทางสั้น ๆ สำหรับลิงก์ "ไป…" บนมือถือ: "เครื่องที่ 5" / "ฟิล์มกระจก" */
+  target: string;
 }
 
 /** รายการ "ยังขาด" ของทั้งตาราง เรียงตามลำดับเครื่อง — หนึ่งรายการต่อแถวที่ยังไม่ครบ */
@@ -297,6 +299,7 @@ export function receivingGaps(
           idx: g.indices[0],
           field: missing[0].field,
           text: `${g.title} ${missing.map((m) => m.label).join(' · ')}`,
+          target: g.title,
         });
       continue;
     }
@@ -307,6 +310,7 @@ export function receivingGaps(
           idx,
           field: missing[0].field,
           text: `เครื่องที่ ${idx + 1} ${missing.map((m) => m.label).join(' · ')}`,
+          target: `เครื่องที่ ${idx + 1}`,
         });
     }
   }

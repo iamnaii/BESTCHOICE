@@ -353,6 +353,13 @@ describe('receivingGaps', () => {
       'ฟิล์มกระจก ราคา',
     ]);
     expect(gaps[4]).toMatchObject({ idx: 4, field: 'cash' });
+    expect(gaps.map((g) => g.target)).toEqual([
+      'เครื่องที่ 1',
+      'เครื่องที่ 2',
+      'เครื่องที่ 3',
+      'เครื่องที่ 4',
+      'ฟิล์มกระจก',
+    ]);
   });
 });
 

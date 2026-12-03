@@ -44,13 +44,13 @@ import {
 export const valueBtnCls =
   'rounded-md px-1 py-1 -mx-1 text-sm leading-snug transition-colors hover:bg-accent outline-hidden focus-visible:ring-2 focus-visible:ring-ring/30';
 
-type PriceField = 'cash' | 'bc' | 'finance';
-const PRICE_OF: Record<PriceField, 'sellingPrice' | 'installmentPrice' | 'financePrice'> = {
+export type PriceField = 'cash' | 'bc' | 'finance';
+export const PRICE_OF: Record<PriceField, 'sellingPrice' | 'installmentPrice' | 'financePrice'> = {
   cash: 'sellingPrice',
   bc: 'installmentPrice',
   finance: 'financePrice',
 };
-const PRICE_LABEL: Record<PriceField, string> = {
+export const PRICE_LABEL: Record<PriceField, string> = {
   cash: 'เงินสด',
   bc: 'ผ่อน BESTCHOICE',
   finance: 'ผ่อน GFIN',
@@ -60,6 +60,65 @@ export const activeEdge = (reject: boolean) =>
   reject
     ? 'shadow-[inset_3px_0_0_hsl(var(--destructive))]'
     : 'shadow-[inset_3px_0_0_hsl(var(--primary))]';
+
+/**
+ * ข้อความแทนช่องราคา 3 ช่องเมื่อราคายังไม่ขึ้น (เครื่องที่ผ่าน · ไม่ได้กำลังแก้ราคา) — ใช้ทั้งแถวในตารางและการ์ดมือถือ
+ * มือสองยังไม่เลือกประกันศูนย์ · ดึงราคากลางไม่สำเร็จ (ลองใหม่ / กรอกเอง) · กำลังดึงราคากลาง · ไม่มี = null
+ */
+export function priceNoteFor(
+  u: ReceivingUnitForm,
+  idx: number,
+  nav: ReceivingTableNav,
+  align: 'start' | 'end' = 'end',
+): ReactNode {
+  if (u.status !== 'PASS') return null;
+  const ef = nav.editField;
+  if (ef?.idx === idx && (ef.field === 'cash' || ef.field === 'bc' || ef.field === 'finance'))
+    return null;
+  if (isUsedUnit(u) && u.warrantyExpired === null)
+    return (
+      <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+        <Info className="size-4 shrink-0 text-info" aria-hidden="true" />
+        ราคาขึ้นเองหลังเลือกประกันศูนย์
+      </span>
+    );
+  const key = templateLookupQuery(u);
+  const pricesBlank = !(Number(u.sellingPrice) > 0) && !(Number(u.installmentPrice) > 0);
+  if (!key || !pricesBlank || u.templateKey === key) return null;
+  if (nav.templates.failed.has(key))
+    return (
+      <span
+        className={cn(
+          'inline-flex flex-wrap items-center gap-x-2 text-muted-foreground',
+          align === 'end' ? 'justify-end' : 'justify-start',
+        )}
+      >
+        <AlertCircle className="size-4 shrink-0 text-warning-strong" aria-hidden="true" />
+        ดึงราคากลางไม่สำเร็จ
+        <button
+          type="button"
+          onClick={() => nav.templates.retry(key)}
+          className="min-h-9 font-medium text-primary underline-offset-2 hover:underline"
+        >
+          ลองใหม่
+        </button>
+        ·
+        <button
+          type="button"
+          onClick={() => nav.edit(idx, 'cash')}
+          className="min-h-9 font-medium text-primary underline-offset-2 hover:underline"
+        >
+          กรอกเอง
+        </button>
+      </span>
+    );
+  return (
+    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+      <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+      กำลังดึงราคากลาง…
+    </span>
+  );
+}
 
 interface PhoneRowProps {
   u: ReceivingUnitForm;
@@ -310,49 +369,8 @@ export function PhoneRow({ u, idx, dupPartner, nav, today }: PhoneRowProps) {
   }
 
   // ── ราคา 3 ช่อง ──
-  const key = templateLookupQuery(u);
   const edited = new Set(unitEditedKeys(u));
-  const editingPrice = editing('cash') || editing('bc') || editing('finance');
-  const pricesBlank = !(Number(u.sellingPrice) > 0) && !(Number(u.installmentPrice) > 0);
-  let priceNote: ReactNode = null;
-  if (u.status === 'PASS' && !editingPrice) {
-    if (used && u.warrantyExpired === null)
-      priceNote = (
-        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-          <Info className="size-4 text-info" aria-hidden="true" />
-          ราคาขึ้นเองหลังเลือกประกันศูนย์
-        </span>
-      );
-    else if (key && pricesBlank && u.templateKey !== key && nav.templates.failed.has(key))
-      priceNote = (
-        <span className="inline-flex flex-wrap items-center justify-end gap-x-2 text-muted-foreground">
-          <AlertCircle className="size-4 text-warning-strong" aria-hidden="true" />
-          ดึงราคากลางไม่สำเร็จ
-          <button
-            type="button"
-            onClick={() => nav.templates.retry(key)}
-            className="font-medium text-primary underline-offset-2 hover:underline"
-          >
-            ลองใหม่
-          </button>
-          ·
-          <button
-            type="button"
-            onClick={() => nav.edit(idx, 'cash')}
-            className="font-medium text-primary underline-offset-2 hover:underline"
-          >
-            กรอกเอง
-          </button>
-        </span>
-      );
-    else if (key && pricesBlank && u.templateKey !== key)
-      priceNote = (
-        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          กำลังดึงราคากลาง…
-        </span>
-      );
-  }
+  const priceNote = priceNoteFor(u, idx, nav);
 
   const priceCell = (f: PriceField) => {
     const v = u[PRICE_OF[f]];

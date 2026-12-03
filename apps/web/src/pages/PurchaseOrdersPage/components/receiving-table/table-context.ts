@@ -18,6 +18,8 @@ export interface ReceivingTableNav {
   hold: (idx: number, field: CellField) => void;
   /** Esc — ปิดช่องที่กำลังแก้ */
   stopEdit: () => void;
+  /** ย่อการ์ดที่เปิดอยู่ (มือถือ แตะหัวการ์ดซ้ำ) */
+  collapse: () => void;
   update: (idx: number, fn: (u: ReceivingUnitForm) => ReceivingUnitForm) => void;
   /** แก้หลายเครื่องพร้อมกัน (กลุ่มอุปกรณ์ · ตั้งทั้งกลุ่ม) */
   updateUnits: (fn: (units: ReceivingUnitForm[]) => ReceivingUnitForm[]) => void;

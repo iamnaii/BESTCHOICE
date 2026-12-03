@@ -4,6 +4,7 @@ import { UseMutationResult } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CheckCircle2, ClipboardCheck, FileText, Info, Package, type AppIcon } from '@/lib/icons';
 import PageHeader from '@/components/ui/PageHeader';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import type { ContactPickResult } from '@/components/contacts/ContactCombobox';
 import type {
   ItemForm,
@@ -116,6 +117,7 @@ export const LEAVE_PURCHASE_MESSAGE =
  * แถบปุ่มล่างติดขอบจอ (เหนือแถบเมนูมือถือ) · ตรวจรับ: แถบล่างบอกช่องที่ยังขาด กดแล้วไปที่ช่องนั้น
  */
 export function PurchasePage(props: PurchasePageProps) {
+  const isMobile = useIsMobile();
   const {
     isOpen,
     onClose,
@@ -410,7 +412,7 @@ export function PurchasePage(props: PurchasePageProps) {
       </span>
     ) : isInspect ? (
       gaps.length > 0 ? (
-        <ReceivingGapBar gaps={gaps} onGo={goToGap} />
+        <ReceivingGapBar gaps={gaps} onGo={goToGap} compact={isMobile} />
       ) : (
         <span className="inline-flex items-center gap-1.5 text-sm font-medium leading-snug text-success">
           <CheckCircle2 className="size-4" aria-hidden="true" />
@@ -420,10 +422,21 @@ export function PurchasePage(props: PurchasePageProps) {
     ) : null;
 
   const footer = (
-    <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom,0px))] z-20 -mx-4 mt-6 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-xs lg:bottom-0 lg:-mx-7 lg:px-7">
+    // data-sticky-bottom: ตารางตรวจรับเลื่อนช่องที่โฟกัสให้พ้นแถบนี้ (ReceivingTable clearStickyBottom)
+    <div
+      data-sticky-bottom
+      className="sticky bottom-[calc(64px+env(safe-area-inset-bottom,0px))] z-20 -mx-4 mt-6 border-t border-border bg-background/95 px-4 py-3 backdrop-blur-xs lg:bottom-0 lg:-mx-7 lg:px-7"
+    >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1">{footerLeft}</div>
-        <div className="flex items-center justify-end gap-3">
+        {/* มือถือ: ปุ่มรอง 1 ส่วน · ปุ่มหลัก 2 ส่วน สูง 48 (แบบ ก ที่เจ้าของเลือก 3/12) */}
+        <div
+          className={
+            isMobile
+              ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2.5 [&>button]:min-h-12 [&>button]:justify-center [&>button]:px-3'
+              : 'flex items-center justify-end gap-3'
+          }
+        >
           {isInspect && (
             <span
               className="hidden text-[13px] leading-snug whitespace-nowrap text-muted-foreground md:inline"

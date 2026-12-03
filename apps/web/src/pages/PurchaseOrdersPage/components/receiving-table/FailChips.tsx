@@ -13,21 +13,29 @@ export function FailChips({
   onToggle,
   firstChipCell,
   labelWidth = 'w-28',
+  stacked = false,
 }: {
   u: ReceivingUnitForm;
   onToggle: (key: string) => void;
   /** `data-cell` ของปุ่มแรก (ให้ตารางโฟกัสได้) */
   firstChipCell?: string;
   labelWidth?: string;
+  /** มือถือ: ชื่อกลุ่มอยู่บน ชิปใหญ่ขึ้น (สูง 42) */
+  stacked?: boolean;
 }) {
   return (
-    <div className="space-y-2">
+    <div className={stacked ? 'space-y-3' : 'space-y-2'}>
       {failChipGroups.map((group) => (
-        <div key={group} role="group" aria-label={group} className="flex items-start gap-3">
+        <div
+          key={group}
+          role="group"
+          aria-label={group}
+          className={stacked ? 'flex flex-col' : 'flex items-start gap-3'}
+        >
           <span
             className={cn(
-              'shrink-0 pt-2 text-[13px] leading-snug text-muted-foreground',
-              labelWidth,
+              'shrink-0 leading-snug text-muted-foreground',
+              stacked ? 'mb-1.5 text-xs' : cn('pt-2 text-[13px]', labelWidth),
             )}
           >
             {group}
@@ -45,7 +53,8 @@ export function FailChips({
                     data-cell={c.key === failChips[0].key ? firstChipCell : undefined}
                     onClick={() => onToggle(c.key)}
                     className={cn(
-                      'inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm leading-snug transition-colors outline-hidden focus-visible:ring-2 focus-visible:ring-ring/30',
+                      'inline-flex items-center gap-1.5 border text-sm leading-snug transition-colors outline-hidden focus-visible:ring-2 focus-visible:ring-ring/30',
+                      stacked ? 'min-h-[42px] rounded-[10px] px-3.5' : 'min-h-9 rounded-full px-3',
                       on
                         ? 'border-destructive/40 bg-destructive/10 text-destructive'
                         : 'border-border bg-card text-foreground hover:bg-accent',

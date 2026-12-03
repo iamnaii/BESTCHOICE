@@ -138,7 +138,7 @@ export function GoodsReceivingModal(props: GoodsReceivingModalProps) {
     <div className="flex shrink-0 flex-col gap-3 border-t border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:px-6">
       <div className="min-w-0 flex-1">
         {gaps.length > 0 ? (
-          <ReceivingGapBar gaps={gaps} onGo={goToGap} />
+          <ReceivingGapBar gaps={gaps} onGo={goToGap} compact={isMobile} />
         ) : (
           <span className="inline-flex items-center gap-1.5 text-sm font-medium leading-snug text-success">
             <CheckCircle2 className="size-4" aria-hidden="true" />
@@ -146,7 +146,13 @@ export function GoodsReceivingModal(props: GoodsReceivingModalProps) {
           </span>
         )}
       </div>
-      <div className="flex items-center justify-end gap-3">
+      <div
+        className={
+          isMobile
+            ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2.5 [&>button]:min-h-12 [&>button]:justify-center'
+            : 'flex items-center justify-end gap-3'
+        }
+      >
         <span className="hidden text-[13px] leading-snug whitespace-nowrap text-muted-foreground md:inline" data-testid="receiving-tally">
           {footerTally(receivingUnits)}
         </span>

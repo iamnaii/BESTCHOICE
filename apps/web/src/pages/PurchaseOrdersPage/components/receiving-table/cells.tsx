@@ -23,12 +23,18 @@ const STATE_META: Record<RowState, { icon: typeof Check; cls: string; word: stri
 };
 
 /** วงกลมสถานะท้ายเลขแถว — ไอคอน + คำที่โปรแกรมอ่านหน้าจออ่านได้ (ไม่บอกด้วยสีอย่างเดียว) */
-export function StateDot({ state }: { state: RowState }) {
+export function StateDot({ state, size = 'sm' }: { state: RowState; size?: 'sm' | 'lg' }) {
   const m = STATE_META[state];
   const Icon = m.icon;
   return (
-    <span className={cn('grid size-5 shrink-0 place-items-center rounded-full', m.cls)}>
-      <Icon className="size-3" aria-hidden="true" />
+    <span
+      className={cn(
+        'grid shrink-0 place-items-center rounded-full',
+        size === 'lg' ? 'size-[26px]' : 'size-5',
+        m.cls,
+      )}
+    >
+      <Icon className={size === 'lg' ? 'size-3.5' : 'size-3'} aria-hidden="true" />
       <span className="sr-only">{m.word}</span>
     </span>
   );
@@ -83,7 +89,7 @@ export const Dash = () => (
 export interface SegOption<V extends string> {
   value: V;
   label: ReactNode;
-  tone?: 'default' | 'destructive';
+  tone?: 'default' | 'destructive' | 'success';
 }
 
 export function Segmented<V extends string>({
@@ -100,7 +106,8 @@ export function Segmented<V extends string>({
   options: SegOption<V>[];
   onChange: (v: V) => void;
   label: string;
-  size?: 'sm' | 'md';
+  /** `lg` = มือถือ: เต็มความกว้าง แบ่งครึ่ง สูง 48 */
+  size?: 'sm' | 'md' | 'lg';
   /** ตัวแรกได้ `data-cell` เพื่อให้ตารางย้ายโฟกัสมาได้ */
   dataCell?: string;
   onKeyDown?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
@@ -110,7 +117,12 @@ export function Segmented<V extends string>({
     <div
       role="group"
       aria-label={label}
-      className={cn('inline-flex rounded-lg bg-muted p-1', className)}
+      className={cn(
+        size === 'lg'
+          ? 'grid w-full grid-cols-2 rounded-[10px] bg-muted p-[3px]'
+          : 'inline-flex rounded-lg bg-muted p-1',
+        className,
+      )}
     >
       {options.map((o, i) => {
         const on = value === o.value;
@@ -124,11 +136,18 @@ export function Segmented<V extends string>({
             onKeyDown={onKeyDown}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-md px-3 font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring/30 outline-hidden',
-              size === 'sm' ? 'min-h-8 text-[13px]' : 'min-h-9 text-sm',
+              size === 'sm' && 'min-h-8 text-[13px]',
+              size === 'md' && 'min-h-9 text-sm',
+              size === 'lg' && 'min-h-[42px] justify-center rounded-lg text-[15px] leading-snug',
+              size === 'lg' && on && 'font-semibold',
               on
                 ? cn(
                     'bg-card shadow-sm',
-                    o.tone === 'destructive' ? 'text-destructive' : 'text-foreground',
+                    o.tone === 'destructive'
+                      ? 'text-destructive'
+                      : o.tone === 'success'
+                        ? 'text-primary'
+                        : 'text-foreground',
                   )
                 : 'text-muted-foreground hover:text-foreground',
             )}

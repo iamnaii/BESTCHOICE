@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react';
 import { CircleHelp } from '@/lib/icons';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { toLocalDateString } from '@/lib/date';
 import { cn } from '@/lib/utils';
@@ -38,6 +39,7 @@ import { FailPickerRow, PhoneRow } from './PhoneRow';
 import { AccessoryRow } from './AccessoryRow';
 import { GroupHeaderRow } from './GroupHeaderRow';
 import { ReceivingUnitDrawer } from './ReceivingUnitDrawer';
+import { MobileCardList } from './MobileCards';
 
 export interface ReceivingTableHandle {
   /** ไปที่เครื่อง (เปิดแถว + โฟกัสช่อง) — ใช้จากแถบ "ยังขาด" และข้อความเตือนตอนกดยืนยัน */
@@ -65,6 +67,32 @@ const HEADERS: { label: string; required?: boolean; right?: boolean; srOnly?: bo
 const PRICE_FIELDS: ReadonlySet<CellField> = new Set(['cash', 'bc', 'finance']);
 const FOCUSABLE = 'input,button,select,textarea,[tabindex]';
 
+/** ช่องที่โฟกัสต้องห่างขอบบนของแถบล่างอย่างน้อยเท่านี้ (px) */
+const STICKY_BOTTOM_GAP = 12;
+
+/**
+ * แถบที่ติดขอบล่างจอ (`data-sticky-bottom` — เช่นแถบปุ่มของหน้าซื้อสินค้าบนมือถือ) บังช่องที่เพิ่งย้ายโฟกัสมาได้
+ * โดยที่ `scrollIntoView` ไม่เลื่อนให้ เพราะช่องยังอยู่ในจอ (scroll-margin ไม่ช่วย — Chrome ตรวจ 3/12)
+ * ⇒ เลื่อนกล่องเลื่อนที่ใกล้ที่สุดขึ้นเท่าส่วนที่บัง · ไม่มีแถบ/ไม่บัง = ไม่ทำอะไร
+ */
+function clearStickyBottom(el: HTMLElement) {
+  let barTop = Infinity;
+  document.querySelectorAll<HTMLElement>('[data-sticky-bottom]').forEach((bar) => {
+    const r = bar.getBoundingClientRect();
+    if (r.height > 0 && r.top < window.innerHeight) barTop = Math.min(barTop, r.top);
+  });
+  if (barTop === Infinity) return;
+  const overlap = el.getBoundingClientRect().bottom + STICKY_BOTTOM_GAP - barTop;
+  if (overlap <= 0) return;
+  let scroller: HTMLElement | null = el.parentElement;
+  while (scroller) {
+    const { overflowY } = getComputedStyle(scroller);
+    if (/(auto|scroll)/.test(overflowY) && scroller.scrollHeight > scroller.clientHeight) break;
+    scroller = scroller.parentElement;
+  }
+  (scroller ?? document.scrollingElement ?? document.documentElement).scrollBy({ top: overlap });
+}
+
 const SHORTCUTS: [string, string][] = [
   ['Enter', 'ไปช่องที่ยังขาดถัดไป · ครบแล้วไปเครื่องถัดไป'],
   ['สแกน IMEI', 'เครื่องสแกนกด Enter ให้เอง ไปช่องซีเรียลต่อ'],
@@ -84,6 +112,7 @@ export const ReceivingTable = forwardRef<ReceivingTableHandle, ReceivingTablePro
     const rootRef = useRef<HTMLDivElement>(null);
     const unitsRef = useRef(units);
     unitsRef.current = units;
+    const isMobile = useIsMobile();
     const [activeIdx, setActiveIdx] = useState<number | null>(null);
     const [editField, setEditField] = useState<{ idx: number; field: CellField } | null>(null);
     const [filter, setFilter] = useState<RowFilter>('all');
@@ -116,6 +145,7 @@ export const ReceivingTable = forwardRef<ReceivingTableHandle, ReceivingTablePro
       if (!el) return;
       el.focus({ preventScroll: true });
       el.scrollIntoView({ block: center ? 'center' : 'nearest' });
+      clearStickyBottom(el);
     }, [pendingFocus]);
 
     /** แถวที่ตัวกรองซ่อนอยู่ = เปิดตัวกรองเป็น "ทั้งหมด" ก่อน (ไม่งั้นช่องที่จะโฟกัสไม่อยู่บนจอ) */
@@ -211,6 +241,10 @@ export const ReceivingTable = forwardRef<ReceivingTableHandle, ReceivingTablePro
         setEditField((cur) => (cur?.idx === idx && cur.field === field ? cur : { idx, field }));
       },
       stopEdit: () => setEditField(null),
+      collapse: () => {
+        setActiveIdx(null);
+        setEditField(null);
+      },
       update: (idx, fn) =>
         setUnits((prev) => {
           const next = [...prev];
@@ -271,118 +305,155 @@ export const ReceivingTable = forwardRef<ReceivingTableHandle, ReceivingTablePro
                   aria-pressed={on}
                   onClick={() => setFilter(f.value)}
                   className={cn(
-                    'inline-flex min-h-9 items-center rounded-full border px-3.5 text-[13px] font-medium leading-snug transition-colors outline-hidden focus-visible:ring-2 focus-visible:ring-ring/30',
+                    'inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium leading-snug transition-colors outline-hidden focus-visible:ring-2 focus-visible:ring-ring/30',
+                    isMobile && 'min-h-10 text-sm',
                     on
                       ? 'border-foreground bg-foreground text-background'
                       : 'border-border bg-card text-foreground hover:bg-accent',
                   )}
                 >
+                  {isMobile && (f.value === 'issue' || f.value === 'reject') && (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'size-2 rounded-full',
+                        f.value === 'issue' ? 'bg-warning' : 'bg-destructive',
+                      )}
+                    />
+                  )}
                   {f.label}
                 </button>
               );
             })}
           </div>
-          <Popover>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground outline-hidden focus-visible:ring-2 focus-visible:ring-ring/30"
-              >
-                <CircleHelp className="size-4" aria-hidden="true" />
-                ปุ่มลัด
-              </button>
-            </PopoverTrigger>
-            <PopoverContent align="end" className="w-[340px]">
-              <p className="mb-2 text-sm font-semibold leading-snug">ปุ่มลัดในตารางตรวจรับ</p>
-              <dl className="space-y-1.5 text-[13px] leading-snug">
-                {SHORTCUTS.map(([k, v]) => (
-                  <div key={k} className="flex gap-3">
-                    <dt className="w-28 shrink-0 font-medium">{k}</dt>
-                    <dd className="text-muted-foreground">{v}</dd>
-                  </div>
-                ))}
-              </dl>
-            </PopoverContent>
-          </Popover>
+          {!isMobile && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground outline-hidden focus-visible:ring-2 focus-visible:ring-ring/30"
+                >
+                  <CircleHelp className="size-4" aria-hidden="true" />
+                  ปุ่มลัด
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[340px]">
+                <p className="mb-2 text-sm font-semibold leading-snug">ปุ่มลัดในตารางตรวจรับ</p>
+                <dl className="space-y-1.5 text-[13px] leading-snug">
+                  {SHORTCUTS.map(([k, v]) => (
+                    <div key={k} className="flex gap-3">
+                      <dt className="w-28 shrink-0 font-medium">{k}</dt>
+                      <dd className="text-muted-foreground">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </PopoverContent>
+            </Popover>
+          )}
         </div>
 
-        {/* relative: หัวคอลัมน์ sr-only (position:absolute) ต้องยึดกล่องนี้ — ไม่งั้นยึด body แล้วดันหน้ามือถือกว้าง 1,300px
+        {isMobile ? (
+          visibleGroups.length === 0 ? (
+            <p className="rounded-xl border border-border bg-card px-4 py-10 text-center text-sm leading-snug text-muted-foreground">
+              ไม่มีเครื่องที่ตรงกับตัวกรองนี้{' '}
+              <button
+                type="button"
+                onClick={() => setFilter('all')}
+                className="font-medium text-primary underline underline-offset-2"
+              >
+                ดูทั้งหมด
+              </button>
+            </p>
+          ) : (
+            <MobileCardList
+              visibleGroups={visibleGroups}
+              units={units}
+              dups={dups}
+              nav={nav}
+              today={today}
+            />
+          )
+        ) : (
+          <>
+            {/* relative: หัวคอลัมน์ sr-only (position:absolute) ต้องยึดกล่องนี้ — ไม่งั้นยึด body แล้วดันหน้ามือถือกว้าง 1,300px
             (Chrome มือถือขยาย layout viewport ตาม ⇒ แถบล่าง/เมนูล่างหลุดจอ) */}
-        <div className="relative overflow-x-auto rounded-xl border border-border bg-card">
-          <table
-            className="w-full table-fixed border-collapse"
-            style={{ minWidth: TABLE_MIN_WIDTH }}
-          >
-            <thead>
-              <tr className="border-b border-border">
-                {HEADERS.map((h, i) => (
-                  <th
-                    key={h.label}
-                    scope="col"
-                    style={{ width: COLUMN_WIDTHS[i] }}
-                    className={cn(
-                      'py-2.5 text-xs font-medium leading-snug text-muted-foreground',
-                      i === 0 ? 'pl-3 pr-1' : 'px-3',
-                      h.right ? 'text-right' : 'text-left',
-                    )}
-                  >
-                    {h.srOnly ? (
-                      <span className="sr-only">{h.label}</span>
-                    ) : (
-                      <>
-                        {h.label}
-                        {h.required && <span className="text-destructive"> *</span>}
-                      </>
-                    )}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {visibleGroups.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={COLUMN_COUNT}
-                    className="px-3 py-10 text-center text-sm leading-snug text-muted-foreground"
-                  >
-                    ไม่มีเครื่องที่ตรงกับตัวกรองนี้{' '}
-                    <button
-                      type="button"
-                      onClick={() => setFilter('all')}
-                      className="font-medium text-primary underline underline-offset-2"
-                    >
-                      ดูทั้งหมด
-                    </button>
-                  </td>
-                </tr>
-              ) : (
-                visibleGroups.map(({ g, rows }) => (
-                  <Fragment key={g.key}>
-                    <GroupHeaderRow group={g} units={units} nav={nav} today={today} />
-                    {g.kind === 'accessory' ? (
-                      <AccessoryRow units={units} indices={g.indices} nav={nav} />
-                    ) : (
-                      rows.map((i) => (
-                        <Fragment key={i}>
-                          <PhoneRow
-                            u={units[i]}
-                            idx={i}
-                            dupPartner={dups.get(i)}
-                            nav={nav}
-                            today={today}
-                          />
-                          {i === activeIdx && units[i].status === 'REJECT' && (
-                            <FailPickerRow u={units[i]} idx={i} nav={nav} />
-                          )}
-                        </Fragment>
-                      ))
-                    )}
-                  </Fragment>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+            <div className="relative overflow-x-auto rounded-xl border border-border bg-card">
+              <table
+                className="w-full table-fixed border-collapse"
+                style={{ minWidth: TABLE_MIN_WIDTH }}
+              >
+                <thead>
+                  <tr className="border-b border-border">
+                    {HEADERS.map((h, i) => (
+                      <th
+                        key={h.label}
+                        scope="col"
+                        style={{ width: COLUMN_WIDTHS[i] }}
+                        className={cn(
+                          'py-2.5 text-xs font-medium leading-snug text-muted-foreground',
+                          i === 0 ? 'pl-3 pr-1' : 'px-3',
+                          h.right ? 'text-right' : 'text-left',
+                        )}
+                      >
+                        {h.srOnly ? (
+                          <span className="sr-only">{h.label}</span>
+                        ) : (
+                          <>
+                            {h.label}
+                            {h.required && <span className="text-destructive"> *</span>}
+                          </>
+                        )}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleGroups.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={COLUMN_COUNT}
+                        className="px-3 py-10 text-center text-sm leading-snug text-muted-foreground"
+                      >
+                        ไม่มีเครื่องที่ตรงกับตัวกรองนี้{' '}
+                        <button
+                          type="button"
+                          onClick={() => setFilter('all')}
+                          className="font-medium text-primary underline underline-offset-2"
+                        >
+                          ดูทั้งหมด
+                        </button>
+                      </td>
+                    </tr>
+                  ) : (
+                    visibleGroups.map(({ g, rows }) => (
+                      <Fragment key={g.key}>
+                        <GroupHeaderRow group={g} units={units} nav={nav} today={today} />
+                        {g.kind === 'accessory' ? (
+                          <AccessoryRow units={units} indices={g.indices} nav={nav} />
+                        ) : (
+                          rows.map((i) => (
+                            <Fragment key={i}>
+                              <PhoneRow
+                                u={units[i]}
+                                idx={i}
+                                dupPartner={dups.get(i)}
+                                nav={nav}
+                                today={today}
+                              />
+                              {i === activeIdx && units[i].status === 'REJECT' && (
+                                <FailPickerRow u={units[i]} idx={i} nav={nav} />
+                              )}
+                            </Fragment>
+                          ))
+                        )}
+                      </Fragment>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
 
         <ReceivingUnitDrawer
           units={units}

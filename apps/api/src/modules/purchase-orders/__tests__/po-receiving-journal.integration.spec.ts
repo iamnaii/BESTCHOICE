@@ -180,6 +180,22 @@ async function setGraceDays(days: number) {
 }
 
 /** Dr − Cr ต่อบัญชี ของ JE ชุดที่ส่งมา */
+/**
+ * มือถือมือสองเข้าคลังได้ทางเดียว = ตั้งราคา + รูปครบ 6 มุม + "ยืนยันรูปครบ" (คำตัดสินเจ้าของ 2026-12-03 —
+ * PATCH เป็นพร้อมขาย/ซ่อมแล้วถูกปิดสำหรับ PHONE_USED ด้วย `assertUsedPhoneStockEntry`) · ประตูนี้เรียก
+ * `bookIfPending(tx, id)` แบบเดียวกับทาง PATCH เดิม (วันที่ค่าเริ่มต้น = ตอนนี้) ⇒ ข้อตรวจบัญชีของแต่ละเคสคงเดิม
+ */
+async function enterStockViaPhotos(productId: string, cashPrice: number) {
+  await productsService.update(productId, { cashPrice } as never, adminId);
+  await prisma.productPhoto.upsert({
+    where: { productId },
+    create: { productId, ...FULL_ANGLES, isCompleted: false, uploadedById: adminId },
+    update: { ...FULL_ANGLES },
+  });
+  const completed = await productPhotosService.completePhotos(productId, adminId);
+  expect(completed.enteredStock).toBe(true);
+}
+
 function netByAccount(entries: { lines: { accountCode: string; debit: Decimal | null; credit: Decimal | null }[] }[]) {
   const net: Record<string, Decimal> = {};
   for (const entry of entries) {
@@ -579,7 +595,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
           { poItemId: line, imeiSerial: nextImei(), status: 'PASS', anglePhotos: FULL_ANGLES, sellingPrice: 5900 }, // เข้าคลังทันที
           { poItemId: line, imeiSerial: nextImei(), status: 'PASS', anglePhotos: FULL_ANGLES }, // รูปครบ ไม่มีราคา → รอ
           { poItemId: line, imeiSerial: nextImei(), status: 'PASS' }, // ไม่มีรูป → รอ (จะถูกตีกลับ)
-          { poItemId: line, imeiSerial: nextImei(), status: 'PASS' }, // ไม่มีรูป → รอ (เข้าคลังทาง PATCH)
+          { poItemId: line, imeiSerial: nextImei(), status: 'PASS' }, // ไม่มีรูป → รอ (ถ่ายรูปทีหลังแล้วเข้าคลัง)
         ],
       } as never,
       adminId,
@@ -616,8 +632,8 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
     await service.rejectQC([rejected.id], 'ตรวจแล้วไม่ผ่าน ส่งคืนผู้จัดจำหน่าย', adminId);
     expect((await prisma.product.findUnique({ where: { id: rejected.id } }))!.deletedAt).not.toBeNull();
 
-    // (ค) เข้าคลังทาง PATCH (ผู้จัดการตั้งราคา + เปลี่ยนสถานะ) → ลงบัญชีเหมือนกัน
-    await productsService.update(viaPatch.id, { status: 'IN_STOCK', cashPrice: 5900 } as never, adminId);
+    // (ค) ตั้งราคา + ถ่ายรูปครบทีหลัง แล้วยืนยันรูปครบ → ลงบัญชีเหมือนกัน (มือสอง PATCH เป็นพร้อมขายไม่ได้แล้ว — 2026-12-03)
+    await enterStockViaPhotos(viaPatch.id, 5900);
 
     // ยอดรวม: เฉพาะ 3 เครื่องที่รับเข้าคลังจริง — เครื่องที่ตีกลับไม่อยู่ในสินค้าคงคลังและเจ้าหนี้
     const accepted3 = dec(costs[0]).plus(costs[1]).plus(costs[3]).toFixed(2);
@@ -649,7 +665,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
     const booking = new ReceivingAcceptanceJournal(prisma as never);
     await expect(booking.bookIfPending(prisma as never, unit.id)).resolves.toBeNull();
     await expect(booking.bookIfPending(prisma as never, '00000000-0000-4000-8000-000000000000')).resolves.toBeNull();
-    await productsService.update(unit.id, { status: 'IN_STOCK', cashPrice: 4500 } as never, adminId);
+    await enterStockViaPhotos(unit.id, 4500);
     expect(await receivingEntries(po.id)).toHaveLength(0);
   }, 60_000);
 
@@ -666,8 +682,9 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
     const [viaReturn, viaFound, raced] = received.products;
     const cost = (await prisma.goodsReceivingItem.findUnique({ where: { productId: viaReturn.id } }))!.receivedCost!.toFixed(2);
 
-    // (ก) รอถ่ายรูป → ซ่อม/รอตรวจ (REFURBISHED) → ปุ่ม "นำเข้าคลังพร้อมขาย"
-    await productsService.update(viaReturn.id, { status: 'REFURBISHED' } as never, adminId);
+    // (ก) เครื่องสถานะซ่อมแล้ว (REFURBISHED — ทางระบบ เช่นเปลี่ยนเครื่อง A.4 / ข้อมูลเก่า) → ปุ่ม "นำเข้าคลังพร้อมขาย"
+    // มือสองตั้งซ่อมแล้วด้วยมือ (PATCH) ไม่ได้แล้ว (2026-12-03) จึงจำลองสถานะต้นทางตรงในฐานข้อมูล
+    await prisma.product.update({ where: { id: viaReturn.id }, data: { status: 'REFURBISHED' } });
     await productsService.returnToStock(viaReturn.id, adminId, { cashPrice: 5900, installmentPrice: 6900 });
 
     // (ข) รอถ่ายรูป → รอตรวจ (INSPECTION) → แจ้งหาย → พบของ (ก้อน 3: ส่งคำขอ → เจ้าของอนุมัติ)
@@ -792,7 +809,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
 
       // หน่วยที่รอถ่ายรูปเข้าคลังทีหลัง → วันเดียวกับใบรับของ (วันที่รับของ) ไม่ใช่วันที่ในเอกสาร และไม่ใช่วันที่เข้าคลัง
       const pending = result.products[1];
-      await productsService.update(pending.id, { status: 'IN_STOCK', cashPrice: 5900 } as never, adminId);
+      await enterStockViaPhotos(pending.id, 5900);
       const unit = (await receivingEntries(po.id)).find((e) => e.referenceId === `gr:${result.receivingId}:${pending.id}`);
       expect(unit?.postedAt?.getTime()).toBe(receiving.createdAt.getTime());
       // ข้อ 2 (ฝ่ายบัญชี 13/10/2569 แบบ ก): หน่วยที่เข้าคลังทีหลังลงวันที่รับของโดยกติกา — ไม่ใช่ "ถอยจากวันที่ในเอกสาร"
@@ -930,7 +947,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
     try {
       const receiving = await prisma.goodsReceiving.findUniqueOrThrow({ where: { id: result.receivingId } });
       for (const pending of [result.products[1], result.products[2]]) {
-        await productsService.update(pending.id, { status: 'IN_STOCK', cashPrice: 5900 } as never, adminId);
+        await enterStockViaPhotos(pending.id, 5900);
         const unit = (await receivingEntries(po.id)).find((e) => e.referenceId === `gr:${result.receivingId}:${pending.id}`);
         expect(unit?.postedAt?.getTime()).toBe(receiving.createdAt.getTime());
         expect(unit?.metadata).toMatchObject({ postedOnReceiveDate: false, postedOnAcceptanceDate: false }); // แบบ ก
@@ -976,7 +993,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
       restores.push(await setGraceDays(36500));
       const pending = result.products[1];
       const before = Date.now();
-      await productsService.update(pending.id, { status: 'IN_STOCK', cashPrice: 5900 } as never, adminId);
+      await enterStockViaPhotos(pending.id, 5900);
       const unit = (await receivingEntries(po.id)).find((e) => e.referenceId === `gr:${result.receivingId}:${pending.id}`);
       expect(unit?.postedAt?.getTime()).toBeGreaterThanOrEqual(before - 1000); // วันที่รับเข้าคลัง (วันนี้) ไม่ใช่วันที่รับของ
       expect(unit?.metadata).toMatchObject({ postedOnAcceptanceDate: true, postedOnReceiveDate: false });

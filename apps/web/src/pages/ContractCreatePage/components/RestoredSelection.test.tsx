@@ -18,10 +18,13 @@ it('shows the restored customer outside the search page and starts credit from t
   expect(onOpenCredit).toHaveBeenCalledOnce();
 });
 it('shows the restored stock item even outside the current product search page', () => {
+  // ร่างรุ่นเก่าไม่มีรุ่น/ความจุ → ชื่อสินค้าเป็นหัวแถวและหัวแถบล่าง
   render(<ProductSelectStep products={[]} productSearch="" setProductSearch={vi.fn()}
     deviceOrigin="" setDeviceOrigin={vi.fn()}
-    selectedProduct={{ id: 'product-a', name: 'สินค้าที่กู้คืน', brand: 'Apple', model: '15', prices: [] } as unknown as Product}
+    selectedProduct={{ id: 'product-a', name: 'สินค้าที่กู้คืน', brand: 'Apple', model: '', category: 'PHONE_USED', prices: [] } as unknown as Product}
     setSelectedProduct={vi.fn()} onNext={vi.fn()} />);
-  expect(screen.getByText('สินค้าที่กู้คืน')).toBeVisible();
-  expect(screen.queryByText('ไม่พบสินค้าที่พร้อมขาย')).not.toBeInTheDocument();
+  expect(screen.getByRole('radio', { name: /สินค้าที่กู้คืน/ })).toBeChecked();
+  expect(screen.getAllByText('สินค้าที่กู้คืน').length).toBeGreaterThan(0);
+  expect(screen.queryByText('ยังไม่มีเครื่องพร้อมขาย')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /ถัดไป: เลือกลูกค้า/ })).toBeEnabled();
 });

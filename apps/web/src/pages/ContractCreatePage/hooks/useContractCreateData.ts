@@ -24,6 +24,11 @@ import { emptyCustForm, emptyCustReference } from '../constants';
 import { useDraftStorage } from '@/hooks/useDraftStorage';
 import { useAuth } from '@/contexts/AuthContext';
 import { contractReturnUrl, customerCreditUrl } from '@/lib/contract-return';
+import { CONTRACT_PRODUCT_CATEGORIES } from '../product-select';
+
+/** หน้าละสูงสุดที่ `GET /products` ให้ · ดึงต่อไม่เกิน 10 หน้า (1,000 เครื่อง) */
+const PRODUCT_PAGE_SIZE = 100;
+const PRODUCT_MAX_PAGES = 10;
 
 export function useContractCreateData() {
   const navigate = useNavigate();
@@ -285,17 +290,31 @@ export function useContractCreateData() {
   };
 
   // Queries
-  const { data: products = [] } = useQuery<Product[]>({
-    queryKey: ['products-available', productSearch, deviceOrigin],
+  // เครื่องพร้อมขายทั้งหมด (มือถือ/แท็บเล็ต) — ค้นและกรองสภาพในหน้าเอง (ProductSelectStep) ไม่ส่งคำค้นไป API
+  // · อุปกรณ์เสริมไม่อยู่ในขั้นนี้ (เลือกเป็นของแถมในขั้นที่ 3) · API ให้หน้าละไม่เกิน 100 ⇒ ดึงต่อจนครบ
+  const productsQuery = useQuery<Product[]>({
+    queryKey: ['products-available', deviceOrigin],
     queryFn: async () => {
-      const params = new URLSearchParams({ status: 'IN_STOCK' });
-      if (productSearch) params.set('search', productSearch);
+      const params = new URLSearchParams({
+        status: 'IN_STOCK',
+        category: CONTRACT_PRODUCT_CATEGORIES.join(','),
+        limit: String(PRODUCT_PAGE_SIZE),
+      });
       if (deviceOrigin) params.set('deviceOrigin', deviceOrigin);
-      const { data } = await api.get(`/products?${params}&limit=200`);
-      return data.data || [];
+      const rows: Product[] = [];
+      for (let page = 1; page <= PRODUCT_MAX_PAGES; page += 1) {
+        params.set('page', String(page));
+        const { data } = await api.get(`/products?${params}`);
+        const pageRows: Product[] = data.data || [];
+        rows.push(...pageRows);
+        const total = Number(data.total ?? rows.length);
+        if (pageRows.length < PRODUCT_PAGE_SIZE || rows.length >= total) break;
+      }
+      return rows;
     },
     staleTime: 0,
   });
+  const products = productsQuery.data ?? [];
 
   // Keep selectedProduct in sync with latest products data (e.g. after price edits)
   useEffect(() => {
@@ -735,6 +754,10 @@ export function useContractCreateData() {
 
     // Queries
     products,
+    productsLoading: productsQuery.isPending,
+    // โหลดซ้ำเบื้องหลังล้มแต่ยังมีรายการเดิม = คงรายการไว้ ไม่เปลี่ยนเป็นกล่องแจ้งล้ม
+    productsError: productsQuery.isError && productsQuery.data === undefined,
+    refetchProducts: productsQuery.refetch,
     customers,
     latestCreditCheck,
     interestConfig,

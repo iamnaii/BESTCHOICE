@@ -269,3 +269,32 @@ describe('blacklist gate (ก้อน 5 C3)', () => {
     expect(result.current.overrideReason).toBe('');
   });
 });
+
+describe('รายการเครื่องของขั้นเลือกสินค้า', () => {
+  it('ขอเฉพาะมือถือ/แท็บเล็ตที่พร้อมขาย และโหลดทีละหน้าจนครบ (API ให้หน้าละไม่เกิน 100)', async () => {
+    const page = (start: number, count: number) =>
+      Array.from({ length: count }, (_, i) => ({ ...product, id: `stock-${start + i}` }));
+    const productCalls: string[] = [];
+    const original = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async (path: string) => {
+      if (path.startsWith('/products?')) {
+        productCalls.push(path);
+        const params = new URLSearchParams(path.split('?')[1]);
+        const pageNo = Number(params.get('page'));
+        return { data: { data: pageNo === 1 ? page(0, 100) : page(100, 23), total: 123 } };
+      }
+      return original(path);
+    });
+    const { result } = mount('/contracts/create');
+    await waitFor(() => expect(result.current.products).toHaveLength(123));
+    expect(productCalls).toHaveLength(2);
+    const first = new URLSearchParams(productCalls[0].split('?')[1]);
+    expect(first.get('status')).toBe('IN_STOCK');
+    expect(first.get('category')).toBe('PHONE_NEW,PHONE_USED,TABLET');
+    expect(first.get('limit')).toBe('100');
+    expect(first.get('page')).toBe('1');
+    expect(new URLSearchParams(productCalls[1].split('?')[1]).get('page')).toBe('2');
+    expect(result.current.productsLoading).toBe(false);
+    expect(result.current.productsError).toBe(false);
+  });
+});

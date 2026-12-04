@@ -42,7 +42,7 @@ describe('findStockGroups — viewCounts สำหรับสวิตช์ �
     expect(countsQuery).toContain("FILTER (WHERE status::text = 'IN_STOCK')");
     expect(countsQuery).not.toContain('p.status::text IN (');
     // ตัวกรองอื่น (หมวด/คำค้น) ยังอยู่ในฐานของคิวรีนับ
-    expect(countsQuery).toContain('p.category::text = ');
+    expect(countsQuery).toContain('p.category::text IN (');
     expect(countsQuery).toContain('ILIKE');
   });
 

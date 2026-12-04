@@ -47,6 +47,7 @@ import {
 } from '../../utils/product-finance-price.util';
 import { isAccessoryProductCode } from '../../utils/accessory-type.util';
 import { findAccessoryGroupWhere, findStockGroups, StockListFilters } from './products-stock-groups';
+import { parseCategoryFilter } from './product-category-filter';
 import {
   attachCompatibleGroups,
   CompatibleCandidate,
@@ -171,7 +172,9 @@ export class ProductsService {
       .filter((s) => s.length > 0);
     if (statuses.length === 1) where.status = statuses[0];
     else if (statuses.length > 1) where.status = { in: statuses };
-    if (filters.category) where.category = filters.category;
+    const categories = parseCategoryFilter(filters.category);
+    if (categories.length === 1) where.category = categories[0];
+    else if (categories.length > 1) where.category = { in: categories };
     if (filters.brand) where.brand = filters.brand;
     if (filters.model) where.model = filters.model;
     if (filters.storage) where.storage = filters.storage;

@@ -6,6 +6,7 @@ import { readStringFlag } from '../../utils/config.util';
 import { BadRequestException } from '@nestjs/common';
 import type { StockSortKey, StockSortDirection } from '@installment/shared';
 import { sortedStockPageKeys } from './products-stock-sort';
+import { parseCategoryFilter } from './product-category-filter';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { paginatedResponse } from '../../common/helpers/pagination.helper';
@@ -19,7 +20,8 @@ export interface StockListFilters {
   search?: string;
   branchId?: string;
   status?: string | string[];
-  category?: string;
+  /** หมวดเดียวหรือหลายหมวด (`A,B` / array) — `parseCategoryFilter` */
+  category?: string | string[];
   brand?: string;
   model?: string;
   storage?: string;
@@ -108,7 +110,6 @@ export async function findStockGroups(
   const warrantyDefault = await readStringFlag(prisma, SHOP_WARRANTY_DAYS_CONFIG_KEY, '');
   const fields = {
     branchId: 'branch_id',
-    category: 'category',
     brand: 'brand',
     model: 'model',
     storage: 'storage',
@@ -118,6 +119,8 @@ export async function findStockGroups(
     if (filters[key])
       clauses.push(Prisma.sql`p.${Prisma.raw(fields[key])}::text = ${filters[key]}`);
   }
+  const categories = parseCategoryFilter(filters.category);
+  if (categories.length > 0) clauses.push(Prisma.sql`p.category::text IN (${Prisma.join(categories)})`);
   const statuses = (Array.isArray(filters.status) ? filters.status : [filters.status ?? ''])
     .flatMap((status) => status.split(','))
     .map((status) => status.trim())

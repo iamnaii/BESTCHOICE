@@ -143,8 +143,8 @@ async function receiveBoth(po: { id: string; items: { id: string; model: string 
     po.id,
     {
       items: [
-        { poItemId: item('A').id, imeiSerial: nextImei(), status: 'PASS', sellingPrice: 12000, installmentPrice: 13000 },
-        { poItemId: item('B').id, imeiSerial: nextImei(), status: 'PASS', sellingPrice: 6000, installmentPrice: 6500 },
+        { poItemId: item('A').id, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', sellingPrice: 12000, installmentPrice: 13000 },
+        { poItemId: item('B').id, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', sellingPrice: 6000, installmentPrice: 6500 },
       ],
       ...doc,
       supplierDocDate: today(),

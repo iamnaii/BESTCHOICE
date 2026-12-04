@@ -122,7 +122,7 @@ async function receive(poId: string, poItemIds: string[], extra: Record<string, 
   return service.goodsReceiving(
     poId,
     {
-      items: poItemIds.map((poItemId) => ({ poItemId, imeiSerial: nextImei(), status: 'PASS' as const, ...extra })),
+      items: poItemIds.map((poItemId) => ({ poItemId, imeiSerial: nextImei(), status: 'PASS' as const, deviceOrigin: 'THAI' as const, ...extra })),
       supplierDocType: 'NONE',
       notes: 'ทดสอบ ไม่มีเอกสาร',
     } as never,
@@ -559,7 +559,7 @@ describe('จ่ายเงินผู้จัดจำหน่าย — fl
       orderDate: today(),
       supplierDocType: 'NONE',
       notes: 'ทดสอบ ไม่มีเอกสาร',
-      items: [{ category: 'PHONE_NEW', brand: `${PREFIX}Brand`, model: `${PREFIX}D`, storage: '128GB', quantity: 1, unitPrice: 9000, imeiSerial: nextImei(), status: 'PASS' }],
+      items: [{ category: 'PHONE_NEW', brand: `${PREFIX}Brand`, model: `${PREFIX}D`, storage: '128GB', quantity: 1, unitPrice: 9000, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI' }],
       paymentStatus: 'FULLY_PAID',
       paymentMethod: 'BANK_TRANSFER',
       paidAmount: 9000,
@@ -810,7 +810,7 @@ describe('จ่ายเงินผู้จัดจำหน่าย — fl
     const doc = pastDay(0, Math.max(1, bangkokCalendarParts(new Date()).day - 3)); // วันที่ในเอกสารก่อนหน้า 3 วัน (เดือนเดียวกัน งวดเปิด)
     const received = await service.goodsReceiving(
       po.id,
-      { items: [{ poItemId: poItemOf(po, `${PREFIX}A`).id, imeiSerial: nextImei(), status: 'PASS' }], supplierDocType: 'TAX_INVOICE', supplierDocNumber: `IV-${RUN}`, supplierDocDate: doc.iso } as never,
+      { items: [{ poItemId: poItemOf(po, `${PREFIX}A`).id, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI' }], supplierDocType: 'TAX_INVOICE', supplierDocNumber: `IV-${RUN}`, supplierDocDate: doc.iso } as never,
       adminId,
     );
     const entries = await poEntries(po.id);
@@ -827,7 +827,7 @@ describe('จ่ายเงินผู้จัดจำหน่าย — fl
     const res = await service.directReceive(
       {
         supplierId: supplier.id, orderDate: tomorrow, supplierDocType: 'NONE', notes: 'ทดสอบ ไม่มีเอกสาร',
-        items: [{ category: 'PHONE_NEW', brand: `${PREFIX}Brand`, model: `${PREFIX}DD`, storage: '128GB', quantity: 1, unitPrice: 9000, imeiSerial: nextImei(), status: 'PASS' }],
+        items: [{ category: 'PHONE_NEW', brand: `${PREFIX}Brand`, model: `${PREFIX}DD`, storage: '128GB', quantity: 1, unitPrice: 9000, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI' }],
         paymentStatus: 'FULLY_PAID', paymentMethod: 'BANK_TRANSFER', paidAmount: 9000, attachments: [SLIP],
       } as never,
       adminId,

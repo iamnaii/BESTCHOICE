@@ -131,7 +131,7 @@ describe('PurchaseOrdersService — รับสินค้าเข้าล�
     return { service: module.get<PurchaseOrdersService>(PurchaseOrdersService), journal, prisma };
   };
 
-  const pass = (poItemId: string, imeiSerial?: string) => ({ poItemId, imeiSerial, status: 'PASS' });
+  const pass = (poItemId: string, imeiSerial?: string) => ({ poItemId, imeiSerial, status: 'PASS', deviceOrigin: 'THAI' });
   const costs = (rows: Record<string, unknown>[]) => rows.map((r) => (r.costPrice as Prisma.Decimal).toFixed(2));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const postedUnits = (journal: any) =>
@@ -589,6 +589,7 @@ describe('PurchaseOrdersService — รับสินค้าเข้าล�
             quantity: 1,
             unitPrice: 30000,
             status: 'PASS',
+            deviceOrigin: 'THAI',
             imeiSerial: 'IMEI-1',
             sellingPrice: 39900,
           },

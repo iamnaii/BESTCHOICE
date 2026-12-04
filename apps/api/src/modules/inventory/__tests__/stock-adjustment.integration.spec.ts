@@ -136,7 +136,7 @@ async function receiveOne(tag: string, category: 'PHONE_NEW' | 'PHONE_USED', uni
   const received = await poService.goodsReceiving(
     po.id,
     {
-      items: [{ poItemId: po.items[0].id, imeiSerial: nextImei(), status: 'PASS' as const }],
+      items: [{ poItemId: po.items[0].id, imeiSerial: nextImei(), status: 'PASS' as const, deviceOrigin: 'THAI' as const }],
       supplierDocType: 'NONE',
       notes: 'ทดสอบ ไม่มีเอกสาร',
     } as never,

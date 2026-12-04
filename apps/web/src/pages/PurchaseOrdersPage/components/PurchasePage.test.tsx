@@ -242,7 +242,7 @@ function toInspect(pieces: number) {
   fireEvent.click(screen.getByRole('button', { name: `ถัดไป: ตรวจรับ ${pieces} ชิ้น` }));
 }
 
-/** เครื่องที่ 1: สแกน IMEI → Enter → ซีเรียล → Enter = ผ่านเอง (ผ่านไม่ต้องติ๊กอะไร) */
+/** เครื่องที่ 1: สแกน IMEI → Enter → ซีเรียล → Enter = ผ่านเอง (ผ่านไม่ต้องติ๊กอะไร) → เลือก ไทย/นอก (บังคับ เจ้าของ 4/12) */
 function scanFirstPhone(imei = '356000000090601', serial = 'QASN0906A') {
   fireEvent.click(screen.getByRole('button', { name: 'ยังไม่สแกน' }));
   const imeiInput = screen.getByLabelText('IMEI เครื่องที่ 1');
@@ -251,6 +251,11 @@ function scanFirstPhone(imei = '356000000090601', serial = 'QASN0906A') {
   const serialInput = screen.getByLabelText('ซีเรียลเครื่องที่ 1');
   type(serialInput, serial);
   enter(serialInput);
+  fireEvent.click(
+    within(
+      screen.getByRole('group', { name: 'เครื่องที่ 1 เครื่องไทย หรือ เครื่องนอก' }),
+    ).getByRole('button', { name: 'ไทย' }),
+  );
 }
 
 beforeEach(() => {
@@ -334,6 +339,7 @@ describe('PurchasePage — ซื้อสินค้าแบบเต็ม�
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'IMEI *' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'ซีเรียล *' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'ไทย / นอก *' })).toBeInTheDocument();
     scanFirstPhone();
     // scanning both = ผ่าน; the three prices come from the price template like the add-device page
     expect(await screen.findByRole('button', { name: /^ราคาเงินสด 45,900 บาท/ })).toBeInTheDocument();
@@ -393,6 +399,7 @@ describe('PurchasePage — ซื้อสินค้าแบบเต็ม�
             imeiSerial: '356000000090601',
             serialNumber: 'QASN0906A',
             status: 'PASS',
+            deviceOrigin: 'THAI',
             sellingPrice: '45900',
             installmentPrice: '49900',
             financePrice: '52900',

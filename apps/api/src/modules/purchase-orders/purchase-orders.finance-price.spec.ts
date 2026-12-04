@@ -59,7 +59,7 @@ describe('goodsReceiving — ราคาขาย GFIN ของเครื่
     tx.product.update.mock.calls.filter(([args]: [{ data: Record<string, unknown> }]) => args.data.financePrice !== undefined);
 
   it('กรอกราคาขายตอนรับ → ราคาเงินสดตามที่กรอก แต่ราคาขาย GFIN มาจากราคากลาง', async () => {
-    await service.goodsReceiving('po-1', { items: [{ poItemId: 'poi-1', status: 'PASS', imeiSerial: 'IMEI-FIN-1', sellingPrice: 29900 }] } as never, 'user-1');
+    await service.goodsReceiving('po-1', { items: [{ poItemId: 'poi-1', status: 'PASS', deviceOrigin: 'IMPORTED', imeiSerial: 'IMEI-FIN-1', sellingPrice: 29900 }] } as never, 'user-1');
     expect(financeWrites()).toHaveLength(1);
     expect(financeWrites()[0][0]).toEqual({ where: { id: 'prod-1' }, data: { financePrice: new Prisma.Decimal('32900') } });
     const cashWrite = tx.product.update.mock.calls.find(([args]: [{ data: Record<string, unknown> }]) => args.data.cashPrice !== undefined);
@@ -67,7 +67,7 @@ describe('goodsReceiving — ราคาขาย GFIN ของเครื่
   });
 
   it('ไม่กรอกราคา → เติมเงินสด + ผ่อนจากราคากลาง และราคาขาย GFIN อีกขั้น', async () => {
-    await service.goodsReceiving('po-1', { items: [{ poItemId: 'poi-1', status: 'PASS', imeiSerial: 'IMEI-FIN-2' }] } as never, 'user-1');
+    await service.goodsReceiving('po-1', { items: [{ poItemId: 'poi-1', status: 'PASS', deviceOrigin: 'IMPORTED', imeiSerial: 'IMEI-FIN-2' }] } as never, 'user-1');
     const autofill = tx.product.update.mock.calls.find(([args]: [{ data: Record<string, unknown> }]) => args.data.cashPrice !== undefined);
     expect(autofill[0].data.cashPrice.toString()).toBe('30900');
     expect(autofill[0].data.installmentPrice.toString()).toBe('31900');
@@ -78,7 +78,7 @@ describe('goodsReceiving — ราคาขาย GFIN ของเครื่
   it('กรอกราคา GFIN มา → ใช้ค่าที่กรอก ไม่ทับด้วยราคากลาง + แถวราคาตามค่าที่กรอก', async () => {
     await service.goodsReceiving(
       'po-1',
-      { items: [{ poItemId: 'poi-1', status: 'PASS', imeiSerial: 'IMEI-FIN-3', sellingPrice: 29900, installmentPrice: 31500, financePrice: 33500 }] } as never,
+      { items: [{ poItemId: 'poi-1', status: 'PASS', deviceOrigin: 'IMPORTED', imeiSerial: 'IMEI-FIN-3', sellingPrice: 29900, installmentPrice: 31500, financePrice: 33500 }] } as never,
       'user-1',
     );
     expect(financeWrites()).toHaveLength(1);
@@ -92,7 +92,7 @@ describe('goodsReceiving — ราคาขาย GFIN ของเครื่
   it('ราคา GFIN 0 = ไม่ได้กรอก → เติมจากราคากลาง', async () => {
     await service.goodsReceiving(
       'po-1',
-      { items: [{ poItemId: 'poi-1', status: 'PASS', imeiSerial: 'IMEI-FIN-4', sellingPrice: 29900, financePrice: 0 }] } as never,
+      { items: [{ poItemId: 'poi-1', status: 'PASS', deviceOrigin: 'IMPORTED', imeiSerial: 'IMEI-FIN-4', sellingPrice: 29900, financePrice: 0 }] } as never,
       'user-1',
     );
     expect(financeWrites()[0][0].data.financePrice.toString()).toBe('32900');

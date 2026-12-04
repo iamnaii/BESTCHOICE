@@ -92,7 +92,7 @@ describe('fixed-text chips are whitespace-nowrap', () => {
     return src.slice(open, i);
   };
   it.each([
-    ['ContractCreatePage/components/ProductSelectStep.tsx', "{p.category === 'PHONE_NEW' ? 'มือ 1'"],
+    ['ContractCreatePage/components/ProductSelectStep.tsx', '{groupSize} เครื่อง · {conditionLabel('],
     ['CommissionsPage.tsx', 'ดูอย่างเดียว\n            </span>'],
     ['liff/LiffContract.tsx', 'ถึงกำหนด\n                        </span>'],
   ])('%s', (file, anchor) => {

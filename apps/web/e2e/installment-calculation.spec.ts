@@ -29,7 +29,7 @@ test.describe('Installment Calculation', () => {
     await page.goto('/contracts/create', { waitUntil: 'domcontentloaded' });
 
     // Step 0: Product selection must load
-    const searchInput = page.getByPlaceholder(/ค้นหาสินค้า/);
+    const searchInput = page.getByLabel('ค้นหาเครื่อง', { exact: true });
     await expect(searchInput).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(1500);
 
@@ -72,7 +72,7 @@ test.describe('Installment Calculation', () => {
   test('should show ค่างวด/เดือน as positive number in PlanDetailsStep', async ({ page }) => {
     await page.goto('/contracts/create', { waitUntil: 'domcontentloaded' });
 
-    const searchInput = page.getByPlaceholder(/ค้นหาสินค้า/);
+    const searchInput = page.getByLabel('ค้นหาเครื่อง', { exact: true });
     await expect(searchInput).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(1500);
 
@@ -114,7 +114,7 @@ test.describe('Installment Calculation', () => {
   }) => {
     await page.goto('/contracts/create', { waitUntil: 'domcontentloaded' });
 
-    const searchInput = page.getByPlaceholder(/ค้นหาสินค้า/);
+    const searchInput = page.getByLabel('ค้นหาเครื่อง', { exact: true });
     await expect(searchInput).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(1500);
 
@@ -160,7 +160,7 @@ test.describe('Installment Calculation', () => {
   test('should update ค่างวด/เดือน when changing down payment', async ({ page }) => {
     await page.goto('/contracts/create', { waitUntil: 'domcontentloaded' });
 
-    const searchInput = page.getByPlaceholder(/ค้นหาสินค้า/);
+    const searchInput = page.getByLabel('ค้นหาเครื่อง', { exact: true });
     await expect(searchInput).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(1500);
 
@@ -209,7 +209,7 @@ test.describe('Installment Calculation', () => {
   test('should update ค่างวด/เดือน when changing installment months', async ({ page }) => {
     await page.goto('/contracts/create', { waitUntil: 'domcontentloaded' });
 
-    const searchInput = page.getByPlaceholder(/ค้นหาสินค้า/);
+    const searchInput = page.getByLabel('ค้นหาเครื่อง', { exact: true });
     await expect(searchInput).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(1500);
 
@@ -264,7 +264,7 @@ test.describe('Installment Calculation', () => {
   test('should not show error state on /contracts/create', async ({ page }) => {
     await page.goto('/contracts/create', { waitUntil: 'domcontentloaded' });
 
-    await expect(page.getByPlaceholder(/ค้นหาสินค้า/)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByLabel('ค้นหาเครื่อง', { exact: true })).toBeVisible({ timeout: 15000 });
 
     // No error boundary or server errors
     await expect(page.locator('body')).not.toContainText('เกิดข้อผิดพลาด');

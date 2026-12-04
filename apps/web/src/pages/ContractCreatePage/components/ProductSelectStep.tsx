@@ -101,7 +101,9 @@ function radioLabel(product: Product): string {
     product.color ? colorText(product) : null,
     conditionText(product),
     tail ? `IMEI ลงท้าย ${tail}` : null,
-    amount != null ? `${isInstallment ? 'ราคาผ่อน' : 'ราคาเงินสด'} ${formatBaht(amount)} บาท` : null,
+    amount != null
+      ? `${isInstallment ? 'ราคาผ่อน' : 'ราคาเงินสด'} ${formatBaht(amount)} บาท`
+      : null,
   ]
     .filter(Boolean)
     .join(' ');
@@ -153,7 +155,12 @@ export function ProductSelectStep({
   );
 
   const counts = useMemo(() => {
-    const result: Record<ConditionFilter, number> = { ALL: searched.length, USED: 0, NEW: 0, TABLET: 0 };
+    const result: Record<ConditionFilter, number> = {
+      ALL: searched.length,
+      USED: 0,
+      NEW: 0,
+      TABLET: 0,
+    };
     searched.forEach((product) => {
       (['USED', 'NEW', 'TABLET'] as const).forEach((filter) => {
         if (matchesCondition(product, filter)) result[filter] += 1;
@@ -230,7 +237,12 @@ export function ProductSelectStep({
           />
         )}
       </div>
-      <div className={cn('flex gap-3', isMobile ? 'flex-col' : 'flex-wrap items-center justify-between')}>
+      <div
+        className={cn(
+          'flex gap-3',
+          isMobile ? 'flex-col' : 'flex-wrap items-center justify-between',
+        )}
+      >
         {/* มือถือ: ชิปแถวเดียว (เลื่อนข้างได้ถ้าจอแคบมาก) — ไม่ให้ตัดลงสองบรรทัดดันรายการลงไป */}
         <div
           className={cn(
@@ -258,7 +270,9 @@ export function ProductSelectStep({
                 )}
               >
                 {chip.label}
-                <span className={cn('tabular-nums', active ? 'opacity-90' : 'text-muted-foreground')}>
+                <span
+                  className={cn('tabular-nums', active ? 'opacity-90' : 'text-muted-foreground')}
+                >
                   {counts[chip.value]}
                 </span>
               </button>
@@ -320,7 +334,13 @@ export function ProductSelectStep({
             เครื่องที่ขายแล้วหรือจองอยู่จะไม่ขึ้นในหน้านี้
           </p>
           {hasFilters && (
-            <Button type="button" variant="outline" size="lg" className="mt-2" onClick={clearFilters}>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="mt-2"
+              onClick={clearFilters}
+            >
               ล้างคำค้นและตัวกรอง
             </Button>
           )}
@@ -328,9 +348,19 @@ export function ProductSelectStep({
       );
     }
     return isMobile ? (
-      <MobileList rows={rows} selectedId={selectedProduct?.id} onSelect={select} onOpen={selectAndNext} />
+      <MobileList
+        rows={rows}
+        selectedId={selectedProduct?.id}
+        onSelect={select}
+        onOpen={selectAndNext}
+      />
     ) : (
-      <DesktopTable rows={rows} selectedId={selectedProduct?.id} onSelect={select} onOpen={selectAndNext} />
+      <DesktopTable
+        rows={rows}
+        selectedId={selectedProduct?.id}
+        onSelect={select}
+        onOpen={selectAndNext}
+      />
     );
   };
 
@@ -376,9 +406,13 @@ function DesktopTable({ rows, selectedId, onSelect, onOpen }: ListProps) {
             return (
               <div
                 key={product.id}
-                className={cn(groupStart && index > 0 && 'border-t border-border', selected && 'bg-primary/10')}
+                className={cn(
+                  groupStart && index > 0 && 'border-t border-border',
+                  selected && 'bg-primary/10',
+                )}
               >
                 <label
+                  data-product-row
                   className={cn(
                     TABLE_GRID,
                     'min-h-[46px] cursor-pointer items-center px-4 py-1.5 text-sm leading-snug',
@@ -398,8 +432,12 @@ function DesktopTable({ rows, selectedId, onSelect, onOpen }: ListProps) {
                   <span className="min-w-0">
                     {groupStart && (
                       <>
-                        <span className="block font-semibold text-foreground">{productTitle(product)}</span>
-                        <span className="block text-xs text-muted-foreground">{groupSize} เครื่อง</span>
+                        <span className="block font-semibold text-foreground">
+                          {productTitle(product)}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {groupSize} เครื่อง
+                        </span>
                       </>
                     )}
                   </span>
@@ -416,7 +454,9 @@ function DesktopTable({ rows, selectedId, onSelect, onOpen }: ListProps) {
                   <span className="text-right font-semibold tabular-nums text-primary">
                     {formatBaht(installment)}
                   </span>
-                  <span className="text-right tabular-nums text-muted-foreground">{formatBaht(cash)}</span>
+                  <span className="text-right tabular-nums text-muted-foreground">
+                    {formatBaht(cash)}
+                  </span>
                 </label>
                 {selected && <SelectedDetails product={product} className="pb-3 pl-[72px] pr-4" />}
               </div>
@@ -440,7 +480,11 @@ function ColorCell({ product }: { product: Product }) {
 
 function MobileList({ rows, selectedId, onSelect, onOpen }: ListProps) {
   return (
-    <div role="radiogroup" aria-label="เครื่องพร้อมขาย" className="relative overflow-hidden rounded-lg border border-border bg-card">
+    <div
+      role="radiogroup"
+      aria-label="เครื่องพร้อมขาย"
+      className="relative overflow-hidden rounded-lg border border-border bg-card"
+    >
       {rows.map(({ product, groupStart, groupSize }, index) => {
         const selected = product.id === selectedId;
         const { installment, cash } = getPositiveDisplayPrices(product);
@@ -456,14 +500,22 @@ function MobileList({ rows, selectedId, onSelect, onOpen }: ListProps) {
                   index > 0 && 'border-t border-border',
                 )}
               >
-                <span className="min-w-0 font-semibold text-foreground">{productTitle(product)}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">
+                <span className="min-w-0 font-semibold text-foreground">
+                  {productTitle(product)}
+                </span>
+                <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
                   {groupSize} เครื่อง · {conditionLabel(product.category)}
                 </span>
               </div>
             )}
-            <div className={cn(!groupStart && 'border-t border-border/60', selected && 'bg-primary/10')}>
+            <div
+              className={cn(
+                !groupStart && 'border-t border-border/60',
+                selected && 'bg-primary/10',
+              )}
+            >
               <label
+                data-product-row
                 className="flex min-h-[60px] cursor-pointer items-center gap-3 px-4 py-2.5"
                 onDoubleClick={() => onOpen(product)}
               >
@@ -591,12 +643,21 @@ function SelectionBar({
             >
               {title}
             </p>
-            <p className={cn('text-xs text-muted-foreground', isMobile ? 'line-clamp-2' : 'truncate')}>{sub}</p>
+            <p
+              className={cn(
+                'text-xs text-muted-foreground',
+                isMobile ? 'line-clamp-2' : 'truncate',
+              )}
+            >
+              {sub}
+            </p>
           </div>
           {price?.amount != null && (
             <div className="shrink-0 text-right leading-snug">
               <p className="text-xs text-muted-foreground">{priceLabel}</p>
-              <p className="text-lg font-semibold tabular-nums text-primary">฿{formatBaht(price.amount)}</p>
+              <p className="text-lg font-semibold tabular-nums text-primary">
+                ฿{formatBaht(price.amount)}
+              </p>
             </div>
           )}
         </div>

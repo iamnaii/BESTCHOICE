@@ -126,11 +126,20 @@ describe('ตรวจรับบนมือถือ — การ์ดล�
     type(serial, 'qasn0906a');
     enter(serial);
 
+    // ผ่านเองแล้ว — การ์ดยังกางรอ ไทย/นอก (บังคับทีละเครื่อง เจ้าของ 4/12)
+    const origin = within(
+      screen.getByRole('group', { name: 'เครื่องที่ 1 เครื่องไทย หรือ เครื่องนอก' }),
+    );
+    expect(document.activeElement).toBe(origin.getByRole('button', { name: 'เครื่องไทย' }));
+    expect(within(card(0)).getByText('ต้องเลือกก่อนบันทึก')).toBeInTheDocument();
+    fireEvent.click(origin.getByRole('button', { name: 'เครื่องไทย' }));
+
     const first = within(card(0));
     expect(first.getByRole('button', { name: /^เครื่องที่ 1/ })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
+    expect(first.getByText('เครื่องไทย')).toBeInTheDocument();
     expect(first.getByText('ผ่าน')).toBeInTheDocument();
     expect(first.getByText('QASN0906A')).toBeInTheDocument();
     expect(first.getByText('45,900')).toBeInTheDocument();
@@ -212,6 +221,11 @@ describe('ตรวจรับบนมือถือ — การ์ดล�
     expect(document.activeElement).toBe(battery);
     type(battery, '88');
     enter(battery);
+    const origin = within(
+      screen.getByRole('group', { name: 'เครื่องที่ 3 เครื่องไทย หรือ เครื่องนอก' }),
+    );
+    expect(document.activeElement).toBe(origin.getByRole('button', { name: 'เครื่องไทย' }));
+    fireEvent.click(origin.getByRole('button', { name: 'เครื่องนอก' }));
     fireEvent.click(
       within(screen.getByRole('group', { name: 'ประกันศูนย์เครื่องที่ 3' })).getByRole('button', {
         name: 'หมดแล้ว',
@@ -224,6 +238,7 @@ describe('ตรวจรับบนมือถือ — การ์ดล�
       'aria-expanded',
       'false',
     );
+    expect(used.getByText('เครื่องนอก')).toBeInTheDocument();
     expect(used.getByText('88%')).toBeInTheDocument();
     expect(used.getByText('หมดแล้ว')).toBeInTheDocument();
     expect(used.getByText('17,900')).toBeInTheDocument();

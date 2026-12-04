@@ -14,7 +14,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
-import { DeviceOriginField } from '@/components/product/DeviceDisclosureFields';
 import { formatThaiDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import { getModelInfo } from '@/data/productCatalog';
@@ -33,6 +32,7 @@ import { useGfinTables } from '@/pages/ProductDetailPage/hooks/useGfinTables';
 import type { ReceivingUnitForm } from '../../types';
 import {
   conditionLabel,
+  hasDeviceOrigin,
   isAccessoryUnit,
   isUsedUnit,
   setUnitStatus,
@@ -192,6 +192,8 @@ function UnitDetail({
   const set = (patch: Partial<ReceivingUnitForm>) => nav.update(idx, (x) => ({ ...x, ...patch }));
   const used = isUsedUnit(u);
   const reject = u.status === 'REJECT';
+  // ไทย/นอก บังคับทุกเครื่องที่ผ่าน (เจ้าของ 4/12)
+  const originMissing = u.status === 'PASS' && !hasDeviceOrigin(u);
   const isDup = dupPartner !== undefined;
   const showIdInputs = u.imeiSerial.trim() === '' || u.serialNumber.trim() === '' || isDup;
 
@@ -294,11 +296,34 @@ function UnitDetail({
       {used && !reject && <UsedSection u={u} idx={idx} nav={nav} today={today} />}
 
       {!reject && (
-        <section className={sectionCls}>
-          <DeviceOriginField value={u.deviceOrigin} onChange={(v) => set({ deviceOrigin: v })} />
-          <p className="text-xs leading-snug text-muted-foreground">
-            ราคากลางเปลี่ยนตามเครื่องไทย/เครื่องนอก
-          </p>
+        <section className={sectionCls} aria-labelledby={`${ids}-origin`}>
+          <h3 id={`${ids}-origin`} className={sectionTitleCls}>
+            เครื่องไทย / เครื่องนอก<span className="text-destructive"> *</span>
+          </h3>
+          <Segmented
+            value={hasDeviceOrigin(u) ? (u.deviceOrigin as 'THAI' | 'IMPORTED') : null}
+            label="เครื่องไทย หรือ เครื่องนอก"
+            invalid={originMissing}
+            describedBy={originMissing ? `${ids}-origin-err` : undefined}
+            options={[
+              { value: 'THAI', label: 'เครื่องไทย' },
+              { value: 'IMPORTED', label: 'เครื่องนอก' },
+            ]}
+            onChange={(v) => set({ deviceOrigin: v })}
+          />
+          {originMissing ? (
+            <p
+              id={`${ids}-origin-err`}
+              className="flex items-center gap-1.5 text-xs leading-snug text-destructive"
+            >
+              <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+              ต้องเลือกก่อนบันทึก — ราคากลางเปลี่ยนตามเครื่องไทย/เครื่องนอก
+            </p>
+          ) : (
+            <p className="text-xs leading-snug text-muted-foreground">
+              ราคากลางเปลี่ยนตามเครื่องไทย/เครื่องนอก
+            </p>
+          )}
         </section>
       )}
 

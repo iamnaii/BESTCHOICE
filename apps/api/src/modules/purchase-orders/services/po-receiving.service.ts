@@ -54,6 +54,37 @@ import {
 } from '../../../utils/product-finance-price.util';
 import { autofillProductPriceFromTemplate } from '../../../utils/product-price-autofill.util';
 
+/**
+ * ไทย/นอก บังคับทีละเครื่อง (คำตัดสินเจ้าของ 2026-12-04 "เลือกเครื่องใครเครื่องมัน") — ทุกหน่วยที่ตรวจผ่าน
+ * (`PASS`) ที่ไม่ใช่อุปกรณ์เสริมต้องมี `deviceOrigin` · ไม่ผ่าน (`REJECT`) ไม่เข้าคลังจึงไม่ต้องเลือก ·
+ * ราคากลาง GFIN ต่างกันตามไทย/นอก (`gfinAllowanceFactor`) ⇒ ว่าง = ราคาไฟแนนซ์ผิดตั้งแต่เข้าคลัง
+ */
+export function assertDeviceOriginChosen(
+  items: ReadonlyArray<{
+    poItemId: string;
+    status: string;
+    deviceOrigin?: string | null;
+    imeiSerial?: string;
+    serialNumber?: string;
+  }>,
+  poItems: ReadonlyArray<{ id: string; category: string | null; brand: string | null; model: string | null }>,
+): void {
+  for (const item of items) {
+    if (item.status !== 'PASS' || item.deviceOrigin) continue;
+    const poItem = poItems.find((p) => p.id === item.poItemId);
+    if (!poItem || receivingCategory(poItem.category) === 'ACCESSORY') continue;
+    const name = [poItem.brand, poItem.model].filter(Boolean).join(' ') || 'เครื่อง';
+    const id = item.imeiSerial?.trim()
+      ? ` IMEI ${item.imeiSerial.trim()}`
+      : item.serialNumber?.trim()
+        ? ` S/N ${item.serialNumber.trim()}`
+        : '';
+    throw new BadRequestException(
+      `${name}${id} ยังไม่ได้เลือกเครื่องไทย หรือ เครื่องนอก — เลือกในช่อง "ไทย / นอก" ของตารางตรวจรับ แล้วบันทึกอีกครั้ง`,
+    );
+  }
+}
+
 /** Journal dependencies handed in by the PurchaseOrdersService facade (Nest-managed). */
 export interface PoReceivingJournalDeps {
   goodsReceivingTemplate: ShopGoodsReceivingTemplate;
@@ -150,6 +181,7 @@ export class PoReceivingService {
     if (!['APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED'].includes(po.status)) {
       throw new BadRequestException('PO นี้ไม่อยู่ในสถานะที่สามารถรับสินค้าได้ (ต้อง APPROVED, ORDERED หรือ PARTIALLY_RECEIVED)');
     }
+    assertDeviceOriginChosen(dto.items, po.items);
 
     // ต้นทุนต่อหน่วย = ส่วนแบ่งของยอดสุทธิที่ต้องจ่ายผู้จัดจำหน่าย (รวม VAT หลังส่วนลดท้ายบิล)
     // — คำตอบฝ่ายบัญชี 2026-09-29 ข้อ ข2 + ข5

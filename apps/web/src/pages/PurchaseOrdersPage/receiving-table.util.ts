@@ -4,6 +4,7 @@ import { colorDisplayName } from '@installment/shared';
 import type { ReceivingUnitForm } from './types';
 import { failChips } from './constants';
 import {
+  hasDeviceOrigin,
   isAccessoryUnit,
   isUsedUnit,
   unitGroupKey,
@@ -207,6 +208,7 @@ export type CellField =
   | 'failed'
   | 'detail'
   | 'battery'
+  | 'origin'
   | 'warranty'
   | 'warrantyDate'
   | 'cash'
@@ -245,10 +247,15 @@ export function missingFields(u: ReceivingUnitForm, isDuplicate = false): Missin
       out.push({ field: 'detail', label: 'รายละเอียด' });
     return out;
   }
-  if (isUsedUnit(u)) {
+  const used = isUsedUnit(u);
+  if (used) {
     const battery = Number(u.batteryHealth);
     if (blank(u.batteryHealth) || !Number.isFinite(battery) || battery < 0 || battery > 100)
       out.push({ field: 'battery', label: 'แบต %' });
+  }
+  // ไทย/นอก ทีละเครื่อง (เจ้าของ 4/12) — คอลัมน์อยู่ระหว่างแบต % กับประกันศูนย์
+  if (!hasDeviceOrigin(u)) out.push({ field: 'origin', label: 'ไทย/นอก' });
+  if (used) {
     if (u.warrantyExpired === null) {
       out.push({ field: 'warranty', label: 'ประกันศูนย์' });
       return out;

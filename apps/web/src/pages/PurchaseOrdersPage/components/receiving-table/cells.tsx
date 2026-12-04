@@ -4,8 +4,11 @@ import { AlertCircle, Check, Circle, X } from '@/lib/icons';
 import { cn } from '@/lib/utils';
 import { imeiGroups, type RowState } from '../../receiving-table.util';
 
-/** ความกว้างคอลัมน์ (px) — ผืนผ้าใบ/บางเบราว์เซอร์ไม่อ่าน colgroup จึงใส่ที่หัวช่องแถวแรกด้วย */
-export const COLUMN_WIDTHS = [64, 184, 140, 136, 100, 228, 132, 148, 132, 48] as const;
+/**
+ * ความกว้างคอลัมน์ (px) — ผืนผ้าใบ/บางเบราว์เซอร์ไม่อ่าน colgroup จึงใส่ที่หัวช่องแถวแรกด้วย
+ * # · IMEI · ซีเรียล · ผลตรวจ · แบต % · ไทย/นอก (เจ้าของ 4/12) · ประกันศูนย์ · เงินสด · ผ่อน BC · ผ่อน GFIN · รายละเอียด
+ */
+export const COLUMN_WIDTHS = [64, 184, 132, 136, 84, 120, 216, 128, 140, 120, 48] as const;
 export const TABLE_MIN_WIDTH = COLUMN_WIDTHS.reduce((a, b) => a + b, 0);
 export const COLUMN_COUNT = COLUMN_WIDTHS.length;
 
@@ -100,6 +103,9 @@ export function Segmented<V extends string>({
   size = 'md',
   dataCell,
   onKeyDown,
+  invalid,
+  describedBy,
+  stretch,
   className,
 }: {
   value: V | null;
@@ -111,16 +117,25 @@ export function Segmented<V extends string>({
   /** ตัวแรกได้ `data-cell` เพื่อให้ตารางย้ายโฟกัสมาได้ */
   dataCell?: string;
   onKeyDown?: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
+  /** ยังไม่ได้เลือกแต่ต้องเลือก — ขอบแดง (คู่กับข้อความ "ต้องเลือก" ที่ `describedBy` ชี้) */
+  invalid?: boolean;
+  describedBy?: string;
+  /** เต็มความกว้างช่อง แบ่งเท่ากัน (ขนาด sm/md ในช่องตารางแคบ) */
+  stretch?: boolean;
   className?: string;
 }) {
   return (
     <div
       role="group"
       aria-label={label}
+      aria-describedby={describedBy}
       className={cn(
         size === 'lg'
           ? 'grid w-full grid-cols-2 rounded-[10px] bg-muted p-[3px]'
-          : 'inline-flex rounded-lg bg-muted p-1',
+          : stretch
+            ? 'grid w-full auto-cols-fr grid-flow-col rounded-lg bg-muted p-1'
+            : 'inline-flex rounded-lg bg-muted p-1',
+        invalid && 'ring-[1.5px] ring-destructive',
         className,
       )}
     >
@@ -136,6 +151,7 @@ export function Segmented<V extends string>({
             onKeyDown={onKeyDown}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-md px-3 font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring/30 outline-hidden',
+              stretch && size !== 'lg' && 'justify-center px-2',
               size === 'sm' && 'min-h-8 text-[13px]',
               size === 'md' && 'min-h-9 text-sm',
               size === 'lg' && 'min-h-[42px] justify-center rounded-lg text-[15px] leading-snug',

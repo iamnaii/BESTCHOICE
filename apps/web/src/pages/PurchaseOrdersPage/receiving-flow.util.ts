@@ -6,6 +6,12 @@ import { defectPriority, failChips } from './constants';
 
 export const isAccessoryUnit = (u: Pick<ReceivingUnitForm, 'category'>) => u.category === 'ACCESSORY';
 export const isUsedUnit = (u: Pick<ReceivingUnitForm, 'category'>) => u.category === 'PHONE_USED';
+/** เลือกเครื่องไทย/เครื่องนอกแล้ว (ค่าอื่น/ว่าง = ยังไม่เลือก) */
+export const hasDeviceOrigin = (u: Pick<ReceivingUnitForm, 'deviceOrigin'>) =>
+  u.deviceOrigin === 'THAI' || u.deviceOrigin === 'IMPORTED';
+/** ป้ายไทย/นอกของเครื่อง: THAI → เครื่องไทย · IMPORTED → เครื่องนอก · อื่น ๆ → ยังไม่เลือก */
+export const originLabel = (deviceOrigin: string | undefined) =>
+  deviceOrigin === 'THAI' ? 'เครื่องไทย' : deviceOrigin === 'IMPORTED' ? 'เครื่องนอก' : 'ยังไม่เลือกไทย/นอก';
 
 export function conditionLabel(u: Pick<ReceivingUnitForm, 'category'>): string {
   if (u.category === 'PHONE_NEW') return 'ใหม่';
@@ -94,10 +100,15 @@ export function unitHint(u: ReceivingUnitForm): string | null {
     if (needsDetail(u) && u.rejectReason.trim() === '') return 'พิมพ์รายละเอียดของข้อ อื่น ๆ';
     return null;
   }
-  if (isUsedUnit(u)) {
+  const used = isUsedUnit(u);
+  if (used) {
     if (u.batteryHealth.trim() === '') return 'กรอก % แบตเตอรี่ก่อน';
     const battery = Number(u.batteryHealth);
     if (!Number.isFinite(battery) || battery < 0 || battery > 100) return '% แบตเตอรี่ต้องอยู่ระหว่าง 0 ถึง 100';
+  }
+  // ไทย/นอก ทีละเครื่อง (เจ้าของ 4/12 "เลือกเครื่องใครเครื่องมัน") — ว่าง = ผ่อน GFIN คิดเป็นเครื่องนอก
+  if (!accessory && !hasDeviceOrigin(u)) return 'เลือกเครื่องไทย หรือ เครื่องนอก';
+  if (used) {
     if (u.warrantyExpired === null) return 'เลือกประกันศูนย์ ยังมี หรือ หมดแล้ว';
     if (!u.warrantyExpired && u.warrantyExpireDate.trim() === '') return 'กรอกวันหมดประกันศูนย์';
   }

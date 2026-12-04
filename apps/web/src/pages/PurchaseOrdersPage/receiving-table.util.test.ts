@@ -51,6 +51,7 @@ const done = (over: Partial<ReceivingUnitForm> = {}) =>
     imeiSerial: '356789104472031',
     serialNumber: 'F2LXK9QW7P',
     status: 'PASS',
+    deviceOrigin: 'THAI',
     sellingPrice: '52900',
     installmentPrice: '58900',
     ...over,
@@ -298,6 +299,23 @@ describe('missingFields', () => {
     ).toEqual(['วันหมดประกัน', 'ราคาเงินสด', 'ราคาผ่อน']);
   });
 
+  it('every passed phone must pick เครื่องไทย/เครื่องนอก — between แบต % and ประกันศูนย์ (owner 4/12)', () => {
+    expect(missingFields(done({ deviceOrigin: '' }))).toEqual([
+      { field: 'origin', label: 'ไทย/นอก' },
+    ]);
+    expect(missingFields(done({ deviceOrigin: undefined })).map((m) => m.field)).toEqual([
+      'origin',
+    ]);
+    expect(missingFields(done({ deviceOrigin: 'IMPORTED' }))).toEqual([]);
+    const used = done({ category: 'PHONE_USED', deviceOrigin: '' });
+    expect(missingFields(used).map((m) => m.field)).toEqual(['battery', 'origin', 'warranty']);
+    expect(rowState(done({ deviceOrigin: '' }))).toBe('issue');
+    // ไม่ผ่าน = ไม่เข้าคลัง ไม่ต้องเลือก
+    expect(
+      missingFields(done({ deviceOrigin: '', status: 'REJECT', failedItems: ['SCREEN'] })),
+    ).toEqual([]);
+  });
+
   it('a reject needs the failed items, then the detail for อื่น ๆ — never prices', () => {
     expect(missingFields(done({ status: 'REJECT', sellingPrice: '' }))).toEqual([
       { field: 'failed', label: 'ข้อที่ไม่ผ่าน' },
@@ -348,7 +366,7 @@ describe('receivingGaps', () => {
     expect(gaps.map((g) => g.text)).toEqual([
       'เครื่องที่ 1 IMEI ซ้ำ',
       'เครื่องที่ 2 IMEI ซ้ำ',
-      'เครื่องที่ 3 แบต % · ประกันศูนย์',
+      'เครื่องที่ 3 แบต % · ไทย/นอก · ประกันศูนย์',
       'เครื่องที่ 4 ยังไม่สแกน',
       'ฟิล์มกระจก ราคา',
     ]);

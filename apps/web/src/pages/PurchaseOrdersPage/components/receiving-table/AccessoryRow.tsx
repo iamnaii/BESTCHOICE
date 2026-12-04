@@ -168,6 +168,10 @@ export function AccessoryRow({ units, indices, nav }: AccessoryRowProps) {
         <td className={cn(cellCls, 'text-right')}>
           <Dash />
         </td>
+        {/* ไทย/นอก — อุปกรณ์เสริมไม่ต้องเลือก */}
+        <td className={cellCls}>
+          <Dash />
+        </td>
         <td className={cellCls}>
           <Dash />
         </td>

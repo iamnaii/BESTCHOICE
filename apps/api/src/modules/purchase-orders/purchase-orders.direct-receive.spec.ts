@@ -79,7 +79,7 @@ describe('PurchaseOrdersService.directReceive — auto-PO supplier receive', () 
     orderDate: '2099-01-15',
     items: [{
       category: 'PHONE_NEW', brand: 'Apple', model: 'iPhone 16', storage: '256GB',
-      quantity: 1, unitPrice: 30000, status: 'PASS', imeiSerial: 'IMEI-1', serialNumber: 'SN-1', sellingPrice: 39900,
+      quantity: 1, unitPrice: 30000, status: 'PASS', deviceOrigin: 'THAI', imeiSerial: 'IMEI-1', serialNumber: 'SN-1', sellingPrice: 39900,
     }],
   });
 

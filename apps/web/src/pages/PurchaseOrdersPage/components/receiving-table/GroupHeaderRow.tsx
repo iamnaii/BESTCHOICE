@@ -1,4 +1,4 @@
-// หัวกลุ่มในตารางตรวจรับ — ชื่อรายการสั่ง · ป้ายสภาพ · จำนวน/ทุน · ปุ่ม "ตั้งทั้งกลุ่ม" (ผ่านทั้งกลุ่ม · ไทย/นอก · ประกัน · กล่อง · ราคา)
+// หัวกลุ่มในตารางตรวจรับ — ชื่อรายการสั่ง · ป้ายสภาพ · จำนวน/ทุน · ปุ่ม "ตั้งทั้งกลุ่ม" (ผ่านทั้งกลุ่ม · ประกัน · กล่อง · ราคา) — ไทย/นอก เลือกทีละเครื่อง (เจ้าของ 4/12)
 import { useState } from 'react';
 import { CheckCircle2, SlidersHorizontal, Tag } from '@/lib/icons';
 import { NumberInput } from '@/components/ui/NumberInput';
@@ -41,7 +41,6 @@ export function GroupSettings({
   nav: ReceivingTableNav;
   today: string;
 }) {
-  const pieces = group.indices.map((i) => units[i]);
   const live = group.indices.filter((i) => units[i].status !== 'REJECT');
   const passable = group.indices.filter(
     (i) => units[i].status === '' && rowState(units[i]) !== 'todo',
@@ -58,7 +57,6 @@ export function GroupSettings({
       return next;
     });
 
-  const origin = common(pieces.map((u) => u.deviceOrigin ?? ''));
   const livePieces = live.map((i) => units[i]);
   const warranty = common(
     livePieces.map((u) =>
@@ -94,19 +92,6 @@ export function GroupSettings({
             ? 'เฉพาะเครื่องที่สแกนแล้วและยังไม่ได้เลือกผลตรวจ'
             : 'ไม่มีเครื่องที่สแกนแล้วรอเลือกผลตรวจ'}
         </p>
-      </div>
-
-      <div>
-        <p className={sectionLabelCls}>เครื่องไทย / เครื่องนอก</p>
-        <Segmented
-          value={origin === '' ? null : (origin as 'THAI' | 'IMPORTED' | null)}
-          label="เครื่องไทย หรือ เครื่องนอก ทั้งกลุ่ม"
-          options={[
-            { value: 'THAI', label: 'เครื่องไทย' },
-            { value: 'IMPORTED', label: 'เครื่องนอก' },
-          ]}
-          onChange={(v) => apply(group.indices, (u) => ({ ...u, deviceOrigin: v }))}
-        />
       </div>
 
       {used && (

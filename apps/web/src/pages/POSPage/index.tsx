@@ -133,21 +133,16 @@ export default function POSPage() {
   const financeCompany = saleForm.watch('financeCompany') ?? '';
   const isGfin = saleType === 'EXTERNAL_FINANCE' && isGfinCompany(financeCompany);
 
-  // GFIN down: a % from the list, or the baht the customer places (owner 4/12/2569, แบบ ก).
-  // gfinDownTyped null = the % decides; a string = the salesperson typed baht ('' once emptied).
-  const [gfinDownPct, setGfinDownPct] = useState<number | undefined>();
+  // GFIN down is the baht the customer places (owner 4/12/2569 แบบ ก — no % list: more down keeps
+  // GFIN's minimum % and lowers the price entered in GFIN, like the staff tool).
+  // gfinDownTyped null = GFIN's minimum down; a string = the salesperson typed baht ('' once emptied).
   const [gfinDownTyped, setGfinDownTyped] = useState<string | null>(null);
-  // % list and baht range of the last good quote — kept while typing and after a refused amount,
-  // so the salesperson can still pick a % to get out of it.
-  const [gfinDownMeta, setGfinDownMeta] = useState<{
-    options: number[];
-    range?: GfinDownAmountRange;
-  }>();
-  // Another device, or moving in/out of GFIN → back to GFIN's default down %.
+  // Baht range of the last good quote — kept while typing and after a refused amount.
+  const [gfinDownRange, setGfinDownRange] = useState<GfinDownAmountRange>();
+  // Another device, or moving in/out of GFIN → back to GFIN's minimum down.
   useEffect(() => {
-    setGfinDownPct(undefined);
     setGfinDownTyped(null);
-    setGfinDownMeta(undefined);
+    setGfinDownRange(undefined);
   }, [isGfin, selectedProduct?.id]);
   // Quote the typed baht once the salesperson pauses, not on every key.
   const gfinDownDebounced = useDebounce(gfinDownTyped, 400);
@@ -217,21 +212,19 @@ export default function POSPage() {
       selectedProduct?.id,
       selectedProduct?.branchId,
       netAmount,
-      gfinDownTyped === null ? { pct: gfinDownPct } : { amount: gfinDownDebounced },
+      gfinDownTyped === null ? 'minimum' : { amount: gfinDownDebounced },
     ],
     queryFn: () =>
       api
         .post<{
           calculation: GfinSaleCalculation;
-          downOptions: number[];
           downAmountRange?: GfinDownAmountRange;
         }>('/sales/gfin-quote', {
           productId: selectedProduct!.id,
           branchId: selectedProduct!.branchId,
           netAmount,
-          ...(gfinDownTyped === null
-            ? { downPct: gfinDownPct }
-            : { downAmount: Number(gfinDownDebounced) }),
+          // No down asked = GFIN's minimum down %.
+          ...(gfinDownTyped === null ? {} : { downAmount: Number(gfinDownDebounced) }),
         })
         .then((r) => r.data),
     enabled:
@@ -241,11 +234,7 @@ export default function POSPage() {
     retry: false,
   });
   useEffect(() => {
-    if (gfinQuery.data)
-      setGfinDownMeta({
-        options: gfinQuery.data.downOptions,
-        range: gfinQuery.data.downAmountRange,
-      });
+    if (gfinQuery.data?.downAmountRange) setGfinDownRange(gfinQuery.data.downAmountRange);
   }, [gfinQuery.data]);
   const gfinCalculation =
     isGfin && !gfinDownPending && !gfinQuery.isFetching && !gfinQuery.isError
@@ -253,7 +242,7 @@ export default function POSPage() {
       : undefined;
   const gfinError =
     isGfin && !gfinDownPending && gfinQuery.isError ? getErrorMessage(gfinQuery.error) : undefined;
-  // 400 = the quote refused these inputs (fix the baht / pick a %). Network or 5xx is not the
+  // 400 = the quote refused these inputs (fix the baht). Network or 5xx is not the
   // salesperson's amount — it gets a retry and leaves the baht field valid.
   const gfinRefused =
     (gfinQuery.error as { response?: { status?: number } } | null)?.response?.status === 400;
@@ -567,15 +556,10 @@ export default function POSPage() {
             isGfin={isGfin}
             gfinDown={{
               typed: gfinDownTyped,
-              pct: gfinDownPct,
               calculation: gfinCalculation,
-              options: gfinDownMeta?.options ?? [],
-              range: gfinDownMeta?.range,
+              range: gfinDownRange,
               error: gfinDownTyped !== null && gfinRefused ? gfinError : undefined,
-              onPctChange: (pct) => {
-                setGfinDownTyped(null);
-                setGfinDownPct(pct);
-              },
+              onMinimum: () => setGfinDownTyped(null),
               onAmountChange: setGfinDownTyped,
             }}
             tenderDue={tenderDue}
@@ -610,14 +594,9 @@ export default function POSPage() {
                     // A refused baht is fixed in the baht field, not by trying again — a failed
                     // request (network/5xx) retries with the same baht.
                     onGfinRetry:
-                      gfinDownTyped === null
-                        ? () => {
-                            setGfinDownPct(undefined);
-                            void gfinQuery.refetch();
-                          }
-                        : gfinRefused
-                          ? undefined
-                          : () => void gfinQuery.refetch(),
+                      gfinDownTyped !== null && gfinRefused
+                        ? undefined
+                        : () => void gfinQuery.refetch(),
                   }
                 : undefined
             }

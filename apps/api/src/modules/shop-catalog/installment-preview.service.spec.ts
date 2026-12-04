@@ -816,7 +816,7 @@ describe('InstallmentPreviewService', () => {
       expect(result).not.toHaveProperty('atMinimum');
     });
 
-    it('ส่งเงินดาวน์เป็นบาท (customDownAmount ชนะ downPct) → ดาวน์ = เท่าที่ส่ง · ยอดจัด = ราคาขาย − ดาวน์', async () => {
+    it('ส่งเงินดาวน์เป็นบาท (customDownAmount ชนะ downPct) → ดาวน์ = เท่าที่ส่ง · ยอดจัดตามราคาที่กรอก GFIN (เครื่องมือพนักงาน)', async () => {
       mockIphone14Pro(30);
       const result = await service.preview({
         productId: 'p1',
@@ -828,8 +828,9 @@ describe('InstallmentPreviewService', () => {
       expect(result).toMatchObject({
         available: true,
         downAmount: 10000,
-        financedAmount: 9900,
-        monthlyPayment: 1875,
+        // 15,750 − (10,000 − 4,200) = 9,950 ÷ 70% → 14,500 · ดาวน์ 4,350 · ยอดจัด 10,150
+        financedAmount: 10150,
+        monthlyPayment: 1920,
         minDownAmount: 4200,
       });
       expect(result).not.toHaveProperty('atMinimum');

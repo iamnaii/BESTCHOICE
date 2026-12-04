@@ -175,8 +175,9 @@ describe('gfinDownDiscountApplied — ส่วนลดที่บวกเข
   });
 });
 
-describe('calcGfinInstallment — เครื่องฟรีดาวน์ เงินดาวน์ที่ใส่ลดยอดจัด 1:1 (สเปค 2026-12-01)', () => {
+describe('calcGfinInstallment — เครื่องฟรีดาวน์ โหมดบาท = วิธีเครื่องมือพนักงาน (แบบ ก 4/12/2569 แทน 1:1 ของสเปค 2026-12-01)', () => {
   // ราคาส่ง 22,500 · ราคาผ่อน 15,000 → ส่วนลดดาวน์ 7,500 ≥ ดาวน์ตามสูตรขั้นต่ำ 30% = 6,750 (ฟรีดาวน์)
+  // ดาวน์เพิ่ม → คง 30% แล้วลดราคาที่กรอก GFIN (ปัดขึ้นหลัก 500) — ยอดจัดตามที่ GFIN คิดจริง
   const base = {
     product: productIphone14Pro128Used,
     months: 12,
@@ -188,38 +189,53 @@ describe('calcGfinInstallment — เครื่องฟรีดาวน์ 
     minDownPct: new Decimal('0.30'),
   };
 
-  it('ใส่ 100 → ดาวน์ตามสูตร 6,850 · ยอดจัด 15,650 (เดิม 14,900) · ดาวน์จริง 100', () => {
+  it('ใส่ 100 → ปัดหลัก 500 แล้วไม่ต่ำกว่าราคาส่ง → กรอกราคาส่งเต็ม ยอดจัดเท่าแผนขั้นต่ำ 15,750 · ดาวน์จริง 100', () => {
+    // 15,750 − 100 = 15,650 ÷ 70% = 22,357.14 → 22,500
     const out = calcGfinInstallment({ ...base, customerDownAmount: new Decimal('100') });
     expect(out.isValid).toBe(true);
-    expect(out.downAmountByFormula.toFixed(2)).toBe('6850.00');
-    expect(out.financedAmount.toFixed(2)).toBe('15650.00');
+    expect(out.gfinPriceIn.toFixed(2)).toBe('22500.00');
+    expect(out.downPct.toFixed(2)).toBe('0.30');
+    expect(out.downAmountByFormula.toFixed(2)).toBe('6750.00');
+    expect(out.financedAmount.toFixed(2)).toBe('15750.00');
     expect(out.downAmountActual.toFixed(2)).toBe('100.00');
-    // ceil(15,650 × 0.179238 = 2,805.07) + 100
-    expect(out.monthlyPayment.toFixed(2)).toBe('2906.00');
     // ส่วนลดดาวน์ยังเป็นส่วนต่างราคาเต็ม · ส่วนที่ใช้จริงตรึงที่ดาวน์ขั้นต่ำ
     expect(out.downDiscount.toFixed(2)).toBe('7500.00');
     expect(out.downDiscountApplied.toFixed(2)).toBe('6750.00');
   });
 
-  it('ใส่ 2,000 → ยอดจัด 13,750 (เดิม 13,000)', () => {
+  it('ใส่ 2,000 → กรอก GFIN 20,000 · ดาวน์ 30% = 6,000 · ยอดจัด 14,000 (1:1 เดิม 13,750)', () => {
+    // 15,750 − 2,000 = 13,750 ÷ 70% = 19,642.86 → 20,000
     const out = calcGfinInstallment({ ...base, customerDownAmount: new Decimal('2000') });
-    expect(out.downAmountByFormula.toFixed(2)).toBe('8750.00');
-    expect(out.financedAmount.toFixed(2)).toBe('13750.00');
+    expect(out.gfinPriceIn.toFixed(2)).toBe('20000.00');
+    expect(out.downAmountByFormula.toFixed(2)).toBe('6000.00');
+    expect(out.financedAmount.toFixed(2)).toBe('14000.00');
     expect(out.downAmountActual.toFixed(2)).toBe('2000.00');
-    // ceil(13,750 × 0.179238 = 2,464.52) + 100
-    expect(out.monthlyPayment.toFixed(2)).toBe('2565.00');
+    // ceil(14,000 × 0.179238 = 2,509.33) + 100
+    expect(out.monthlyPayment.toFixed(2)).toBe('2610.00');
   });
 
-  it('เครื่องไม่ฟรีดาวน์ (ส่วนลด 2,600 < 6,750) ส่งค่าเดียวกัน → ผลเดิมทุกตัว', () => {
-    const nonFreeDown = {
+  it('เงินที่เพิ่มเท่ายอดจัดขั้นต่ำทั้งก้อน → คิดไม่ได้ (ดาวน์ขั้นต่ำ 80% · ยอดจัดขั้นต่ำ 4,500)', () => {
+    // ราคาผ่อน 22,500 = ราคาส่ง (ไม่มีส่วนลด) · ดาวน์ขั้นต่ำ 18,000 · วาง 22,500 = เพิ่ม 4,500 → ยอดจัดที่ต้องการ 0
+    const out = calcGfinInstallment({
+      ...base,
+      installmentPrice: new Decimal('22500'),
+      minDownPct: new Decimal('0.80'),
+      customerDownAmount: new Decimal('22500'),
+    });
+    expect(out.isValid).toBe(false);
+    expect(out.errors).toContain('เงินดาวน์มากเกินยอดจัดสินเชื่อ GFIN');
+  });
+
+  it('เครื่องไม่ฟรีดาวน์ (ส่วนลด 2,600 < 6,750) ใส่ 4,250 → 4,300 เกินขั้นต่ำ 4,200 แค่ 100 → ยอดจัดเท่าแผนขั้นต่ำ', () => {
+    // ขั้นต่ำ = ปัดขึ้นหลักร้อย(6,750 − 2,600) = 4,200 · 15,750 − 100 = 15,650 ÷ 70% → 22,500 (ไม่ลด)
+    const out = calcGfinInstallment({
       ...base,
       installmentPrice: new Decimal('19900'),
       customerDownAmount: new Decimal('4250'),
-    };
-    const withMin = calcGfinInstallment(nonFreeDown);
-    const withoutMin = calcGfinInstallment({ ...nonFreeDown, minDownPct: undefined });
-    expect(withMin).toEqual(withoutMin);
-    expect(withMin.financedAmount.toFixed(2)).toBe('15600.00');
+    });
+    expect(out.gfinPriceIn.toFixed(2)).toBe('22500.00');
+    expect(out.downAmountActual.toFixed(2)).toBe('4300.00');
+    expect(out.financedAmount.toFixed(2)).toBe('15750.00');
   });
 
   it('ส่งเงินบาทแต่ไม่ส่ง minDownPct → ส่วนลดเต็มตามเดิม (ใส่ 100 → ยอดจัด 14,900)', () => {
@@ -253,7 +269,7 @@ describe('calcGfinInstallment — เครื่องฟรีดาวน์ 
     expect(out.monthlyPayment.toFixed(2)).toBe('2520.00');
   });
 
-  it('โหมด % จากจำนวนเงินที่พิมพ์ 8,750 → ลูกค้าจ่าย 2,000 · ค่างวด 2,565 ตรงหน้าร้าน', () => {
+  it('โหมด % จากจำนวนเงินที่พิมพ์ 8,750 → ลูกค้าจ่าย 2,000 · ค่างวด 2,565', () => {
     const out = calcGfinInstallment({ ...base, downPct: new Decimal('8750').div('22500') });
     expect(out.downAmountByFormula.toFixed(2)).toBe('8750.00');
     expect(out.downAmountActual.toFixed(2)).toBe('2000.00');

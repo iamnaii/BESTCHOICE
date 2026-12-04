@@ -1,7 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { GfinSaleCalculation } from '@installment/shared';
 import MoneySummary, { type MoneySummaryProps } from './MoneySummary';
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
 
 const base: MoneySummaryProps = {
   saleType: 'CASH',
@@ -189,64 +192,94 @@ describe('MoneySummary', () => {
     expect(screen.getByText('6,200 ฿')).toBeTruthy();
   });
 
-  it('GFIN ไม่มีส่วนลดดาวน์', () => {
-    render(<MoneySummary {...gfin({ gfinCalculation: calc('0') })} />);
+  // แบบ ก (4/12/2569): ดาวน์เกินขั้นต่ำ → คง % ขั้นต่ำ ลดราคาที่กรอก GFIN (ตัวเลขสมมติ)
+  // ใบราคา 20,900 · กรอก 16,000 (ส่วนลด 4,900) · ดาวน์ 25% = 4,000 · ยอดจัด 12,000
+  // คอม 15% 1,800 · ยอดโอน 13,800 − 100 = 13,700 · ลูกค้าวาง 6,000 → ร้านได้รวม 19,700
+  const toolMethod = () =>
+    calc('0', {
+      downPct: 25,
+      shopCommissionPct: 15,
+      gfinSubmitPrice: '22900.00',
+      gfinListPrice: '20900.00',
+      gfinPriceIn: '16000.00',
+      gfinOver: '0.00',
+      gfinListDiscount: '4900.00',
+      downAmountByFormula: '4000.00',
+      downAmountActual: '6000.00',
+      financedAmount: '12000.00',
+      shopCommissionAmount: '1800.00',
+      contractFee: '100.00',
+      grossTransferToShop: '13800.00',
+      netTransferToShop: '13700.00',
+    });
+
+  afterEach(() => {
+    toast.success.mockReset();
+    toast.error.mockReset();
+  });
+
+  it('GFIN: ลูกค้าจ่ายที่ร้าน = เงินดาวน์ที่ต้องรับ · กล่อง "กรอกในระบบ GFIN ตามนี้" บอกราคาที่กรอก ดาวน์ % วางดาวน์ ยอดจัด', () => {
+    render(<MoneySummary {...gfin({ gfinCalculation: toolMethod() })} />);
     expect(screen.getByText('ลูกค้าจ่ายที่ร้านวันนี้')).toBeTruthy();
-    expect(screen.getByText('เงินดาวน์ (15% ตามสัญญา)')).toBeTruthy();
-    expect(screen.queryByText('ส่วนลดดาวน์ที่ใช้')).toBeNull();
-    expect(screen.queryByText('ปัดขึ้นหลักร้อย')).toBeNull();
-    expect(screen.getByText('GFIN โอนให้ร้าน')).toBeTruthy();
-    for (const t of [
-      'ราคาส่ง GFIN',
-      'ยอดจัด GFIN',
-      'ค่าคอมร้าน 5%',
-      'หักค่าทำสัญญา',
-      'ยอดโอนสุทธิจาก GFIN',
-    ]) {
-      expect(screen.getByText(t)).toBeTruthy();
+    expect(valueOf('เงินดาวน์ที่ต้องรับ')).toBe('6,000 ฿');
+
+    const box = screen.getByRole('region', { name: 'กรอกในระบบ GFIN ตามนี้' });
+    const inBox = within(box);
+    expect(inBox.getByText('ราคาสินค้า (ยอดหลังส่วนลด)')).toBeTruthy();
+    expect(inBox.getByText('16,000 ฿')).toBeTruthy();
+    expect(inBox.getByText('ใบราคา 20,900 · Over 0 · ส่วนลด 4,900')).toBeTruthy();
+    expect(valueOf('ดาวน์ %')).toBe('25% (ขั้นต่ำ)');
+    expect(inBox.getByText('วางดาวน์ (ดาวน์จริงในระบบ GFIN)')).toBeTruthy();
+    expect(inBox.getByText('4,000 ฿')).toBeTruthy();
+    expect(valueOf('ยอดจัดสินเชื่อที่ GFIN ต้องขึ้น')).toBe('12,000 ฿');
+    expect(inBox.getByRole('button', { name: 'คัดลอกราคาสินค้า 16,000' })).toBeTruthy();
+    expect(inBox.getByRole('button', { name: 'คัดลอกวางดาวน์ 4,000' })).toBeTruthy();
+
+    expect(follows('เงินดาวน์ที่ต้องรับ', 'กรอกในระบบ GFIN ตามนี้')).toBeTruthy();
+    expect(follows('ยอดจัดสินเชื่อที่ GFIN ต้องขึ้น', 'GFIN โอนให้ร้าน')).toBeTruthy();
+    expect(valueOf('ยอดจัด GFIN')).toBe('12,000 ฿');
+    expect(valueOf('ค่าคอมร้าน 15%')).toBe('1,800 ฿');
+    expect(valueOf('หักค่าทำสัญญา')).toBe('100 ฿');
+    expect(valueOf('ยอดโอนสุทธิจาก GFIN')).toBe('13,700 ฿');
+    expect(valueOf('ร้านได้รวม (ดาวน์ + ยอดโอน)')).toBe('19,700 ฿');
+    expect(follows('ยอดโอนสุทธิจาก GFIN', 'ร้านได้รวม (ดาวน์ + ยอดโอน)')).toBeTruthy();
+
+    // แถวแบบเดิม (ดาวน์ตามสัญญา / ส่วนลดดาวน์ / ปัดหลักร้อย / ราคาส่ง) ไม่มีแล้ว
+    for (const t of ['ราคาส่ง GFIN', 'ส่วนลดดาวน์ที่ใช้', 'ปัดขึ้นหลักร้อย']) {
+      expect(screen.queryByText(t)).toBeNull();
     }
+    expect(screen.queryByText(/ดาวน์ตามสัญญา/)).toBeNull();
   });
 
-  it('GFIN มีส่วนลดดาวน์', () => {
-    render(<MoneySummary {...gfin({ gfinCalculation: calc('500') })} />);
-    expect(screen.getByText('ดาวน์ตามสัญญา 15%')).toBeTruthy();
-    expect(screen.getByText('ส่วนลดดาวน์ที่ใช้')).toBeTruthy();
-    expect(screen.getByText('เงินดาวน์ที่ต้องรับ')).toBeTruthy();
-    // 1,500 − 500 = 1,000 exactly → no rounding row.
-    expect(screen.queryByText('ปัดขึ้นหลักร้อย')).toBeNull();
+  it('GFIN: "คัดลอก" คัดลอกตัวเลขล้วน (ไม่มีจุลภาค) แล้วขึ้น "คัดลอกแล้ว"', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<MoneySummary {...gfin({ gfinCalculation: toolMethod() })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'คัดลอกราคาสินค้า 16,000' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('คัดลอกแล้ว'));
+    expect(writeText).toHaveBeenLastCalledWith('16000');
+
+    fireEvent.click(screen.getByRole('button', { name: 'คัดลอกวางดาวน์ 4,000' }));
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('4000'));
   });
 
-  it('GFIN ส่วนลดดาวน์ + ปัดขึ้นหลักร้อย → แถว "ปัดขึ้นหลักร้อย" ก่อน "เงินดาวน์ที่ต้องรับ" (แถวรวมกันได้ยอดจริง)', () => {
-    render(
-      <MoneySummary
-        {...gfin({
-          gfinCalculation: calc('2400', { downAmountByFormula: '4725', downAmountActual: '2400' }),
-        })}
-      />,
-    );
-    expect(valueOf('ดาวน์ตามสัญญา 15%')).toBe('4,725 ฿');
-    expect(valueOf('ส่วนลดดาวน์ที่ใช้')).toBe('-2,400 ฿');
-    expect(valueOf('ปัดขึ้นหลักร้อย')).toBe('+75 ฿');
-    expect(valueOf('เงินดาวน์ที่ต้องรับ')).toBe('2,400 ฿');
-    expect(follows('ส่วนลดดาวน์ที่ใช้', 'ปัดขึ้นหลักร้อย')).toBeTruthy();
-    expect(follows('ปัดขึ้นหลักร้อย', 'เงินดาวน์ที่ต้องรับ')).toBeTruthy();
+  it('GFIN: คัดลอกไม่ได้ → ขึ้น "คัดลอกไม่สำเร็จ"', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<MoneySummary {...gfin({ gfinCalculation: toolMethod() })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'คัดลอกวางดาวน์ 4,000' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('คัดลอกไม่สำเร็จ'));
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
-  it('GFIN ไม่มีส่วนลดแต่ปัดขึ้นหลักร้อย → ดาวน์ตามสัญญา / ปัดขึ้นหลักร้อย / เงินดาวน์ที่ต้องรับ (ไม่มีแถวส่วนลด)', () => {
-    render(
-      <MoneySummary
-        {...gfin({
-          gfinCalculation: calc('0', { downAmountByFormula: '4725', downAmountActual: '4800' }),
-        })}
-      />,
-    );
-    expect(screen.queryByText('เงินดาวน์ (15% ตามสัญญา)')).toBeNull();
-    expect(screen.queryByText('ส่วนลดดาวน์ที่ใช้')).toBeNull();
-    expect(valueOf('ดาวน์ตามสัญญา 15%')).toBe('4,725 ฿');
-    expect(valueOf('ปัดขึ้นหลักร้อย')).toBe('+75 ฿');
-    expect(valueOf('เงินดาวน์ที่ต้องรับ')).toBe('4,800 ฿');
-    expect(follows('ดาวน์ตามสัญญา 15%', 'ปัดขึ้นหลักร้อย')).toBeTruthy();
-    expect(follows('ปัดขึ้นหลักร้อย', 'เงินดาวน์ที่ต้องรับ')).toBeTruthy();
+  it('GFIN: ผลคำนวณที่ไม่มีราคาที่กรอก → แสดงราคาส่ง และไม่มีบรรทัดใบราคา', () => {
+    render(<MoneySummary {...gfin({ gfinCalculation: calc('0') })} />);
+    const box = within(screen.getByRole('region', { name: 'กรอกในระบบ GFIN ตามนี้' }));
+    expect(box.getByText('9,000 ฿')).toBeTruthy();
+    expect(box.queryByText(/ใบราคา/)).toBeNull();
+    expect(valueOf('ดาวน์ %')).toBe('15% (ขั้นต่ำ)');
   });
 
   it('GFIN กำลังคำนวณ: ข้อความขึ้นครั้งเดียว (ไม่ซ้ำในบรรทัด "ยังบันทึกไม่ได้") · ปุ่มยังกดไม่ได้', () => {

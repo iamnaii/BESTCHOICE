@@ -27,42 +27,58 @@ import type { GfinDownAmountRange, GfinSaleCalculation } from '@installment/shar
 /** Up to this many active companies stay a native list; more get the searchable Combobox (DESIGN.md §Field primitives). */
 const NATIVE_COMPANY_LIMIT = 7;
 const DISCOUNT_PCTS = [0, 5, 10] as const;
-/** Select value of the "follows the typed baht" option — never a down %. */
-const BY_AMOUNT = 'amount';
+/** Quick top-ups of the GFIN down — added to what is in the field now (mockup แบบ ก 4/12/2569). */
+const GFIN_DOWN_STEPS = [1000, 2000, 5000] as const;
 
 const thb = (n: number | string) => Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 });
 
-/** GFIN down: the % list and the baht field are two views of one down (owner 4/12/2569, แบบ ก). */
+/**
+ * GFIN down = the baht the customer places (owner 4/12/2569, แบบ ก). More than the minimum keeps
+ * GFIN's minimum % and lowers the price entered in GFIN (staff-tool method) — there is no % to pick.
+ */
 export interface GfinDownField {
-  /** null = the % list decides; otherwise the baht being typed (raw, '' once emptied). */
+  /** null = GFIN's minimum down; otherwise the baht being typed (raw, '' once emptied). */
   typed: string | null;
-  /** The % asked for while the list decides (undefined = GFIN's default). */
-  pct?: number;
   /** The current quote — undefined while calculating, still typing, or when it cannot be quoted. */
-  calculation?: Pick<GfinSaleCalculation, 'downPct' | 'downAmountActual'>;
-  options: number[];
+  calculation?: Pick<GfinSaleCalculation, 'downAmountActual'>;
   /** Baht the down can take for this device and price (from the last good quote). */
   range?: GfinDownAmountRange;
   /** Why the typed baht cannot be quoted. */
   error?: string;
-  onPctChange: (pct: number) => void;
+  /** Back to GFIN's minimum down. */
+  onMinimum: () => void;
   onAmountChange: (raw: string) => void;
 }
 
 function gfinAmountHint(down: GfinDownField): string {
   const c = down.calculation;
-  if (down.typed === null) {
-    const pct = c?.downPct ?? down.pct;
-    return pct === undefined
-      ? 'พิมพ์เป็นจำนวนเงินได้'
-      : `ตามดาวน์ ${pct}% · พิมพ์เปลี่ยนเป็นจำนวนเงินได้`;
-  }
-  if (c && down.typed !== '' && Number(c.downAmountActual) !== Number(down.typed))
+  if (down.typed && c && Number(c.downAmountActual) !== Number(down.typed))
     return `คิดเป็น ${thb(c.downAmountActual)} บาท (ปัดขึ้นหลักร้อย)`;
-  return down.range
-    ? `ใส่ได้ ${thb(down.range.min)} – ${thb(down.range.max)} บาท · ไม่ลงหลักร้อยปัดขึ้นให้`
-    : 'ไม่ลงหลักร้อยปัดขึ้นให้';
+  if (!down.range) return 'ไม่ลงหลักร้อยปัดขึ้นให้';
+  return (
+    `ดาวน์ขั้นต่ำ ${thb(down.range.min)} · ใส่มากกว่านี้ ระบบลดราคาสินค้าที่กรอกใน GFIN ให้ ` +
+    `(ปัดขึ้นหลัก 500) โดยคง % ดาวน์ขั้นต่ำไว้ — เหมือนเครื่องมือพนักงาน · ` +
+    `ใส่ได้ไม่เกิน ${thb(down.range.max)} บาท`
+  );
 }
+
+/** The down in the field now — what a quick top-up adds to (the minimum when nothing is there). */
+function gfinDownNow(down: GfinDownField): number | undefined {
+  if (down.typed) {
+    const typed = Number(down.typed);
+    if (Number.isFinite(typed)) return typed;
+  }
+  if (down.typed === null && down.calculation) return Number(down.calculation.downAmountActual);
+  return down.range?.min;
+}
+
+const chipClass = (active: boolean) =>
+  cn(
+    'min-h-11 shrink-0 rounded-full border px-4 text-sm font-medium leading-snug tabular-nums focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50',
+    active
+      ? 'border-primary bg-primary/10 text-primary'
+      : 'border-input bg-card text-foreground hover:bg-muted',
+  );
 
 interface SaleDetailsFormProps {
   saleForm: UseFormReturn<PosSaleFormData>;
@@ -88,7 +104,6 @@ export default function SaleDetailsForm({
   tenderRows,
   onTenderChange,
 }: SaleDetailsFormProps) {
-  const gfinDownId = useId();
   const gfinAmountId = useId();
   const { data: financeCompanies } = useQuery({
     queryKey: externalFinanceKeys.companies,
@@ -97,16 +112,9 @@ export default function SaleDetailsForm({
   });
   const activeFinanceCompanies = (financeCompanies ?? []).filter((c) => c.isActive);
   const searchableCompanies = activeFinanceCompanies.length > NATIVE_COMPANY_LIMIT;
-  const byAmount = gfinDown.typed !== null;
-  // Down % the system is using now (from the GFIN calculation, or the one just asked for).
-  const gfinDownPct = byAmount ? undefined : (gfinDown.calculation?.downPct ?? gfinDown.pct);
-  // While a new down % is being quoted the options are not known yet — keep the chosen one visible.
-  const downPctOptions =
-    gfinDownPct !== undefined && !gfinDown.options.includes(gfinDownPct)
-      ? [...gfinDown.options, gfinDownPct]
-      : gfinDown.options;
-  // Nothing quoted yet for this device: neither field has anything to work from.
-  const gfinDownLocked = gfinDown.options.length === 0;
+  // Nothing quoted yet for this device: the field has nothing to work from.
+  const gfinDownLocked = gfinDown.range === undefined;
+  const gfinDownBase = gfinDownNow(gfinDown);
 
   return (
     <Card className="border-border/60 shadow-sm">
@@ -234,90 +242,86 @@ export default function SaleDetailsForm({
                   )}
                 />
                 {isGfin ? (
-                  <>
-                    <div className="min-w-0">
-                      <label htmlFor={gfinDownId} className={formLabelClass}>
-                        ดาวน์ตามสัญญา GFIN
-                      </label>
-                      <NativeSelect
-                        id={gfinDownId}
-                        value={byAmount ? BY_AMOUNT : (gfinDownPct ?? '')}
+                  <div className="min-w-0 sm:col-span-2">
+                    <label htmlFor={gfinAmountId} className={formLabelClass}>
+                      เงินดาวน์ที่ลูกค้าวาง (บาท)
+                    </label>
+                    <div className="relative">
+                      <NumberInput
+                        unstyled
+                        id={gfinAmountId}
+                        min={0}
+                        inputMode="numeric"
                         disabled={gfinDownLocked}
-                        aria-describedby={`${gfinDownId}-hint`}
-                        onChange={(e) => {
-                          if (e.target.value === BY_AMOUNT || e.target.value === '') return;
-                          gfinDown.onPctChange(Number(e.target.value));
-                        }}
+                        value={
+                          gfinDown.typed !== null
+                            ? gfinDown.typed
+                            : gfinDown.calculation
+                              ? Number(gfinDown.calculation.downAmountActual)
+                              : ''
+                        }
+                        onChange={(e) => gfinDown.onAmountChange(e.target.value)}
+                        aria-invalid={gfinDown.error ? true : undefined}
+                        aria-describedby={`${gfinAmountId}-hint`}
+                        className={cn(formControlClass, 'pr-9 text-right')}
+                        placeholder="เช่น 5,000"
+                      />
+                      <span
+                        aria-hidden
+                        className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground"
                       >
-                        {byAmount ? (
-                          <option value={BY_AMOUNT}>
-                            {gfinDown.calculation
-                              ? `${gfinDown.calculation.downPct}% · ตามเงินที่ใส่`
-                              : 'ตามเงินที่ใส่'}
-                          </option>
-                        ) : (
-                          gfinDownPct === undefined && <option value="">—</option>
-                        )}
-                        {downPctOptions.map((pct) => (
-                          <option key={pct} value={pct}>
-                            {pct}%
-                          </option>
-                        ))}
-                      </NativeSelect>
-                      <p
-                        id={`${gfinDownId}-hint`}
-                        className="mt-1.5 text-sm leading-snug text-muted-foreground"
-                      >
-                        {byAmount
-                          ? 'เลือกเปอร์เซ็นต์ใหม่ได้ ช่องบาทจะคิดให้'
-                          : 'ระบบคิดเงินดาวน์เป็นบาทให้'}
-                      </p>
+                        ฿
+                      </span>
                     </div>
-                    <div className="min-w-0">
-                      <label htmlFor={gfinAmountId} className={formLabelClass}>
-                        หรือใส่เงินดาวน์ที่ลูกค้าวาง
-                      </label>
-                      <div className="relative">
-                        <NumberInput
-                          unstyled
-                          id={gfinAmountId}
-                          min={0}
-                          inputMode="numeric"
-                          disabled={gfinDownLocked}
-                          value={
-                            byAmount
-                              ? (gfinDown.typed ?? '')
-                              : gfinDown.calculation
-                                ? Number(gfinDown.calculation.downAmountActual)
-                                : ''
-                          }
-                          onChange={(e) => gfinDown.onAmountChange(e.target.value)}
-                          aria-invalid={gfinDown.error ? true : undefined}
-                          aria-describedby={`${gfinAmountId}-hint`}
-                          className={cn(formControlClass, 'pr-9 text-right')}
-                          placeholder="เช่น 5,000"
-                        />
-                        <span
-                          aria-hidden
-                          className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground"
-                        >
-                          ฿
-                        </span>
-                      </div>
-                      <p
-                        id={`${gfinAmountId}-hint`}
-                        className={cn(
-                          'mt-1.5 flex items-start gap-1.5 text-sm leading-snug',
-                          gfinDown.error ? 'text-destructive' : 'text-muted-foreground',
-                        )}
+                    <div
+                      role="group"
+                      aria-label="เติมเงินดาวน์เร็ว"
+                      className="mt-2 flex flex-wrap gap-2"
+                    >
+                      <button
+                        type="button"
+                        data-ui-control="button"
+                        disabled={gfinDownLocked}
+                        aria-pressed={gfinDown.typed === null}
+                        onClick={gfinDown.onMinimum}
+                        className={chipClass(gfinDown.typed === null)}
                       >
-                        {gfinDown.error && (
-                          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                        )}
-                        <span>{gfinDown.error ?? gfinAmountHint(gfinDown)}</span>
-                      </p>
+                        {gfinDown.range ? `ขั้นต่ำ ${thb(gfinDown.range.min)}` : 'ขั้นต่ำ'}
+                      </button>
+                      {GFIN_DOWN_STEPS.map((step) => {
+                        const next = gfinDownBase === undefined ? undefined : gfinDownBase + step;
+                        return (
+                          <button
+                            key={step}
+                            type="button"
+                            data-ui-control="button"
+                            aria-label={`เพิ่มเงินดาวน์ ${thb(step)} บาท`}
+                            disabled={
+                              gfinDownLocked ||
+                              next === undefined ||
+                              (gfinDown.range !== undefined && next > gfinDown.range.max)
+                            }
+                            onClick={() => next !== undefined && gfinDown.onAmountChange(String(next))}
+                            className={chipClass(false)}
+                          >
+                            +{thb(step)}
+                          </button>
+                        );
+                      })}
                     </div>
-                  </>
+                    <p
+                      id={`${gfinAmountId}-hint`}
+                      className={cn(
+                        'mt-1.5 flex items-start gap-1.5 text-sm leading-snug',
+                        gfinDown.error ? 'text-destructive' : 'text-muted-foreground',
+                      )}
+                    >
+                      {gfinDown.error && (
+                        <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                      )}
+                      <span>{gfinDown.error ?? gfinAmountHint(gfinDown)}</span>
+                    </p>
+                  </div>
                 ) : (
                   <FormField
                     control={saleForm.control}

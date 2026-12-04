@@ -1477,6 +1477,13 @@
     "category": "graphic"
   },
   {
+    "path": "apps/web/src/pages/POSPage/components/SaleDetailsForm.tsx",
+    "kind": "unicode-symbol",
+    "context": "SaleDetailsForm > Card > CardContent > Form > div > div > <div role=\"group\" aria-label=\"เติมเงินดาวน์เร็ว\" className=\"mt-2 flex flex-wrap gap-2\" > > call GFIN_DOWN_STEPS.map > <button key={step} type=\"button\" data-ui-control=\"button\" aria-label={`เพิ่มเงินดาวน์ ${thb(step)} บาท`} disabled={ gfinDownLocked || next === undefined || (gfi… sha256:ff8ff0aff5e3e966e46b0f4aab3b6d318c5c0c7a9166289202e6fb24fa54d7df > +",
+    "reason": "Arithmetic sign on quick-add down-payment chips (+1,000 / +2,000 / +5,000).",
+    "category": "content"
+  },
+  {
     "path": "apps/web/src/pages/ParcelLabelPage/ParcelLabelCard.tsx",
     "kind": "unicode-symbol",
     "context": "ParcelLabelCard > article > div > <div className=\"pl-items-text\"> > <div className=\"pl-item-extras\"> > +",

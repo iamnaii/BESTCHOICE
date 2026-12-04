@@ -115,18 +115,35 @@ export function calcGfinInstallment(input: GfinCalcInput): GfinCalcOutput {
   const minPlanDown =
     input.minDownPct !== undefined ? round2(gfinSubmitPrice.mul(input.minDownPct)) : undefined;
   const discountApplied = gfinDownDiscountApplied(downDiscount, minPlanDown);
-  const downAmountByFormula = customerDown
-    ? round2(customerDown.add(discountApplied))
-    : round2(gfinSubmitPrice.mul(pctDown));
-  const resolvedDownPct = customerDown
-    ? gfinSubmitPrice.gt(0)
-      ? downAmountByFormula.div(gfinSubmitPrice)
-      : new Decimal(0)
-    : pctDown;
+  // โหมดบาท + ดาวน์ขั้นต่ำ = วิธีเครื่องมือพนักงาน (เจ้าของเลือกแบบ ก 4/12/2569): คง % ขั้นต่ำ แล้วลดราคาที่กรอก GFIN
+  // ⇒ ยอดจัด/ยอดโอนตรงที่ GFIN คิดจริง (เดิมเพิ่ม % ดาวน์ที่ราคาส่งเต็ม → ยอดโอนต่ำกว่าที่ GFIN โอนจริง)
+  const toolPlan =
+    customerDown && input.minDownPct !== undefined && minPlanDown !== undefined
+      ? gfinToolMethodPlan(gfinSubmitPrice, input.minDownPct, minPlanDown, discountApplied, customerDown)
+      : null;
+  if (toolPlan?.error) errors.push(toolPlan.error);
+  const gfinPriceIn = toolPlan?.priceIn ?? gfinSubmitPrice;
+  const downAmountByFormula = toolPlan
+    ? toolPlan.downAmountByFormula
+    : customerDown
+      ? round2(customerDown.add(discountApplied))
+      : round2(gfinSubmitPrice.mul(pctDown));
+  const resolvedDownPct = toolPlan
+    ? input.minDownPct!
+    : customerDown
+      ? gfinSubmitPrice.gt(0)
+        ? downAmountByFormula.div(gfinSubmitPrice)
+        : new Decimal(0)
+      : pctDown;
   // ดาวน์ลูกค้าปัดขึ้นหลักร้อย (คำตัดสินเจ้าของ 2026-11-19 · สเปค price-master-retire 4.3)
   // ยอดจัดยังคิดจากดาวน์ตามสูตรที่แจ้ง GFIN (ไม่ปัด) — การปัดเปลี่ยนแค่เงินที่ร้านเก็บจากลูกค้า
-  const downAmountActual = roundUpToStep(Decimal.max(downAmountByFormula.sub(discountApplied), 0));
-  const financedAmount = round2(gfinSubmitPrice.sub(downAmountByFormula));
+  const downAmountActual = toolPlan
+    ? customerDown!
+    : roundUpToStep(Decimal.max(downAmountByFormula.sub(discountApplied), 0));
+  const financedAmount = round2(gfinPriceIn.sub(downAmountByFormula));
+  const gfinListPrice = round2(mapping.maxPrice);
+  const gfinOver = round2(Decimal.max(0, Decimal.min(allowanceApplied, gfinPriceIn.sub(gfinListPrice))));
+  const gfinListDiscount = round2(Decimal.max(0, gfinListPrice.sub(gfinPriceIn)));
 
   if (rateFactor.months !== months) {
     errors.push(`ตารางอัตราสำหรับ ${months} งวด ไม่ตรงกับ rate factor ที่ส่งเข้ามา`);
@@ -160,6 +177,10 @@ export function calcGfinInstallment(input: GfinCalcInput): GfinCalcOutput {
     downDiscountApplied: discountApplied,
     downPct: resolvedDownPct,
     downAmountByFormula,
+    gfinListPrice,
+    gfinPriceIn,
+    gfinOver,
+    gfinListDiscount,
     downAmountActual,
     financedAmount,
     monthlyPayment,
@@ -174,6 +195,38 @@ export function calcGfinInstallment(input: GfinCalcInput): GfinCalcOutput {
     isValid: errors.length === 0,
     errors,
   };
+}
+
+/** ขั้นของราคาที่กรอก GFIN เมื่อลูกค้าวางดาวน์เพิ่ม (เครื่องมือพนักงาน: ปัดขึ้นหลัก 500) */
+export const GFIN_PRICE_IN_STEP = 500;
+
+/**
+ * วิธีเครื่องมือพนักงาน (Apps Script `calc` · เจ้าของเลือกแบบ ก 4/12/2569) — ลูกค้าวางดาวน์เกินดาวน์ขั้นต่ำ:
+ * คง % ดาวน์ขั้นต่ำไว้ แล้วลดราคาสินค้าที่กรอก GFIN ให้ยอดจัดลดลงเท่าเงินที่วางเพิ่ม (ปัดราคาขึ้นหลัก 500 ⇒ ยอดจัด
+ * ลดน้อยกว่าเงินที่เพิ่มได้ไม่เกินหนึ่งขั้น) · ดาวน์ที่ GFIN คิด = ปัดขึ้นบาท(ราคาที่กรอก × %) ตามหน้าขอสินเชื่อ GFIN
+ * · วางไม่เกินดาวน์ขั้นต่ำ หรือปัดแล้วไม่ต่ำกว่าราคาส่ง = กรอกราคาส่งเต็ม ยอดจัดเท่าแผนขั้นต่ำ
+ * ดาวน์ขั้นต่ำที่ลูกค้าวาง = ปัดขึ้นหลักร้อย(ดาวน์แผนขั้นต่ำ − ส่วนลดดาวน์ที่ใช้) — ตัวเดียวกับขั้นต่ำของช่วงเงินที่ใส่ได้
+ */
+function gfinToolMethodPlan(
+  submitPrice: Decimal,
+  minDownPct: Decimal,
+  minPlanDown: Decimal,
+  discountApplied: Decimal,
+  customerDown: Decimal,
+): { priceIn: Decimal; downAmountByFormula: Decimal; error?: string } {
+  const atMin = { priceIn: submitPrice, downAmountByFormula: minPlanDown };
+  const minCustomerDown = roundUpToStep(Decimal.max(minPlanDown.sub(discountApplied), 0));
+  const extra = customerDown.sub(minCustomerDown);
+  if (extra.lte(0)) return atMin;
+  const ratio = new Decimal(1).sub(minDownPct);
+  const targetFinanced = submitPrice.sub(minPlanDown).sub(extra);
+  if (ratio.lte(0) || targetFinanced.lte(0)) {
+    return { ...atMin, error: 'เงินดาวน์มากเกินยอดจัดสินเชื่อ GFIN' };
+  }
+  const stepped = targetFinanced.div(ratio).div(GFIN_PRICE_IN_STEP).ceil().mul(GFIN_PRICE_IN_STEP);
+  if (stepped.gte(submitPrice)) return atMin;
+  const priceIn = round2(stepped);
+  return { priceIn, downAmountByFormula: round2(priceIn.mul(minDownPct).ceil()) };
 }
 
 /**

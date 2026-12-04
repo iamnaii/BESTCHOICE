@@ -86,8 +86,9 @@ test.describe('Contracts Page', () => {
         await nextButton.click();
 
         // Step 1: Customer selection (เลือกลูกค้า) should appear
+        // Both the search box and the "add customer" button render — assert on the first.
         await expect(
-          page.getByPlaceholder(/ค้นหาลูกค้า/).or(page.getByText('เพิ่มลูกค้าใหม่')),
+          page.getByPlaceholder(/ค้นหาลูกค้า/).or(page.getByText('เพิ่มลูกค้าใหม่')).first(),
         ).toBeVisible({ timeout: 10000 });
       }
       // If button stays disabled, product wasn't selectable — still valid

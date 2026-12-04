@@ -31,6 +31,16 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
+// Compact intake card (owner picked แบบ ข, 2026-12-04): each device block is the variant
+// followed by one horizontal row holding the IMEI and that device's received cost.
+type IntakeBlock = { contents?: { text?: string; layout?: string; contents?: { text?: string }[] }[] };
+const intakeDeviceRows = (contents: unknown) =>
+  ((contents as { body: { contents: IntakeBlock[] } }).body.contents).flatMap(block => {
+    const [variant, line] = block.contents ?? [];
+    return line?.layout === 'horizontal' && line.contents
+      ? [[variant.text, ...line.contents.map(t => t.text)]] : [];
+  });
+
 it('delivers confirmed devices and completed sales to the group, with one Bangkok summary despite concurrent ticks', async () => {
   const group = 'C' + '1'.repeat(32);
   const config = new StaffLineConfigService({ getValue: async (_key: string, field: string) =>
@@ -85,13 +95,15 @@ it('delivers confirmed devices and completed sales to the group, with one Bangko
   const contents = sendCard.mock.calls.map(([, flex]) => JSON.stringify(flex.contents));
   const intakeCards = sendCard.mock.calls.map(([, flex]) => flex).filter(flex => flex.altText.startsWith('รับเครื่องเข้า'));
   for (const [imei, cost] of [['001234567890123', '14,500.50'], ['001234567890124', '0.00']]) {
-    expect(intakeCards.some(card => JSON.stringify(card.contents).includes('IMEI ' + imei) &&
-      JSON.stringify(card.contents).includes('ต้นทุน ' + cost + ' บาท'))).toBe(true);
+    expect(intakeCards.some(card => intakeDeviceRows(card.contents)
+      .some(([, id, unitCost]) => id === 'IMEI ' + imei && unitCost === cost + ' บาท'))).toBe(true);
     expect(intakeCards.every(card => !card.altText.includes(imei))).toBe(true);
   }
   expect(contents.some(card => card.includes('9,500.00 บาท') && card.includes('พนักงานขาย') && card.includes('เอก'))).toBe(true);
   const soldCard = sendCard.mock.calls.find(([, flex]) => flex.altText.includes('ขายสำเร็จ'))![1];
-  for (const value of [customer.name,'ยอดขายที่ทำได้','เงินดาวน์','2,000.00 บาท','รอไฟแนนซ์โอน','7,000.00 บาท',
+  expect(soldCard.contents).toMatchObject({ header: { contents: expect.arrayContaining([
+    expect.objectContaining({ text: expect.stringContaining('ไฟแนนซ์นอก · บิล ' + sale.saleNumber) })]) } });
+  for (const value of [customer.name,'เงินดาวน์','2,000.00 บาท','รอไฟแนนซ์โอน','7,000.00 บาท',
     'DEMO-TXN','DEMO-GF','สายชาร์จ','ส่วนลด']) expect(JSON.stringify(soldCard.contents)).toContain(value);
   expect(soldCard.contents).toMatchObject({ body: { contents: expect.arrayContaining([
     expect.objectContaining({ contents: [expect.objectContaining({ text: 'Apple iPhone' }), expect.objectContaining({ text: 'IMEI 001234567890123' })] }),
@@ -303,12 +315,9 @@ it('splits a supplier receipt into repeatable pages and keeps every receipt IMEI
   await reports.tick(new Date(at.getTime() + 60_000));
   const jobs = await db.shopReportJob.findMany({ where: { event: 'shop.intake', reference: gr.grNumber } });
   expect(jobs).toHaveLength(2);
-  const entries = jobs.flatMap(job => {
-    const { flex } = job.payload as unknown as { flex: { contents: { body: { contents: { contents?: { text: string }[] }[] } } } };
-    return flex.contents.body.contents.flatMap(block => block.contents ? [block.contents.map(t => t.text)] : []);
-  });
+  const entries = jobs.flatMap(job => intakeDeviceRows((job.payload as unknown as { flex: { contents: unknown } }).flex.contents));
   for (let n = 1; n <= 9; n++) {
     const variant = `Apple iPhone · ${n % 2 ? 'สีดำ' : 'ไม่ระบุสี'} · ${n % 3 ? '128 GB' : 'ไม่ระบุความจุ'}`;
-    expect(entries).toContainEqual([variant, 'IMEI ' + String(n).padStart(15, '0'), 'ต้นทุน ' + (100 + n) + '.00 บาท']);
+    expect(entries).toContainEqual([variant, 'IMEI ' + String(n).padStart(15, '0'), (100 + n) + '.00 บาท']);
   }
 });

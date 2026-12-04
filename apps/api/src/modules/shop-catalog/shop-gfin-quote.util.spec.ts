@@ -167,24 +167,29 @@ describe('computeShopGfinQuote', () => {
     expect(!r.ok && r.errors?.length).toBeGreaterThan(0);
   });
 
-  describe('ดาวน์เป็นบาท (downAmount — สเปค 2026-11-30)', () => {
-    it('มากกว่าขั้นต่ำ → ดาวน์ = เท่าที่ส่ง · ยอดจัด = ราคาขาย − ดาวน์', () => {
+  describe('ดาวน์เป็นบาท (downAmount — สเปค 2026-11-30 · คิดแบบเครื่องมือพนักงาน แบบ ก 4/12/2569)', () => {
+    // ดาวน์เพิ่ม = คง 30% แล้วลดราคาที่กรอก GFIN ปัดขึ้นหลัก 500 ⇒ ยอดจัด = ราคาที่กรอก − ปัดขึ้นบาท(ราคาที่กรอก × 30%)
+    // ยอดจัดที่ต้องการ = 15,750 − (เงินที่วาง − ดาวน์ขั้นต่ำ) · ราคาที่กรอก = ปัดขึ้นหลัก 500(ยอดจัดที่ต้องการ ÷ 70%) ไม่เกิน 22,500
+    it('มากกว่าขั้นต่ำ → ดาวน์ = เท่าที่ส่ง · ยอดจัดตามราคาที่กรอก GFIN', () => {
+      // 15,750 − (10,000 − 4,200) = 9,950 ÷ 70% = 14,214.29 → 14,500 · ดาวน์ 4,350 · ยอดจัด 10,150
       expect(quote('19900', { downAmount: 10000 })).toEqual({
         ok: true,
-        monthlyPayment: 1875,
+        // ceil(10,150 × 0.179238 = 1,819.27) + 100
+        monthlyPayment: 1920,
         downAmount: 10000,
-        financedAmount: 9900,
+        financedAmount: 10150,
         months: 12,
         minDownAmount: 4200,
         atMinimum: false,
       });
     });
 
-    it('ไม่ลงหลักร้อย → ปัดขึ้น (4,250 → 4,300 · 2,897)', () => {
+    it('ไม่ลงหลักร้อย → ปัดขึ้น (4,250 → 4,300) · เกินขั้นต่ำแค่ 100 ปัดหลัก 500 แล้วไม่ลด → ค่างวดเท่าแผนขั้นต่ำ', () => {
+      // 15,750 − 100 = 15,650 ÷ 70% = 22,357.14 → 22,500 (ราคาส่งเต็ม)
       expect(quote('19900', { downAmount: 4250 })).toMatchObject({
         downAmount: 4300,
-        financedAmount: 15600,
-        monthlyPayment: 2897,
+        financedAmount: 15750,
+        monthlyPayment: 2923,
         atMinimum: false,
       });
     });
@@ -199,27 +204,28 @@ describe('computeShopGfinQuote', () => {
       expect(quote('19900', { downAmount: 4200 })).toEqual(quote('19900'));
     });
 
-    it('เพดาน 90% ของราคาขาย ปัดลงหลักร้อย (17,910 → 17,900 · ยอดจัด 2,000 · 459) — เมื่อเพดาน GFIN สูงกว่า', () => {
+    it('เพดาน 90% ของราคาขาย ปัดลงหลักร้อย (17,910 → 17,900 · ยอดจัด 2,100 · 477) — เมื่อเพดาน GFIN สูงกว่า', () => {
       // maxDownPct 100: เพดาน GFIN = 22,500 − 2,600 = 19,900 > 17,900 ⇒ เพดาน 90% เป็นตัวตรึง
       expect(
         quote('19900', { downAmount: 50000, settings: { ...SETTINGS, maxDownPct: 100 } }),
       ).toMatchObject({
         downAmount: 17900,
-        financedAmount: 2000,
-        monthlyPayment: 459,
+        // 15,750 − 13,700 = 2,050 ÷ 70% → 3,000 · ดาวน์ 900 · ยอดจัด 2,100 · ceil(376.40) + 100
+        financedAmount: 2100,
+        monthlyPayment: 477,
         atMinimum: false,
       });
     });
 
-    it('เพดาน GFIN maxDownPct (80%) ของราคาส่ง: 17,900 → 15,400 · ดาวน์ที่แจ้ง GFIN 18,000 = 80% · เท่าแผน downPct 0.80', () => {
-      // ราคาส่ง 22,500 · ส่วนลดดาวน์ 2,600 · 0.8 × 22,500 − 2,600 = 15,400 (เดิมได้ 17,900 / 459 = แจ้ง GFIN 20,500 = 91.1%)
+    it('เพดาน GFIN maxDownPct (80%) ของราคาส่ง: 17,900 → 15,400 (0.8 × 22,500 − ส่วนลดดาวน์ 2,600)', () => {
+      // เงินที่วางตรึงที่ 15,400 · 15,750 − 11,200 = 4,550 ÷ 70% = 6,500 · ดาวน์ 1,950 · ยอดจัด 4,550
       const r = quote('19900', { downAmount: 17900 });
-      expect(r).toEqual(quote('19900', { downPct: new Decimal('0.80') }));
       expect(r).toMatchObject({
         ok: true,
         downAmount: 15400,
-        financedAmount: 4500,
-        monthlyPayment: 907,
+        financedAmount: 4550,
+        // ceil(4,550 × 0.179238 = 815.53) + 100
+        monthlyPayment: 916,
         atMinimum: false,
       });
       expect(quote('19900', { downAmount: 50000 })).toEqual(r);
@@ -243,9 +249,10 @@ describe('computeShopGfinQuote', () => {
     });
 
     it('ต่ำกว่าเพดานทั้งสอง → ไม่เปลี่ยน (15,300 ได้ 15,300)', () => {
+      // 15,750 − 11,100 = 4,650 ÷ 70% = 6,642.86 → 7,000 · ดาวน์ 2,100 · ยอดจัด 4,900
       expect(quote('19900', { downAmount: 15300 })).toMatchObject({
         downAmount: 15300,
-        financedAmount: 4600,
+        financedAmount: 4900,
         atMinimum: false,
       });
     });
@@ -268,39 +275,48 @@ describe('computeShopGfinQuote', () => {
       }
     });
 
-    it('ยอดจัด ≤ 0 → invalid (ราคาขาย 26,000 สูงกว่าราคาส่ง 22,500 · เพดาน GFIN 100% ⇒ ดาวน์ 22,500)', () => {
+    it('เงินที่เพิ่มเท่ายอดจัดขั้นต่ำทั้งก้อน → invalid (รุ่นตั้งดาวน์ขั้นต่ำ 80% · เพดาน GFIN 100%)', () => {
+      // ราคาส่ง 22,500 · ยอดจัดขั้นต่ำ 4,500 · ดาวน์ขั้นต่ำ 18,000 · ราคาขาย 26,000 ไม่มีส่วนลด ⇒ วาง 22,500 = เพิ่ม 4,500
+      const p = plan({ rules: rules({ minDownPct: 80 }) });
+      if (!p.ok) throw new Error('plan failed');
       expect(
-        quote('26000', { downAmount: 30000, settings: { ...SETTINGS, maxDownPct: 100 } }),
-      ).toEqual({ ok: false, reason: 'invalid', errors: ['เงินดาวน์ต้องน้อยกว่าราคาขาย'] });
-      // ค่าตั้งจริง (80%) ไม่ถึงกรณีนี้ — ตรึงที่ 0.8 × 22,500 = 18,000 · ยอดจัด 4,500
+        computeShopGfinQuote(p, {
+          product: PRODUCT,
+          salePrice: new Decimal('26000'),
+          settings: { ...SETTINGS, maxDownPct: 100 },
+          factor: FACTOR_12,
+          downAmount: 30000,
+        }),
+      ).toEqual({ ok: false, reason: 'invalid', errors: ['เงินดาวน์มากเกินยอดจัดสินเชื่อ GFIN'] });
+      // ค่าตั้งจริง (ขั้นต่ำ 30% · เพดาน 80%) ไม่ถึงกรณีนี้ — ตรึงที่ 0.8 × 22,500 = 18,000
+      // 15,750 − 11,200 = 4,550 ÷ 70% = 6,500 · ยอดจัด 4,550
       expect(quote('26000', { downAmount: 30000 })).toMatchObject({
         ok: true,
         downAmount: 18000,
-        financedAmount: 4500,
-        monthlyPayment: 907,
+        financedAmount: 4550,
+        monthlyPayment: 916,
         minDownAmount: 6800,
         atMinimum: false,
       });
     });
 
-    it('ฟรีดาวน์ (ขั้นต่ำ 0) → ใส่เงินเท่าไรได้ดาวน์เท่านั้น · ยอดจัดลด 1:1 (สเปค 2026-12-01)', () => {
-      // ยอดจัดแผนขั้นต่ำ 15,750 − 2,000 = 13,750 (เดิม 13,000 — ส่วนลดเกินขั้นต่ำ 750 ถูกใช้ทั้งก้อน)
+    it('ฟรีดาวน์ (ขั้นต่ำ 0) → ใส่เงินเท่าไรได้ดาวน์เท่านั้น · ยอดจัดตามราคาที่กรอก GFIN', () => {
+      // 15,750 − 2,000 = 13,750 ÷ 70% = 19,642.86 → 20,000 · ดาวน์ 6,000 · ยอดจัด 14,000 (1:1 เดิม 13,750)
       expect(quote('15000', { downAmount: 2000 })).toMatchObject({
         downAmount: 2000,
-        financedAmount: 13750,
-        // ceil(13,750 × 0.179238 = 2,464.52) + 100
-        monthlyPayment: 2565,
+        financedAmount: 14000,
+        // ceil(14,000 × 0.179238 = 2,509.33) + 100
+        monthlyPayment: 2610,
         minDownAmount: 0,
         atMinimum: false,
       });
     });
 
-    it('ฟรีดาวน์ ใส่ 100 → ยอดจัด 15,650 (แผนขั้นต่ำ 15,750 − 100 · เดิม 14,900)', () => {
+    it('ฟรีดาวน์ ใส่ 100 → ปัดหลัก 500 แล้วไม่ลด → ยอดจัดเท่าแผนขั้นต่ำ 15,750', () => {
       expect(quote('15000', { downAmount: 100 })).toMatchObject({
         downAmount: 100,
-        financedAmount: 15650,
-        // ceil(15,650 × 0.179238 = 2,805.07) + 100
-        monthlyPayment: 2906,
+        financedAmount: 15750,
+        monthlyPayment: 2923,
         minDownAmount: 0,
         atMinimum: false,
       });
@@ -310,23 +326,24 @@ describe('computeShopGfinQuote', () => {
       expect(quote('15000', { downAmount: 0 })).toEqual(quote('15000'));
     });
 
-    it('เส้นแบ่งฟรีดาวน์: ส่วนลดเท่าดาวน์ขั้นต่ำพอดี (ราคา 15,750 · ส่วนลด 6,750) → ใส่ 1,000 ยอดจัด 14,750', () => {
+    it('เส้นแบ่งฟรีดาวน์: ส่วนลดเท่าดาวน์ขั้นต่ำพอดี (ราคา 15,750 · ส่วนลด 6,750) → ใส่ 1,000 ยอดจัด 15,050', () => {
+      // 15,750 − 1,000 = 14,750 ÷ 70% = 21,071.43 → 21,500 · ดาวน์ 6,450
       expect(quote('15750', { downAmount: 1000 })).toMatchObject({
         downAmount: 1000,
-        financedAmount: 14750,
-        // ceil(14,750 × 0.179238 = 2,643.76) + 100
-        monthlyPayment: 2744,
+        financedAmount: 15050,
+        // ceil(15,050 × 0.179238 = 2,697.53) + 100
+        monthlyPayment: 2798,
         minDownAmount: 0,
         atMinimum: false,
       });
     });
 
-    it('เกือบฟรีดาวน์ (ราคา 15,800 · ส่วนลด 6,700 < 6,750) → ส่วนลดเต็มเหมือนเดิม: ใส่ 1,000 ยอดจัด 14,800', () => {
+    it('เกือบฟรีดาวน์ (ราคา 15,800 · ส่วนลด 6,700 < 6,750) → ใส่ 1,000 (เกินขั้นต่ำ 900) ยอดจัด 15,050', () => {
+      // 15,750 − 900 = 14,850 ÷ 70% = 21,214.29 → 21,500
       expect(quote('15800', { downAmount: 1000 })).toMatchObject({
         downAmount: 1000,
-        financedAmount: 14800,
-        // ceil(14,800 × 0.179238 = 2,652.72) + 100
-        monthlyPayment: 2753,
+        financedAmount: 15050,
+        monthlyPayment: 2798,
         // ดาวน์ขั้นต่ำ 6,750 − 6,700 = 50 → ปัดขึ้น 100
         minDownAmount: 100,
         atMinimum: false,
@@ -337,10 +354,10 @@ describe('computeShopGfinQuote', () => {
       expect(quote('12000', { downAmount: 20000 })).toMatchObject({
         ok: true,
         downAmount: 10800,
-        // 22,500 − 6,750 − 10,800
-        financedAmount: 4950,
-        // ceil(4,950 × 0.179238 = 887.23) + 100
-        monthlyPayment: 988,
+        // 15,750 − 10,800 = 4,950 ÷ 70% = 7,071.43 → 7,500 · ดาวน์ 2,250 · ยอดจัด 5,250
+        financedAmount: 5250,
+        // ceil(5,250 × 0.179238 = 941.00) + 100
+        monthlyPayment: 1041,
         atMinimum: false,
       });
     });
@@ -370,7 +387,7 @@ describe('quoteCardRate2', () => {
 
   it('ส่งเงินดาวน์ → แผนที่เงินนั้น · minDown ยังเป็นของแผนค่าตั้งต้น', () => {
     expect(quoteCardRate2(ctx(), PRODUCT, new Decimal('19900'), null, 10000)).toEqual({
-      card: { down: 10000, monthly: 1875, months: 12 },
+      card: { down: 10000, monthly: 1920, months: 12 },
       minDown: 4200,
     });
   });
@@ -386,24 +403,24 @@ describe('quoteCardRate2', () => {
     expect(quoteCardRate2(ctx(), PRODUCT, null, null, 2000)).toBeNull();
   });
 
-  it('เครื่องฟรีดาวน์ ใส่ 100 → ยอดจัดลด 1:1 ค่างวด 2,906 (สเปค 2026-12-01)', () => {
+  it('เครื่องฟรีดาวน์ ใส่ 100 → ปัดหลัก 500 แล้วไม่ลด ค่างวดเท่าแผนขั้นต่ำ 2,923 (แบบ ก 4/12/2569)', () => {
     expect(quoteCardRate2(ctx(), PRODUCT, new Decimal('15000'), null, 100)).toEqual({
-      card: { down: 100, monthly: 2906, months: 12 },
+      card: { down: 100, monthly: 2923, months: 12 },
       minDown: 0,
     });
   });
 
-  it('แผนที่เงินดาวน์คิดไม่ได้ (ยอดจัด ≤ 0) → ไม่มีกล่องเรท 2 แต่ยังคืนดาวน์ขั้นต่ำ', () => {
-    // ราคาขาย 26,000 สูงกว่าราคาส่ง 22,500 · เพดาน GFIN 100% ⇒ ดาวน์ 22,500 = ราคาส่ง → ยอดจัด 0
-    const wide = { ...ctx(), settings: { ...SETTINGS, maxDownPct: 100 } };
+  it('แผนที่เงินดาวน์คิดไม่ได้ (เงินที่เพิ่มเท่ายอดจัดขั้นต่ำ) → ไม่มีกล่องเรท 2 แต่ยังคืนดาวน์ขั้นต่ำ', () => {
+    // รุ่นตั้งดาวน์ขั้นต่ำ 80% · เพดาน GFIN 100% · ราคาขาย 26,000 ⇒ ดาวน์ขั้นต่ำ 18,000 · วาง 22,500 = เพิ่ม 4,500 = ยอดจัดขั้นต่ำ
+    const wide = { ...ctx(), rules: rules({ minDownPct: 80 }), settings: { ...SETTINGS, maxDownPct: 100 } };
     expect(quoteCardRate2(wide, PRODUCT, new Decimal('26000'), null, 30000)).toEqual({
       card: null,
-      minDown: 6800,
+      minDown: 18000,
     });
-    // แผนค่าตั้งต้นของเครื่องเดียวกันยังคิดได้
+    // แผนค่าตั้งต้นของเครื่องเดียวกันยังคิดได้ · ceil(4,500 × 0.179238 = 806.57) + 100
     expect(quoteCardRate2(wide, PRODUCT, new Decimal('26000'), null)).toEqual({
-      card: { down: 6800, monthly: 2923, months: 12 },
-      minDown: 6800,
+      card: { down: 18000, monthly: 907, months: 12 },
+      minDown: 18000,
     });
   });
 

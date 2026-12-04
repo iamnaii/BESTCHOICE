@@ -23,6 +23,14 @@ export interface GfinSaleCalculation {
   downDiscount: string;
   downDiscountApplied: string;
   downAmountByFormula: string;
+  /**
+   * ค่าที่พนักงานกรอกในฟอร์มขอสินเชื่อ GFIN (แบบ ก 4/12/2569) — ใบราคา · ราคาที่กรอก (= ใบราคา + OVER − ส่วนลด) · OVER · ส่วนลด
+   * ไม่มีในสแนปช็อตที่บันทึกก่อนฟีเจอร์นี้
+   */
+  gfinListPrice?: string;
+  gfinPriceIn?: string;
+  gfinOver?: string;
+  gfinListDiscount?: string;
   downAmountActual: string;
   financedAmount: string;
   shopCommissionAmount: string;
@@ -112,7 +120,10 @@ export function quoteGfinSale(
     saleNetAmount: new Decimal(saleNetAmount).toFixed(2), downPct, shopCommissionPct: commission,
     gfinSubmitPrice: result.gfinSubmitPrice.toFixed(2), downDiscount: result.downDiscount.toFixed(2),
     downDiscountApplied: result.downDiscountApplied.toFixed(2),
-    downAmountByFormula: result.downAmountByFormula.toFixed(2), downAmountActual: result.downAmountActual.toFixed(2),
+    downAmountByFormula: result.downAmountByFormula.toFixed(2),
+    gfinListPrice: result.gfinListPrice.toFixed(2), gfinPriceIn: result.gfinPriceIn.toFixed(2),
+    gfinOver: result.gfinOver.toFixed(2), gfinListDiscount: result.gfinListDiscount.toFixed(2),
+    downAmountActual: result.downAmountActual.toFixed(2),
     financedAmount: result.financedAmount.toFixed(2), shopCommissionAmount: result.shopCommissionAmount.toFixed(2),
     contractFee: result.contractFee.toFixed(2), grossTransferToShop: result.netTransferToShop.plus(result.contractFee).toFixed(2),
     netTransferToShop: result.netTransferToShop.toFixed(2),

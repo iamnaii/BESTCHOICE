@@ -142,18 +142,22 @@ describe('GFIN sale → receivable → ledger / reversal', () => {
     await receivables.recordReceive(record.id, { receivedAmount: 20750.00, receivedDate: new Date().toISOString() }, userId);
     expect(await balance(sale.id)).toBe('0.00');
   });
-  it('ใส่เงินดาวน์เป็นบาท: preview และบันทึกขายคิดจากเงินที่วาง (4/12/2569)', async () => {
-    const dto = await input({ gfinDownPct: undefined, gfinDownAmount: 5000, downPayment: 5000, gfinExpectedTransfer: 16489 });
+  it('ใส่เงินดาวน์เป็นบาท: preview และบันทึกขายคิดแบบเครื่องมือพนักงาน (คง 25% ลดราคาที่กรอก GFIN — แบบ ก 4/12/2569)', async () => {
+    // 19,425 − 5,000 = 14,425 ÷ 75% → 19,500 · วางดาวน์ใน GFIN 4,875 · ยอดจัด 14,625 · คอม 2,193.75 · โอน 16,819 − 100
+    const dto = await input({ gfinDownPct: undefined, gfinDownAmount: 5000, downPayment: 5000, gfinExpectedTransfer: 16719 });
     const quote = await previewGfinSale(db as never, { productId: dto.productId, branchId, netAmount: 19400, downAmount: 5000 }, { role: 'OWNER' });
     expect(quote).toMatchObject({
       downAmountRange: { min: 0, max: 14200 },
-      calculation: { downPct: 44.31, downAmountActual: '5000.00', financedAmount: '14425.00', netTransferToShop: '16489.00' },
+      calculation: {
+        downPct: 25, gfinPriceIn: '19500.00', downAmountByFormula: '4875.00', downAmountActual: '5000.00',
+        financedAmount: '14625.00', netTransferToShop: '16719.00',
+      },
     });
     const sale = await writer.createExternalFinanceSale(dto, userId, 19400, 0, { role: 'OWNER' });
     expect(sale.downPaymentAmount?.toFixed(2)).toBe('5000.00');
     expect(sale.financeAmount?.toFixed(2)).toBe('14400.00');
-    expect(sale.gfinCalculation).toMatchObject({ downPct: 44.31, downAmountActual: '5000.00', netTransferToShop: '16489.00' });
-    expect(await balance(sale.id)).toBe('16589.00');
+    expect(sale.gfinCalculation).toMatchObject({ downPct: 25, gfinPriceIn: '19500.00', downAmountActual: '5000.00', netTransferToShop: '16719.00' });
+    expect(await balance(sale.id)).toBe('16819.00');
   });
   it('เงินดาวน์เป็นบาทเกินช่วงที่ GFIN รับ → ไม่ขาย ไม่ตัดสต๊อก', async () => {
     const dto = await input({ gfinDownPct: undefined, gfinDownAmount: 14300, downPayment: 14300, gfinExpectedTransfer: 5794 });

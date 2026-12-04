@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import Decimal from 'decimal.js';
+import { toast } from 'sonner';
 import type { AvailableTradeInCredit, GfinSaleCalculation } from '@installment/shared';
 import { AlertCircle } from '@/lib/icons';
+import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import type { PosPrice, PosSaleType } from '../posPrice';
 import { GFIN_CALCULATING_MESSAGE } from '../saveBlocker';
@@ -60,6 +62,26 @@ function Total({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
+/** "คัดลอก" next to a number staff type into GFIN — copies the plain number (no commas). */
+function CopyAmount({ value, label }: { value: string; label: string }) {
+  const { copy } = useCopyToClipboard();
+  const plain = String(Number(value));
+  return (
+    <button
+      type="button"
+      data-ui-control="button"
+      aria-label={`คัดลอก${label} ${Number(value).toLocaleString()}`}
+      onClick={async () => {
+        if (await copy(plain)) toast.success('คัดลอกแล้ว');
+        else toast.error('คัดลอกไม่สำเร็จ');
+      }}
+      className="min-h-11 shrink-0 rounded-lg border border-primary/40 bg-card px-3 text-sm font-medium leading-snug text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      คัดลอก
+    </button>
+  );
+}
+
 function GfinBlock({ finance }: { finance: NonNullable<MoneySummaryProps['finance']> }) {
   const { gfinCalculation: c, gfinError, onGfinRetry } = finance;
   if (gfinError) {
@@ -87,40 +109,54 @@ function GfinBlock({ finance }: { finance: NonNullable<MoneySummaryProps['financ
       <div className="text-sm leading-snug text-muted-foreground">{GFIN_CALCULATING_MESSAGE}</div>
     );
   }
-  const discounted = Number(c.downDiscountApplied) > 0;
-  // The customer's down is rounded up to the hundred (installment-calc) — show that step so the rows add up.
-  const roundUp = new Decimal(c.downAmountActual).minus(
-    new Decimal(c.downAmountByFormula).minus(c.downDiscountApplied),
-  );
-  const rounded = !roundUp.isZero();
+  // What staff key into GFIN's form (owner 4/12/2569, แบบ ก — same figures as the staff tool).
+  const priceIn = c.gfinPriceIn ?? c.gfinSubmitPrice;
+  const hasPriceParts =
+    c.gfinListPrice !== undefined && c.gfinOver !== undefined && c.gfinListDiscount !== undefined;
+  const shopTotal = new Decimal(c.downAmountActual).plus(c.netTransferToShop).toString();
   return (
     <>
       <Heading>ลูกค้าจ่ายที่ร้านวันนี้</Heading>
-      {discounted || rounded ? (
-        <>
-          <Row label={`ดาวน์ตามสัญญา ${c.downPct}%`} value={baht(c.downAmountByFormula)} />
-          {discounted && <Row label="ส่วนลดดาวน์ที่ใช้" value={neg(c.downDiscountApplied)} />}
-          {rounded && (
-            <Row
-              label="ปัดขึ้นหลักร้อย"
-              value={
-                roundUp.isNegative()
-                  ? neg(roundUp.abs().toString())
-                  : `+${baht(roundUp.toString())}`
-              }
-            />
-          )}
-          <Row label="เงินดาวน์ที่ต้องรับ" value={baht(c.downAmountActual)} strong />
-        </>
-      ) : (
-        <Row label={`เงินดาวน์ (${c.downPct}% ตามสัญญา)`} value={baht(c.downAmountActual)} />
-      )}
+      <Row label="เงินดาวน์ที่ต้องรับ" value={baht(c.downAmountActual)} strong />
+      <section
+        aria-label="กรอกในระบบ GFIN ตามนี้"
+        className="mt-1 space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3"
+      >
+        <div className="text-sm font-semibold leading-snug text-primary">กรอกในระบบ GFIN ตามนี้</div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-sm leading-snug text-muted-foreground">
+              ราคาสินค้า (ยอดหลังส่วนลด)
+            </div>
+            <div className="text-xl font-bold leading-snug text-foreground tabular-nums">
+              {baht(priceIn)}
+            </div>
+            {hasPriceParts && (
+              <div className="text-xs leading-snug text-muted-foreground tabular-nums">
+                ใบราคา {Number(c.gfinListPrice).toLocaleString()} · Over{' '}
+                {Number(c.gfinOver).toLocaleString()} · ส่วนลด{' '}
+                {Number(c.gfinListDiscount).toLocaleString()}
+              </div>
+            )}
+          </div>
+          <CopyAmount value={priceIn} label="ราคาสินค้า" />
+        </div>
+        <Row label="ดาวน์ %" value={`${c.downPct}% (ขั้นต่ำ)`} />
+        <div className="flex items-center justify-between gap-2 text-sm leading-snug">
+          <span className="text-muted-foreground">วางดาวน์ (ดาวน์จริงในระบบ GFIN)</span>
+          <span className="flex items-center gap-2">
+            <span className="font-medium tabular-nums">{baht(c.downAmountByFormula)}</span>
+            <CopyAmount value={c.downAmountByFormula} label="วางดาวน์" />
+          </span>
+        </div>
+        <Row label="ยอดจัดสินเชื่อที่ GFIN ต้องขึ้น" value={baht(c.financedAmount)} />
+      </section>
       <Heading>GFIN โอนให้ร้าน</Heading>
-      <Row label="ราคาส่ง GFIN" value={baht(c.gfinSubmitPrice)} />
       <Row label="ยอดจัด GFIN" value={baht(c.financedAmount)} />
       <Row label={`ค่าคอมร้าน ${c.shopCommissionPct}%`} value={baht(c.shopCommissionAmount)} />
       <Row label="หักค่าทำสัญญา" value={baht(c.contractFee)} />
       <Total label="ยอดโอนสุทธิจาก GFIN" value={baht(c.netTransferToShop)} />
+      <Row label="ร้านได้รวม (ดาวน์ + ยอดโอน)" value={baht(shopTotal)} />
     </>
   );
 }

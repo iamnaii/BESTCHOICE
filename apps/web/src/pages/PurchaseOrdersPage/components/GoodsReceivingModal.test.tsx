@@ -121,18 +121,25 @@ const initialUnits = (): ReceivingUnitForm[] => [
 ];
 /** ทุกชิ้นกรอกครบแล้ว — เหลือแค่เอกสารจากผู้จัดจำหน่าย */
 const completedUnits = (): ReceivingUnitForm[] => [
-  seed({ imeiSerial: '356000000090601', serialNumber: 'QASN0906A', status: 'PASS' }),
+  seed({
+    imeiSerial: '356000000090601',
+    serialNumber: 'QASN0906A',
+    status: 'PASS',
+    deviceOrigin: 'THAI',
+  }),
   seed({
     label: 'Apple iPhone 17 Pro Deep Blue 256GB #2',
     imeiSerial: '356000000090602',
     serialNumber: 'QASN0906B',
     status: 'PASS',
+    deviceOrigin: 'THAI',
   }),
   seed({
     ...usedPhone,
     imeiSerial: '356000000090603',
     serialNumber: 'QASN0906C',
     status: 'PASS',
+    deviceOrigin: 'IMPORTED',
     batteryHealth: '88',
     warrantyExpired: true,
   }),
@@ -231,7 +238,17 @@ describe('GoodsReceivingModal — ตรวจรับเป็นตารา�
     type(serial, 'QASN0906A');
     enter(serial);
 
+    // ผ่านเองแล้ว — ต่อด้วย ไทย/นอก (บังคับทีละเครื่อง เจ้าของ 4/12) ก่อนไปเครื่องถัดไป
+    const origin = within(
+      screen.getByRole('group', { name: 'เครื่องที่ 1 เครื่องไทย หรือ เครื่องนอก' }),
+    );
+    expect(document.activeElement).toBe(origin.getByRole('button', { name: 'ไทย' }));
+    expect(gaps()).toHaveTextContent('เครื่องที่ 1 ไทย/นอก');
+    expect(within(row(0)).getByText('ต้องเลือก')).toBeInTheDocument();
+    fireEvent.click(origin.getByRole('button', { name: 'ไทย' }));
+
     const first = within(row(0));
+    expect(first.getByRole('button', { name: 'เครื่องไทย · กดเพื่อเปลี่ยน' })).toBeInTheDocument();
     expect(first.getByRole('button', { name: 'แก้ IMEI 356000000090601' })).toBeInTheDocument();
     expect(first.getByRole('button', { name: 'แก้ซีเรียล QASN0906A' })).toBeInTheDocument();
     expect(first.getByRole('button', { name: 'ผ่าน · กดเพื่อเปลี่ยน' })).toBeInTheDocument();
@@ -294,13 +311,21 @@ describe('GoodsReceivingModal — ตรวจรับเป็นตารา�
     const serial = screen.getByLabelText('ซีเรียลเครื่องที่ 3');
     type(serial, 'QASN0906C');
     enter(serial);
-    expect(gaps()).toHaveTextContent('เครื่องที่ 3 แบต % · ประกันศูนย์');
+    expect(gaps()).toHaveTextContent('เครื่องที่ 3 แบต % · ไทย/นอก · ประกันศูนย์');
 
     const battery = screen.getByLabelText('แบตเตอรี่ % เครื่องที่ 3');
     expect(document.activeElement).toBe(battery);
     type(battery, '88');
     enter(battery);
+    expect(gaps()).toHaveTextContent('เครื่องที่ 3 ไทย/นอก · ประกันศูนย์');
+
+    const origin = within(
+      screen.getByRole('group', { name: 'เครื่องที่ 3 เครื่องไทย หรือ เครื่องนอก' }),
+    );
+    expect(document.activeElement).toBe(origin.getByRole('button', { name: 'ไทย' }));
+    fireEvent.click(origin.getByRole('button', { name: 'นอก' }));
     expect(gaps()).toHaveTextContent('เครื่องที่ 3 ประกันศูนย์');
+    expect(gaps()).not.toHaveTextContent('เครื่องที่ 3 ไทย/นอก');
 
     fireEvent.click(
       within(screen.getByRole('group', { name: 'ประกันศูนย์เครื่องที่ 3' })).getByRole('button', {

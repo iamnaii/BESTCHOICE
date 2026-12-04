@@ -58,6 +58,7 @@ const HEADERS: { label: string; required?: boolean; right?: boolean; srOnly?: bo
   { label: 'ซีเรียล', required: true },
   { label: 'ผลตรวจ', required: true },
   { label: 'แบต %', required: true, right: true },
+  { label: 'ไทย / นอก', required: true },
   { label: 'ประกันศูนย์', required: true },
   { label: 'เงินสด', required: true, right: true },
   { label: 'ผ่อน BESTCHOICE', required: true, right: true },

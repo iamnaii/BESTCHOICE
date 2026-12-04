@@ -61,7 +61,7 @@ describe('PurchaseOrdersService — T5-C16 goodsReceiving race condition', () =>
     service = module.get<PurchaseOrdersService>(PurchaseOrdersService);
   });
 
-  const passUnits = (n: number) => ({ items: Array.from({ length: n }, (_, i) => ({ poItemId: 'poi-1', status: 'PASS', imeiSerial: `IMEI-${Math.random()}-${i}` })) });
+  const passUnits = (n: number) => ({ items: Array.from({ length: n }, (_, i) => ({ poItemId: 'poi-1', status: 'PASS', deviceOrigin: 'THAI', imeiSerial: `IMEI-${Math.random()}-${i}` })) });
 
   it('first batch within ceiling passes and advances receivedQty', async () => {
     const result = await service.goodsReceiving('po-1', passUnits(3) as never, 'user-1');
@@ -101,6 +101,6 @@ describe('goodsReceiving — IMEI duplicate guard', () => {
     const module: TestingModule = await Test.createTestingModule({ providers: [PurchaseOrdersService, { provide: PrismaService, useValue: prisma }, ...poJournalTestProviders().providers] }).compile();
     const service = module.get<PurchaseOrdersService>(PurchaseOrdersService);
 
-    await expect(service.goodsReceiving('po-1', { items: [{ poItemId: 'poi-1', status: 'PASS', imeiSerial: 'DUP1' }] } as never, 'user-1')).rejects.toThrow(/IMEI ซ้ำ/);
+    await expect(service.goodsReceiving('po-1', { items: [{ poItemId: 'poi-1', status: 'PASS', deviceOrigin: 'THAI', imeiSerial: 'DUP1' }] } as never, 'user-1')).rejects.toThrow(/IMEI ซ้ำ/);
   });
 });

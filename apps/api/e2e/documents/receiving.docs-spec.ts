@@ -98,8 +98,10 @@ describe('DOC-02 goods receipts and trade-in vouchers — real purchase orders, 
   const readPo = async (id: string): Promise<Po> => { const response = await api(owner).get(`/purchase-orders/${id}`); expectStatus(response, 200, 'read PO'); return data(response); };
   // ข3 (2026-10-01): ทุกใบรับของส่งเอกสารผู้จัดจำหน่าย — ใบส่งของลงวันที่วันนี้ (เลขที่ต่อใบไม่ซ้ำ)
   let docSeq = 0;
+  // 2026-12-04: เครื่องที่ตรวจผ่านต้องเลือกไทย/นอกทีละเครื่อง (assertDeviceOriginChosen) — เครื่องมี IMEI ในชุดนี้เป็นเครื่องไทย · อุปกรณ์เสริม (S/N) ไม่ต้องเลือก
+  const withOrigin = (units: ReceivingUnit[]) => units.map((unit) => (unit.status === 'PASS' && unit.imeiSerial && !unit.deviceOrigin ? { ...unit, deviceOrigin: 'THAI' as const } : unit));
   const receive = async (session: Session, poId: string, units: ReceivingUnit[], notes?: string) =>
-    api(session).post(`/purchase-orders/${poId}/goods-receiving`, { items: units, notes, supplierDocType: 'DELIVERY_NOTE', supplierDocNumber: `TEST-DN-${world.prefix}-${++docSeq}`, supplierDocDate: ORDER_DATE });
+    api(session).post(`/purchase-orders/${poId}/goods-receiving`, { items: withOrigin(units), notes, supplierDocType: 'DELIVERY_NOTE', supplierDocNumber: `TEST-DN-${world.prefix}-${++docSeq}`, supplierDocDate: ORDER_DATE });
   const readReceiving = async (session: Session, poId: string, receivingId: string, company?: 'SHOP' | 'FINANCE' | null) => api(session, company).get(`/purchase-orders/${poId}/goods-receivings/${receivingId}`);
   const journalTouching = (needles: string[]) => h.prisma.journalEntry.count({ where: { OR: needles.flatMap((needle) => [{ referenceId: { contains: needle } }, { description: { contains: needle } }]) } });
   const journalFor = (tradeInId: string) => h.prisma.journalEntry.findMany({ where: { referenceId: `tradein:${tradeInId}` }, include: { lines: { orderBy: { accountCode: 'asc' } } }, orderBy: { createdAt: 'asc' } });

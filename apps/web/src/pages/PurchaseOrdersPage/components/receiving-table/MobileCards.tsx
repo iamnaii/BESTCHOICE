@@ -29,7 +29,9 @@ import type { DefectReasonValue, ReceivingUnitForm } from '../../types';
 import { defectReasonOptions } from '../../constants';
 import {
   failedItemLabels,
+  hasDeviceOrigin,
   isUsedUnit,
+  originLabel,
   setGroupField,
   setGroupReceived,
   setUnitStatus,
@@ -221,13 +223,6 @@ function warrantyLeftText(date: string, today: string) {
   };
 }
 
-const originLabel = (u: ReceivingUnitForm) =>
-  u.deviceOrigin === 'THAI'
-    ? 'เครื่องไทย'
-    : u.deviceOrigin === 'IMPORTED'
-      ? 'เครื่องนอก'
-      : 'ยังไม่ระบุไทย/นอก';
-
 // ───────────────────────────── การ์ดมือถือ ─────────────────────────────
 
 interface PhoneCardProps {
@@ -363,6 +358,9 @@ function CollapsedBody({ u, idx, dupPartner, nav, today }: PhoneCardProps) {
         </p>
       )}
       {priceNote && <div className="text-[13px] leading-snug">{priceNote}</div>}
+      {u.status === 'PASS' && hasDeviceOrigin(u) && (
+        <p className="text-[13px] font-semibold leading-snug">{originLabel(u.deviceOrigin)}</p>
+      )}
       {showUsedFacts && (
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-3">
           <Fact label="แบต">{u.batteryHealth}%</Fact>
@@ -567,9 +565,37 @@ function ExpandedBody({ u, idx, dupPartner, nav, today }: PhoneCardProps) {
     </div>
   );
 
-  // ── มือสองที่ผ่าน: แบต % · ประกันศูนย์ ──
+  // ── มือสองที่ผ่าน: แบต % · ประกันศูนย์ — ไทย/นอก ทุกเครื่องที่ผ่าน (เจ้าของ 4/12) อยู่ระหว่างสองช่องนี้ ──
   const usedPass = used && u.status === 'PASS';
-  const usedFields = usedPass && (
+  const originMissing = missing.has('origin');
+  const originField = u.status === 'PASS' && (
+    <div>
+      <FieldLabel required>เครื่องไทย / เครื่องนอก</FieldLabel>
+      <Segmented
+        value={u.deviceOrigin || null}
+        label={`เครื่องที่ ${n} เครื่องไทย หรือ เครื่องนอก`}
+        dataCell={cellKey(idx, 'origin')}
+        size="lg"
+        invalid={originMissing}
+        describedBy={originMissing ? id('origin-err') : undefined}
+        options={[
+          { value: 'THAI', label: 'เครื่องไทย' },
+          { value: 'IMPORTED', label: 'เครื่องนอก' },
+        ]}
+        onChange={(v) => go('origin', { ...u, deviceOrigin: v })}
+      />
+      {originMissing && (
+        <p
+          id={id('origin-err')}
+          className="mt-1.5 flex items-center gap-1.5 text-[13px] leading-snug text-destructive"
+        >
+          <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+          ต้องเลือกก่อนบันทึก
+        </p>
+      )}
+    </div>
+  );
+  const batteryField = usedPass && (
     <>
       <div>
         <FieldLabel htmlFor={id('battery')} required note="ดูที่ การตั้งค่า › แบตเตอรี่">
@@ -598,6 +624,10 @@ function ExpandedBody({ u, idx, dupPartner, nav, today }: PhoneCardProps) {
           </span>
         </div>
       </div>
+    </>
+  );
+  const warrantyField = usedPass && (
+    <>
       <div>
         <FieldLabel
           required
@@ -766,7 +796,7 @@ function ExpandedBody({ u, idx, dupPartner, nav, today }: PhoneCardProps) {
       </div>
       <p className="flex items-start gap-2 rounded-[10px] border border-destructive/20 bg-destructive/[0.05] px-3 py-2.5 text-[13px] leading-snug text-destructive">
         <Info className="mt-px size-4 shrink-0" aria-hidden="true" />
-        ไม่ผ่าน = ไม่เข้าคลัง ไม่ต้องกรอก แบต % · ประกันศูนย์ · ราคา
+        ไม่ผ่าน = ไม่เข้าคลัง ไม่ต้องกรอก แบต % · ไทย/นอก · ประกันศูนย์ · ราคา
       </p>
     </>
   );
@@ -775,7 +805,9 @@ function ExpandedBody({ u, idx, dupPartner, nav, today }: PhoneCardProps) {
     <div className="mt-1.5 flex flex-col gap-4">
       {ident}
       {state !== 'todo' && result}
-      {usedFields}
+      {batteryField}
+      {originField}
+      {warrantyField}
       {prices}
       {rejectFields}
       {!reject && state !== 'todo' && (
@@ -786,7 +818,7 @@ function ExpandedBody({ u, idx, dupPartner, nav, today }: PhoneCardProps) {
         >
           <span className="shrink-0 text-sm font-medium leading-snug">รายละเอียดเพิ่ม</span>
           <span className="min-w-0 flex-1 truncate text-[13px] leading-snug text-muted-foreground">
-            {originLabel(u)} · {u.hasBox ? 'มีกล่อง' : 'ไม่มีกล่อง'}
+            {originLabel(u.deviceOrigin)} · {u.hasBox ? 'มีกล่อง' : 'ไม่มีกล่อง'}
           </span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </button>

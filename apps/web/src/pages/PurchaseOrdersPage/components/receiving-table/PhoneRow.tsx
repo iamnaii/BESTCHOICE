@@ -10,6 +10,7 @@ import type { ReceivingUnitForm } from '../../types';
 import {
   failedItemLabels,
   isUsedUnit,
+  originLabel,
   setUnitStatus,
   toggleFailedItem,
 } from '../../receiving-flow.util';
@@ -281,6 +282,49 @@ export function PhoneRow({ u, idx, dupPartner, nav, today }: PhoneRowProps) {
     </button>
   );
 
+  // ── ไทย/นอก (ทุกเครื่องที่ผ่าน — เจ้าของ 4/12 "เลือกเครื่องใครเครื่องมัน") ──
+  const originMissing = missing.has('origin');
+  const originErrId = `origin-err-${idx}`;
+  const originCell =
+    u.status !== 'PASS' ? (
+      <Dash />
+    ) : open('origin') ? (
+      <div>
+        <Segmented
+          value={u.deviceOrigin || null}
+          label={`เครื่องที่ ${n} เครื่องไทย หรือ เครื่องนอก`}
+          dataCell={cellKey(idx, 'origin')}
+          size="sm"
+          stretch
+          invalid={originMissing}
+          describedBy={originMissing ? originErrId : undefined}
+          options={[
+            { value: 'THAI', label: 'ไทย' },
+            { value: 'IMPORTED', label: 'นอก' },
+          ]}
+          onChange={(v) => go('origin', { ...u, deviceOrigin: v })}
+        />
+        {originMissing && (
+          <p
+            id={originErrId}
+            className="mt-1 flex items-center gap-1 text-xs leading-snug text-destructive"
+          >
+            <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+            ต้องเลือก
+          </p>
+        )}
+      </div>
+    ) : (
+      <button
+        type="button"
+        onClick={() => nav.edit(idx, 'origin')}
+        aria-label={`${originLabel(u.deviceOrigin)} · กดเพื่อเปลี่ยน`}
+        className={valueBtnCls}
+      >
+        {originLabel(u.deviceOrigin)}
+      </button>
+    );
+
   const warrantyValue = u.warrantyExpired === null ? null : u.warrantyExpired ? 'EXPIRED' : 'HAS';
   const warrantySeg = (
     <Segmented
@@ -431,7 +475,7 @@ export function PhoneRow({ u, idx, dupPartner, nav, today }: PhoneRowProps) {
     if (active)
       return (
         <span className="text-muted-foreground">
-          ไม่ผ่าน ไม่ต้องกรอก แบต % ประกันศูนย์ ราคา · เครื่องนี้ไม่เข้าคลัง
+          ไม่ผ่าน ไม่ต้องกรอก แบต % ไทย/นอก ประกันศูนย์ ราคา · เครื่องนี้ไม่เข้าคลัง
         </span>
       );
     const parts = [...failedItemLabels(u), u.rejectReason.trim()].filter(Boolean);
@@ -476,12 +520,13 @@ export function PhoneRow({ u, idx, dupPartner, nav, today }: PhoneRowProps) {
       <td className={cellCls}>{serialCell}</td>
       <td className={cellCls}>{statusCell}</td>
       {reject ? (
-        <td colSpan={5} className={cn(cellCls, 'text-sm leading-snug')}>
+        <td colSpan={6} className={cn(cellCls, 'text-sm leading-snug')}>
           {rejectSummary}
         </td>
       ) : (
         <>
           <td className={cn(cellCls, 'text-right')}>{batteryCell}</td>
+          <td className={cellCls}>{originCell}</td>
           <td className={cellCls}>{warrantyCell}</td>
           {priceNote ? (
             <td colSpan={3} className={cn(cellCls, 'text-right text-sm leading-snug')}>

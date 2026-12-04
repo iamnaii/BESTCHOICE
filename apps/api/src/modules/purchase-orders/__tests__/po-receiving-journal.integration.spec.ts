@@ -295,8 +295,8 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
       po.id,
       {
         items: [
-          { poItemId: phone.id, imeiSerial: nextImei(), status: 'PASS', sellingPrice: 5900 },
-          { poItemId: phone.id, imeiSerial: nextImei(), status: 'PASS', sellingPrice: 5900 },
+          { poItemId: phone.id, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', sellingPrice: 5900 },
+          { poItemId: phone.id, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', sellingPrice: 5900 },
           { poItemId: phone.id, imeiSerial: nextImei(), status: 'REJECT', rejectReason: 'จอแตก', defectReason: 'SCREEN' },
           { poItemId: accessory.id, status: 'PASS', sellingPrice: 690 },
         ],
@@ -332,7 +332,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
       {
         items: [
           { poItemId: accessory.id, status: 'PASS', sellingPrice: 690 },
-          { poItemId: phone.id, imeiSerial: nextImei(), status: 'PASS', sellingPrice: 5900 },
+          { poItemId: phone.id, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', sellingPrice: 5900 },
         ],
       } as never,
       adminId,
@@ -401,6 +401,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
             poItemId: poItemOf(po, `${PREFIX}Used`).id,
             imeiSerial: nextImei(),
             status: 'PASS',
+            deviceOrigin: 'THAI',
             anglePhotos: FULL_ANGLES, // ถ่ายครบ 6 มุม + มีราคา = เข้าคลังทันที จึงลงบัญชีตอนรับของ
             sellingPrice: 5900,
           },
@@ -429,6 +430,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
             quantity: 1,
             unitPrice: 10000,
             status: 'PASS',
+            deviceOrigin: 'THAI',
             imeiSerial: nextImei(),
             sellingPrice: 13900,
           },
@@ -524,7 +526,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
     await expect(
       failingService.goodsReceiving(
         po.id,
-        { items: [{ poItemId: poItemOf(po, `${PREFIX}Atomic`).id, imeiSerial: nextImei(), status: 'PASS' }] } as never,
+        { items: [{ poItemId: poItemOf(po, `${PREFIX}Atomic`).id, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI' }] } as never,
         adminId,
       ),
     ).rejects.toThrow(/journal posting failed/);
@@ -592,10 +594,10 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
       po.id,
       {
         items: [
-          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', anglePhotos: FULL_ANGLES, sellingPrice: 5900 }, // เข้าคลังทันที
-          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', anglePhotos: FULL_ANGLES }, // รูปครบ ไม่มีราคา → รอ
-          { poItemId: line, imeiSerial: nextImei(), status: 'PASS' }, // ไม่มีรูป → รอ (จะถูกตีกลับ)
-          { poItemId: line, imeiSerial: nextImei(), status: 'PASS' }, // ไม่มีรูป → รอ (ถ่ายรูปทีหลังแล้วเข้าคลัง)
+          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', anglePhotos: FULL_ANGLES, sellingPrice: 5900 }, // เข้าคลังทันที
+          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', anglePhotos: FULL_ANGLES }, // รูปครบ ไม่มีราคา → รอ
+          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI' }, // ไม่มีรูป → รอ (จะถูกตีกลับ)
+          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI' }, // ไม่มีรูป → รอ (ถ่ายรูปทีหลังแล้วเข้าคลัง)
         ],
       } as never,
       adminId,
@@ -655,7 +657,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
     const po = await createOrderedPo(supplier.id, [{ category: 'PHONE_USED', model: `${PREFIX}Q8L`, quantity: 1, unitPrice: 3000 }]);
     const received = await service.goodsReceiving(
       po.id,
-      { items: [{ poItemId: poItemOf(po, `${PREFIX}Q8L`).id, imeiSerial: nextImei(), status: 'PASS' }] } as never,
+      { items: [{ poItemId: poItemOf(po, `${PREFIX}Q8L`).id, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI' }] } as never,
       adminId,
     );
     const unit = received.products[0];
@@ -675,7 +677,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
     const item = poItemOf(po, `${PREFIX}Q8G`);
     const received = await service.goodsReceiving(
       po.id,
-      { items: [1, 2, 3].map(() => ({ poItemId: item.id, imeiSerial: nextImei(), status: 'PASS' })) } as never,
+      { items: [1, 2, 3].map(() => ({ poItemId: item.id, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI' })) } as never,
       adminId,
     );
     expect(received.journalEntryNo).toBeNull();
@@ -736,7 +738,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
     const result = await service.goodsReceiving(
       po.id,
       {
-        items: [{ poItemId: poItemOf(po, `${PREFIX}K3`).id, imeiSerial: nextImei(), status: 'PASS', sellingPrice: 13900 }],
+        items: [{ poItemId: poItemOf(po, `${PREFIX}K3`).id, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', sellingPrice: 13900 }],
         supplierDocType: 'TAX_INVOICE',
         supplierDocNumber: `  ${docNumber}  `,
         supplierDocDate: doc.iso,
@@ -787,8 +789,8 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
         po.id,
         {
           items: [
-            { poItemId: line, imeiSerial: nextImei(), status: 'PASS', anglePhotos: FULL_ANGLES, sellingPrice: 5900 }, // เข้าคลังทันที
-            { poItemId: line, imeiSerial: nextImei(), status: 'PASS' }, // รอถ่ายรูป
+            { poItemId: line, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', anglePhotos: FULL_ANGLES, sellingPrice: 5900 }, // เข้าคลังทันที
+            { poItemId: line, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI' }, // รอถ่ายรูป
           ],
           supplierDocType: 'DELIVERY_NOTE',
           supplierDocNumber: `DN-${RUN}`,
@@ -834,7 +836,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
   it('ข3 — ตรวจช่องเอกสารก่อนรับของ · ไม่มีเอกสาร + เหตุผล = ลงวันที่รับของ ไม่เก็บเลขที่/วันที่', async () => {
     const supplier = await seedSupplier('K3VAL', true);
     const po = await createOrderedPo(supplier.id, [{ category: 'PHONE_NEW', model: `${PREFIX}K3V`, quantity: 1, unitPrice: 10000 }]);
-    const items = () => [{ poItemId: poItemOf(po, `${PREFIX}K3V`).id, imeiSerial: nextImei(), status: 'PASS', sellingPrice: 13900 }];
+    const items = () => [{ poItemId: poItemOf(po, `${PREFIX}K3V`).id, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', sellingPrice: 13900 }];
     const receive = (doc: Record<string, unknown>) => service.goodsReceiving(po.id, { items: items(), ...doc } as never, adminId);
     const tomorrow = bangkokDateString(new Date(Date.now() + 24 * 60 * 60 * 1000));
     const valid = pastDoc(1, 15).iso;
@@ -900,7 +902,7 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
       const result = await service.goodsReceiving(
         po.id,
         {
-          items: [{ poItemId: poItemOf(po, `${PREFIX}K3G`).id, imeiSerial: nextImei(), status: 'PASS', sellingPrice: 13900 }],
+          items: [{ poItemId: poItemOf(po, `${PREFIX}K3G`).id, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', sellingPrice: 13900 }],
           supplierDocType: 'TAX_INVOICE',
           supplierDocNumber: `IVG-${RUN}`,
           supplierDocDate: doc.iso,
@@ -927,9 +929,9 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
       po.id,
       {
         items: [
-          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', anglePhotos: FULL_ANGLES, sellingPrice: 5900 }, // ลงวันที่ในเอกสาร
-          { poItemId: line, imeiSerial: nextImei(), status: 'PASS' }, // รอถ่ายรูป
-          { poItemId: line, imeiSerial: nextImei(), status: 'PASS' }, // รอถ่ายรูป
+          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', anglePhotos: FULL_ANGLES, sellingPrice: 5900 }, // ลงวันที่ในเอกสาร
+          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI' }, // รอถ่ายรูป
+          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI' }, // รอถ่ายรูป
         ],
         supplierDocType: 'DELIVERY_NOTE',
         supplierDocNumber: `DNL-${RUN}`,
@@ -972,8 +974,8 @@ describe('รับสินค้าเข้าลงบัญชี — flow 
       po.id,
       {
         items: [
-          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', anglePhotos: FULL_ANGLES, sellingPrice: 5900 },
-          { poItemId: line, imeiSerial: nextImei(), status: 'PASS' }, // รอถ่ายรูป
+          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI', anglePhotos: FULL_ANGLES, sellingPrice: 5900 },
+          { poItemId: line, imeiSerial: nextImei(), status: 'PASS', deviceOrigin: 'THAI' }, // รอถ่ายรูป
         ],
         supplierDocType: 'DELIVERY_NOTE',
         supplierDocNumber: `DNR-${RUN}`,

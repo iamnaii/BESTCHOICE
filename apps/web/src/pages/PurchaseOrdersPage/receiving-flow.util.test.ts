@@ -31,7 +31,7 @@ const unit = (over: Partial<ReceivingUnitForm> = {}): ReceivingUnitForm => ({
   ...over,
 });
 const done = (over: Partial<ReceivingUnitForm> = {}) =>
-  unit({ imeiSerial: '356000000090601', serialNumber: 'QASN0906A', status: 'PASS', sellingPrice: '45900', installmentPrice: '49900', ...over });
+  unit({ imeiSerial: '356000000090601', serialNumber: 'QASN0906A', status: 'PASS', deviceOrigin: 'THAI', sellingPrice: '45900', installmentPrice: '49900', ...over });
 const accessory = (over: Partial<ReceivingUnitForm> = {}) =>
   unit({ poItemId: 'line-3', label: 'เคส Spigen สำหรับ iPhone 17 Pro #1', category: 'ACCESSORY', accessoryType: 'เคส', accessoryBrand: 'Spigen', model: 'iPhone 17 Pro', status: 'PASS', sellingPrice: '590', ...over });
 
@@ -41,8 +41,9 @@ describe('unitHint — what the next button still waits for, in screen order', (
     expect(unitHint(unit({ imeiSerial: '1' }))).toBe('กรอกหมายเลขซีเรียลก่อน');
     expect(unitHint(unit({ serialNumber: 'S' }))).toBe('กรอก IMEI ก่อน');
     expect(unitHint(unit({ imeiSerial: '1', serialNumber: 'S' }))).toBe('เลือกผลตรวจ ผ่าน หรือ ไม่ผ่าน');
-    expect(unitHint(unit({ imeiSerial: '1', serialNumber: 'S', status: 'PASS' }))).toBe('กรอกราคาเงินสดก่อน');
-    expect(unitHint(unit({ imeiSerial: '1', serialNumber: 'S', status: 'PASS', sellingPrice: '45900' }))).toBe('กรอกราคาผ่อน BESTCHOICE ก่อน');
+    expect(unitHint(unit({ imeiSerial: '1', serialNumber: 'S', status: 'PASS' }))).toBe('เลือกเครื่องไทย หรือ เครื่องนอก');
+    expect(unitHint(unit({ imeiSerial: '1', serialNumber: 'S', status: 'PASS', deviceOrigin: 'THAI' }))).toBe('กรอกราคาเงินสดก่อน');
+    expect(unitHint(unit({ imeiSerial: '1', serialNumber: 'S', status: 'PASS', deviceOrigin: 'IMPORTED', sellingPrice: '45900' }))).toBe('กรอกราคาผ่อน BESTCHOICE ก่อน');
     expect(unitHint(done())).toBeNull();
   });
 
@@ -62,6 +63,8 @@ describe('unitHint — what the next button still waits for, in screen order', (
     const used = (over: Partial<ReceivingUnitForm>) => done({ category: 'PHONE_USED', ...over });
     expect(unitHint(used({}))).toBe('กรอก % แบตเตอรี่ก่อน');
     expect(unitHint(used({ batteryHealth: '120' }))).toBe('% แบตเตอรี่ต้องอยู่ระหว่าง 0 ถึง 100');
+    // ไทย/นอก ถามต่อจากแบต ก่อนประกันศูนย์ (เจ้าของ 4/12)
+    expect(unitHint(used({ batteryHealth: '89', deviceOrigin: '', warrantyExpired: null }))).toBe('เลือกเครื่องไทย หรือ เครื่องนอก');
     expect(unitHint(used({ batteryHealth: '89', warrantyExpired: null }))).toBe('เลือกประกันศูนย์ ยังมี หรือ หมดแล้ว');
     expect(unitHint(used({ batteryHealth: '89', warrantyExpired: false }))).toBe('กรอกวันหมดประกันศูนย์');
     expect(unitHint(used({ batteryHealth: '89', warrantyExpired: true }))).toBeNull();
@@ -120,6 +123,7 @@ describe('photos never block', () => {
       serialNumber: 'SN',
       status: 'PASS',
       batteryHealth: '90',
+      deviceOrigin: 'IMPORTED',
       warrantyExpired: true,
       sellingPrice: '17900',
       installmentPrice: '19900',

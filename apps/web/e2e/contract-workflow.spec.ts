@@ -31,7 +31,7 @@ test.describe('สร้างสัญญา Wizard', () => {
 
   test('should display product list or empty state in step 1', async ({ page }) => {
     if (await hasErrorBoundary(page)) return;
-    const productRow = page.locator('table tbody tr, .product-item').first();
+    const productRow = page.locator('[data-product-row]').first();
     const hasProducts = await productRow.isVisible({ timeout: 5000 }).catch(() => false);
     if (!hasProducts) {
       // Empty product list is acceptable
@@ -44,7 +44,7 @@ test.describe('สร้างสัญญา Wizard', () => {
   test('should navigate wizard steps with next/back', async ({ page }) => {
     if (await hasErrorBoundary(page)) return;
     // Try to select a product first
-    const productRow = page.locator('table tbody tr').first();
+    const productRow = page.locator('[data-product-row]').first();
     if (!(await productRow.isVisible({ timeout: 5000 }).catch(() => false))) return;
     await productRow.click();
 
@@ -101,7 +101,7 @@ test.describe('สร้างสัญญา Wizard', () => {
   test('should show installment plan configuration step', async ({ page }) => {
     if (await hasErrorBoundary(page)) return;
     // Select product
-    const productRow = page.locator('table tbody tr').first();
+    const productRow = page.locator('[data-product-row]').first();
     if (!(await productRow.isVisible({ timeout: 5000 }).catch(() => false))) return;
     await productRow.click();
 

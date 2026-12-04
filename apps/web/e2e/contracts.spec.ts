@@ -47,18 +47,14 @@ test.describe('Contracts Page', () => {
     }
 
     // Step 0: Product selection (เลือกสินค้า) — search should be visible
-    await expect(
-      page
-        .getByPlaceholder('ค้นหาสินค้า (ชื่อ, ยี่ห้อ, รุ่น, IMEI)...')
-        .or(page.getByPlaceholder(/ค้นหาสินค้า/)),
-    ).toBeVisible({ timeout: 10000 });
+    await expect(page.getByLabel('ค้นหาเครื่อง', { exact: true })).toBeVisible({ timeout: 10000 });
   });
 
   test('should search for products in step 1', async ({ page }) => {
     await gotoWithRetry(page, '/contracts/create');
 
     // Product search should be visible (Step 0: เลือกสินค้า)
-    const searchInput = page.getByPlaceholder(/ค้นหาสินค้า/);
+    const searchInput = page.getByLabel('ค้นหาเครื่อง', { exact: true });
     await expect(searchInput).toBeVisible({ timeout: 15000 });
 
     // Type a search query
@@ -73,12 +69,12 @@ test.describe('Contracts Page', () => {
     await gotoWithRetry(page, '/contracts/create');
 
     // Wait for products to load
-    const searchInput = page.getByPlaceholder(/ค้นหาสินค้า/);
+    const searchInput = page.getByLabel('ค้นหาเครื่อง', { exact: true });
     await expect(searchInput).toBeVisible({ timeout: 15000 });
     await page.waitForTimeout(2000);
 
     // Try to select the first product if available
-    const productRows = page.locator('table tbody tr, [role="row"], .cursor-pointer').first();
+    const productRows = page.locator('[data-product-row]').first();
     const hasProducts = await productRows.isVisible({ timeout: 5000 }).catch(() => false);
 
     if (hasProducts) {
@@ -90,8 +86,9 @@ test.describe('Contracts Page', () => {
         await nextButton.click();
 
         // Step 1: Customer selection (เลือกลูกค้า) should appear
+        // Both the search box and the "add customer" button render — assert on the first.
         await expect(
-          page.getByPlaceholder(/ค้นหาลูกค้า/).or(page.getByText('เพิ่มลูกค้าใหม่')),
+          page.getByPlaceholder(/ค้นหาลูกค้า/).or(page.getByText('เพิ่มลูกค้าใหม่')).first(),
         ).toBeVisible({ timeout: 10000 });
       }
       // If button stays disabled, product wasn't selectable — still valid
@@ -103,7 +100,7 @@ test.describe('Contracts Page', () => {
     await gotoWithRetry(page, '/contracts/create');
 
     // Verify the wizard page loads (Step 0: product search)
-    await expect(page.getByPlaceholder(/ค้นหาสินค้า/)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByLabel('ค้นหาเครื่อง', { exact: true })).toBeVisible({ timeout: 15000 });
 
     // The upload step (step 3) requires completing prior steps.
     // We verify the file input infrastructure exists on the page.

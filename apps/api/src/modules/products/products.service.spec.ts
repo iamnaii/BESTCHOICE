@@ -148,12 +148,35 @@ describe('ProductsService.findAll — filters สำหรับการ์ด 
     expect(whereOf().status).toEqual({ in: ['IN_STOCK', 'RESERVED'] });
   });
 
+  it('category เดี่ยว = ค่าเดิม', async () => {
+    await service.findAll({ category: 'ACCESSORY' });
+    expect(whereOf().category).toBe('ACCESSORY');
+  });
+
+  it('category เป็น comma string → { in: [...] } (หน้าสร้างสัญญาขอเฉพาะมือถือ/แท็บเล็ต)', async () => {
+    await service.findAll({ category: 'PHONE_NEW, PHONE_USED,TABLET' });
+    expect(whereOf().category).toEqual({ in: ['PHONE_NEW', 'PHONE_USED', 'TABLET'] });
+  });
+
+  it('category เป็น array → { in: [...] } และตัดค่าซ้ำ', async () => {
+    await service.findAll({ category: ['PHONE_NEW', 'PHONE_NEW', 'TABLET'] });
+    expect(whereOf().category).toEqual({ in: ['PHONE_NEW', 'TABLET'] });
+  });
+
+  it('category ที่ไม่ใช่หมวดของระบบ = 400 ไม่ถึงฐานข้อมูล', async () => {
+    await expect(service.findAll({ category: 'PHONE_NEW,PHONE' })).rejects.toThrow(
+      'ไม่รู้จักหมวดสินค้า: PHONE',
+    );
+    expect(prisma.product.findMany).not.toHaveBeenCalled();
+  });
+
   it('ค่าว่างถูกทิ้ง — ไม่โผล่ใน where', async () => {
-    await service.findAll({ model: '', storage: '', status: '' });
+    await service.findAll({ model: '', storage: '', status: '', category: ' , ' });
     const where = whereOf();
     expect(where).not.toHaveProperty('model');
     expect(where).not.toHaveProperty('storage');
     expect(where).not.toHaveProperty('status');
+    expect(where).not.toHaveProperty('category');
   });
 });
 

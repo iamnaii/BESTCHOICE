@@ -151,7 +151,10 @@ export default function ContractCreatePage() {
           setProductSearch={data.setProductSearch}
           selectedProduct={data.selectedProduct}
           setSelectedProduct={data.setSelectedProduct}
-          onNext={() => goToStep(1)}
+          onNext={() => data.selectedProduct && goToStep(1)}
+          loading={data.productsLoading}
+          error={data.productsError}
+          onRetry={() => void data.refetchProducts()}
         />
       )}
 
@@ -282,12 +285,13 @@ export default function ContractCreatePage() {
         </>
       )}
 
+      {/* ขั้นเลือกสินค้ามีแถบล่างที่ติดจอของตัวเอง (ปุ่ม "ถัดไป: เลือกลูกค้า") */}
+      {data.step > 0 && (
       <div className="flex flex-wrap gap-3 justify-between mt-8 pt-6 border-t border-border/60">
         <Button
           variant="outline"
           size="lg"
-          onClick={() => data.step > 0 && goToStep(data.step - 1)}
-          className={data.step === 0 ? 'invisible' : ''}
+          onClick={() => goToStep(data.step - 1)}
         >
           <ArrowLeft className="size-4" />
           ย้อนกลับ
@@ -314,6 +318,7 @@ export default function ContractCreatePage() {
           </Button>
         )}
       </div>
+      )}
 
       <EditProductModal
         isOpen={data.showEditProductModal}

@@ -9,6 +9,11 @@ export interface Product {
   model: string;
   category: string;
   status: string;
+  /** ขั้นเลือกสินค้า (แบบ ก) — API ส่งแถว Product เต็มอยู่แล้ว · ของที่กู้จากร่างรุ่นเก่าอาจไม่มี */
+  storage?: string | null;
+  color?: string | null;
+  imeiSerial?: string | null;
+  batteryHealth?: number | null;
   wasPreviouslyDamaged?: boolean;
   branchId: string;
   branch: { id: string; name: string };

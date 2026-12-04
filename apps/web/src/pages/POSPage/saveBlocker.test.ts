@@ -78,6 +78,12 @@ describe('resolveSaveBlocker', () => {
     expect(resolveSaveBlocker(g)).toBe('กำลังคำนวณยอด GFIN…');
     expect(resolveSaveBlocker({ ...g, gfinError: 'ระบบคำนวณไม่ได้' })).toBe('ระบบคำนวณไม่ได้');
   });
+  it('GFIN: an emptied baht down says so instead of "calculating"', () => {
+    const g = { ...fin, financeCompany: 'GFIN', isGfin: true, gfinDownEmpty: true };
+    expect(resolveSaveBlocker(g)).toBe('ยังไม่ได้ใส่เงินดาวน์');
+    // Not GFIN → the GFIN down field is not on screen, nothing to say about it.
+    expect(resolveSaveBlocker({ ...g, isGfin: false, financeCompany: 'บริษัททดสอบ' })).toBeNull();
+  });
   it('tender last', () => {
     expect(
       resolveSaveBlocker({

@@ -17,6 +17,8 @@ export interface SaveBlockerInput {
   isGfin: boolean;
   gfinReady: boolean;
   gfinError?: string;
+  /** The salesperson switched the GFIN down to baht and emptied it — nothing to quote yet. */
+  gfinDownEmpty?: boolean;
   tenderReady: boolean;
   tenderLabel: string;
 }
@@ -34,6 +36,7 @@ export function resolveSaveBlocker(input: SaveBlockerInput): string | null {
   if (input.saleType === 'EXTERNAL_FINANCE') {
     if (input.financeCompany.trim() === '') return 'ยังไม่ได้เลือกบริษัทไฟแนนซ์';
     if (input.isGfin) {
+      if (input.gfinDownEmpty) return 'ยังไม่ได้ใส่เงินดาวน์';
       if (input.gfinError) return input.gfinError;
       if (!input.gfinReady) return GFIN_CALCULATING_MESSAGE;
     }

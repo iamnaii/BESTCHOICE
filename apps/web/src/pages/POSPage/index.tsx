@@ -7,11 +7,13 @@ import {
   isAccessoryCompatible,
   isGfinCompany,
   partsHistoryText,
+  type GfinDownAmountRange,
   type GfinSaleCalculation,
   type AvailableTradeInCredit,
 } from '@installment/shared';
 import TradeInCreditPicker from '@/components/trade-in/TradeInCreditPicker';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useDebounce } from '@/hooks/useDebounce';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -131,11 +133,28 @@ export default function POSPage() {
   const financeCompany = saleForm.watch('financeCompany') ?? '';
   const isGfin = saleType === 'EXTERNAL_FINANCE' && isGfinCompany(financeCompany);
 
+  // GFIN down: a % from the list, or the baht the customer places (owner 4/12/2569, แบบ ก).
+  // gfinDownTyped null = the % decides; a string = the salesperson typed baht ('' once emptied).
   const [gfinDownPct, setGfinDownPct] = useState<number | undefined>();
+  const [gfinDownTyped, setGfinDownTyped] = useState<string | null>(null);
+  // % list and baht range of the last good quote — kept while typing and after a refused amount,
+  // so the salesperson can still pick a % to get out of it.
+  const [gfinDownMeta, setGfinDownMeta] = useState<{
+    options: number[];
+    range?: GfinDownAmountRange;
+  }>();
   // Another device, or moving in/out of GFIN → back to GFIN's default down %.
   useEffect(() => {
     setGfinDownPct(undefined);
+    setGfinDownTyped(null);
+    setGfinDownMeta(undefined);
   }, [isGfin, selectedProduct?.id]);
+  // Quote the typed baht once the salesperson pauses, not on every key.
+  const gfinDownDebounced = useDebounce(gfinDownTyped, 400);
+  const gfinDownEmpty = isGfin && gfinDownTyped === '';
+  // Baht typed but not quoted yet (still typing, or emptied) — whatever was quoted before is not it.
+  const gfinDownPending =
+    gfinDownTyped !== null && (gfinDownTyped === '' || gfinDownTyped !== gfinDownDebounced);
   // Company switched away from GFIN: GFIN's computed down must not become the other company's
   // "เงินดาวน์" — start from 0 and let the salesperson type it.
   const wasGfinRef = useRef(isGfin);
@@ -198,23 +217,46 @@ export default function POSPage() {
       selectedProduct?.id,
       selectedProduct?.branchId,
       netAmount,
-      gfinDownPct,
+      gfinDownTyped === null ? { pct: gfinDownPct } : { amount: gfinDownDebounced },
     ],
     queryFn: () =>
       api
-        .post<{ calculation: GfinSaleCalculation; downOptions: number[] }>('/sales/gfin-quote', {
+        .post<{
+          calculation: GfinSaleCalculation;
+          downOptions: number[];
+          downAmountRange?: GfinDownAmountRange;
+        }>('/sales/gfin-quote', {
           productId: selectedProduct!.id,
           branchId: selectedProduct!.branchId,
           netAmount,
-          downPct: gfinDownPct,
+          ...(gfinDownTyped === null
+            ? { downPct: gfinDownPct }
+            : { downAmount: Number(gfinDownDebounced) }),
         })
         .then((r) => r.data),
-    enabled: isGfin && gfinQuotable,
+    enabled:
+      isGfin &&
+      gfinQuotable &&
+      (gfinDownTyped === null || (gfinDownDebounced !== null && gfinDownDebounced !== '')),
     retry: false,
   });
+  useEffect(() => {
+    if (gfinQuery.data)
+      setGfinDownMeta({
+        options: gfinQuery.data.downOptions,
+        range: gfinQuery.data.downAmountRange,
+      });
+  }, [gfinQuery.data]);
   const gfinCalculation =
-    isGfin && !gfinQuery.isFetching && !gfinQuery.isError ? gfinQuery.data?.calculation : undefined;
-  const gfinError = isGfin && gfinQuery.isError ? getErrorMessage(gfinQuery.error) : undefined;
+    isGfin && !gfinDownPending && !gfinQuery.isFetching && !gfinQuery.isError
+      ? gfinQuery.data?.calculation
+      : undefined;
+  const gfinError =
+    isGfin && !gfinDownPending && gfinQuery.isError ? getErrorMessage(gfinQuery.error) : undefined;
+  // 400 = the quote refused these inputs (fix the baht / pick a %). Network or 5xx is not the
+  // salesperson's amount — it gets a retry and leaves the baht field valid.
+  const gfinRefused =
+    (gfinQuery.error as { response?: { status?: number } } | null)?.response?.status === 400;
   useEffect(() => {
     if (gfinCalculation)
       saleForm.setValue('downPayment', Number(gfinCalculation.downAmountActual), {
@@ -322,7 +364,9 @@ export default function POSPage() {
         if (isGfin) {
           if (!gfinCalculation || !new Decimal(gfinCalculation.downAmountActual).eq(down))
             throw new Error('กรุณารอคำนวณยอด GFIN และตรวจเงินดาวน์ก่อนบันทึก');
-          payload.gfinDownPct = gfinCalculation.downPct;
+          // Baht typed → the server quotes that baht again; otherwise the % on screen.
+          if (gfinDownTyped === null) payload.gfinDownPct = gfinCalculation.downPct;
+          else payload.gfinDownAmount = Number(gfinCalculation.downAmountActual);
           payload.gfinExpectedTransfer = Number(gfinCalculation.netTransferToShop);
         }
         payload.tenders = tenders.payload;
@@ -391,6 +435,7 @@ export default function POSPage() {
     isGfin,
     gfinReady,
     gfinError,
+    gfinDownEmpty,
     tenderReady: tenders.status.ready,
     tenderLabel: tenders.status.label,
   });
@@ -520,9 +565,19 @@ export default function POSPage() {
             saleType={saleType}
             priceAmount={price.amount}
             isGfin={isGfin}
-            gfinDownPct={gfinCalculation?.downPct ?? gfinDownPct}
-            gfinDownOptions={gfinQuery.data?.downOptions ?? []}
-            onGfinDownChange={setGfinDownPct}
+            gfinDown={{
+              typed: gfinDownTyped,
+              pct: gfinDownPct,
+              calculation: gfinCalculation,
+              options: gfinDownMeta?.options ?? [],
+              range: gfinDownMeta?.range,
+              error: gfinDownTyped !== null && gfinRefused ? gfinError : undefined,
+              onPctChange: (pct) => {
+                setGfinDownTyped(null);
+                setGfinDownPct(pct);
+              },
+              onAmountChange: setGfinDownTyped,
+            }}
             tenderDue={tenderDue}
             tenderRows={tenders.rows}
             onTenderChange={tenders.setRows}
@@ -546,15 +601,23 @@ export default function POSPage() {
               saleType === 'EXTERNAL_FINANCE'
                 ? {
                     isGfin,
-                    gfinQuotable,
+                    // An emptied baht down cannot be quoted — the blocker says so, no "calculating".
+                    gfinQuotable: gfinQuotable && !gfinDownEmpty,
                     downPayment: parseFloat(downPayment) || 0,
                     transferAmount,
                     gfinCalculation,
                     gfinError,
-                    onGfinRetry: () => {
-                      setGfinDownPct(undefined);
-                      void gfinQuery.refetch();
-                    },
+                    // A refused baht is fixed in the baht field, not by trying again — a failed
+                    // request (network/5xx) retries with the same baht.
+                    onGfinRetry:
+                      gfinDownTyped === null
+                        ? () => {
+                            setGfinDownPct(undefined);
+                            void gfinQuery.refetch();
+                          }
+                        : gfinRefused
+                          ? undefined
+                          : () => void gfinQuery.refetch(),
                   }
                 : undefined
             }

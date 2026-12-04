@@ -346,7 +346,8 @@ describe('POS price follows the sale type', () => {
       expect(screen.queryByRole('button', { name: /ราคาผ่อนไฟแนนซ์/ })).not.toBeInTheDocument();
     },
   );
-  it('GFIN uses the finance price and posts the exact calculated transfer, never the base price', async () => {
+  /** iPhone 15 Pro (THAI) at 19,400 quoted with the real GFIN calculator; quotes echo the requested down. */
+  function serveRealGfin() {
     Object.assign(mocks.product, {
       brand: 'Apple',
       model: 'iPhone 15 Pro',
@@ -402,29 +403,40 @@ describe('POS price follows the sale type', () => {
       },
     };
     mocks.get.mockImplementation(async (path: string) => ({ data: responses[path] ?? [] }));
-    mocks.post.mockImplementation(async (path: string) =>
-      path === '/sales/gfin-quote'
-        ? {
-            data: quoteGfinSale(
-              {
-                mappings: responses['/gfin-config/max-prices'],
-                rules: responses['/gfin-config/overprice-rules'],
-                factors: responses['/gfin-config/rate-factors'],
-                settings: responses['/gfin-config/settings'],
-              } as never,
-              mocks.product,
-              19400,
-            ),
-          }
-        : {
+    mocks.post.mockImplementation(
+      async (path: string, body: { downPct?: number; downAmount?: number }) => {
+        if (path !== '/sales/gfin-quote')
+          return {
             data: {
               id: 's1',
               saleNumber: 'TEST-SALE-1',
               saleType: 'EXTERNAL_FINANCE',
               netAmount: '19400',
             },
-          },
+          };
+        const result = quoteGfinSale(
+          {
+            mappings: responses['/gfin-config/max-prices'],
+            rules: responses['/gfin-config/overprice-rules'],
+            factors: responses['/gfin-config/rate-factors'],
+            settings: responses['/gfin-config/settings'],
+          } as never,
+          mocks.product,
+          19400,
+          body.downAmount != null ? { amount: body.downAmount } : body.downPct,
+        );
+        // Same shape as the API: an unavailable quote is a 400 with the reason as its message.
+        if (!result.available)
+          throw Object.assign(new Error(result.reason), {
+            isAxiosError: true,
+            response: { status: 400, data: { message: result.reason } },
+          });
+        return { data: result };
+      },
     );
+  }
+  it('GFIN uses the finance price and posts the exact calculated transfer, never the base price', async () => {
+    serveRealGfin();
     renderPOS();
     await selectProduct();
     await userEvent.click(screen.getByRole('button', { name: 'เลือกลูกค้าทดสอบ' }));
@@ -454,6 +466,127 @@ describe('POS price follows the sale type', () => {
         }),
       ),
     );
+  });
+  it('GFIN ใส่เงินดาวน์เป็นบาทได้ — ช่อง % กับช่องบาทผูกกัน และบันทึกด้วยเงินที่วาง (4/12/2569)', async () => {
+    serveRealGfin();
+    renderPOS();
+    await selectProduct();
+    await userEvent.click(screen.getByRole('button', { name: 'เลือกลูกค้าทดสอบ' }));
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    const amount = screen.getByLabelText('หรือใส่เงินดาวน์ที่ลูกค้าวาง');
+    await waitFor(() => expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('25'));
+    // % mode: the baht field shows the calculated down and says it can be typed over.
+    expect(amount).toHaveValue('0');
+    expect(screen.getByText('ตามดาวน์ 25% · พิมพ์เปลี่ยนเป็นจำนวนเงินได้')).toBeVisible();
+
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '4250');
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith(
+        '/sales/gfin-quote',
+        expect.objectContaining({ netAmount: 19400, downAmount: 4250 }),
+      ),
+    );
+    expect(mocks.post).not.toHaveBeenCalledWith(
+      '/sales/gfin-quote',
+      expect.objectContaining({ downAmount: 4 }),
+    );
+    await waitFor(() => expect(summary().getByText('17,294 ฿')).toBeVisible());
+    expect(screen.getByText('คิดเป็น 4,300 บาท (ปัดขึ้นหลักร้อย)')).toBeVisible();
+    // 4,300 + ส่วนลดดาวน์ 6,475 = 10,775 ÷ ราคาส่ง 25,900 = 41.60%
+    expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveDisplayValue('41.6% · ตามเงินที่ใส่');
+
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '14300');
+    await waitFor(() =>
+      expect(amount).toHaveAccessibleDescription(
+        'เงินดาวน์ใส่ได้ 0 – 14,200 บาท (ดาวน์ 25%–80% ตามเงื่อนไข GFIN)',
+      ),
+    );
+    expect(amount).toHaveAttribute('aria-invalid', 'true');
+    expect(saveButton()).toBeDisabled();
+
+    await userEvent.clear(amount);
+    expect(await summary().findByText('ยังบันทึกไม่ได้: ยังไม่ได้ใส่เงินดาวน์')).toBeVisible();
+    expect(saveButton()).toBeDisabled();
+
+    await userEvent.type(amount, '5000');
+    await waitFor(() => expect(summary().getByText('16,489 ฿')).toBeVisible());
+    expect(screen.getByText('ใส่ได้ 0 – 14,200 บาท · ไม่ลงหลักร้อยปัดขึ้นให้')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'บันทึกการขาย' }));
+    await userEvent.click(screen.getByRole('button', { name: 'ยืนยันบันทึกการขาย' }));
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith(
+        '/sales',
+        expect.objectContaining({
+          downPayment: 5000,
+          financeAmount: 14400,
+          gfinDownAmount: 5000,
+          gfinExpectedTransfer: 16489,
+        }),
+      ),
+    );
+    const sent = mocks.post.mock.calls.find(([path]) => path === '/sales')?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect(sent).not.toHaveProperty('gfinDownPct');
+  });
+  it('GFIN เลือก % หลังพิมพ์บาท → กลับไปคิดตาม % และช่องบาทแสดงเงินดาวน์ที่คิดได้', async () => {
+    serveRealGfin();
+    renderPOS();
+    await selectProduct();
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    const amount = screen.getByLabelText('หรือใส่เงินดาวน์ที่ลูกค้าวาง');
+    await waitFor(() => expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('25'));
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '5000');
+    await waitFor(() =>
+      expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveDisplayValue(
+        '44.31% · ตามเงินที่ใส่',
+      ),
+    );
+    await userEvent.selectOptions(screen.getByLabelText('ดาวน์ตามสัญญา GFIN'), '50');
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenLastCalledWith(
+        '/sales/gfin-quote',
+        expect.objectContaining({ downPct: 50 }),
+      ),
+    );
+    // 25,900 × 50% − 6,475 = 6,475 → 6,500
+    await waitFor(() => expect(amount).toHaveValue('6,500'));
+    expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('50');
+    expect(screen.getByText('ตามดาวน์ 50% · พิมพ์เปลี่ยนเป็นจำนวนเงินได้')).toBeVisible();
+  });
+  it('GFIN โหมดบาท ระบบขัดข้อง (5xx) → ไม่ทำเครื่องหมายช่องบาทว่าผิด และมีปุ่มลองใหม่', async () => {
+    serveRealGfin();
+    const realQuote = mocks.post.getMockImplementation()!;
+    let failNext = true;
+    mocks.post.mockImplementation(async (path: string, body: { downAmount?: number }) => {
+      if (path === '/sales/gfin-quote' && body.downAmount === 5000 && failNext) {
+        failNext = false;
+        throw Object.assign(new Error('Internal server error'), {
+          isAxiosError: true,
+          response: { status: 500, data: { message: 'Internal server error' } },
+        });
+      }
+      return realQuote(path, body);
+    });
+    renderPOS();
+    await selectProduct();
+    await userEvent.click(screen.getByRole('button', { name: /ไฟแนนซ์นอก/ }));
+    const amount = screen.getByLabelText('หรือใส่เงินดาวน์ที่ลูกค้าวาง');
+    await waitFor(() => expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('25'));
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '5000');
+    const retry = await summary().findByRole('button', { name: 'ลองใหม่' });
+    // A server failure is not the salesperson's amount — the field stays valid.
+    expect(amount).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('ใส่ได้ 0 – 14,200 บาท · ไม่ลงหลักร้อยปัดขึ้นให้')).toBeVisible();
+    await userEvent.click(retry);
+    await waitFor(() => expect(summary().getByText('16,489 ฿')).toBeVisible());
+    // Retrying keeps the typed baht (does not fall back to a %).
+    expect(amount).toHaveValue('5,000');
   });
   it('preserves selected customer/product on handoff after disclosing non-transferable conditions', async () => {
     renderPOS();
@@ -567,7 +700,8 @@ describe('POS price follows the sale type', () => {
       ),
     );
     await waitFor(() => expect(screen.getByLabelText('ดาวน์ตามสัญญา GFIN')).toHaveValue('25'));
-    expect(screen.getByText(/ระบบคิดเงินดาวน์และยอดที่ GFIN โอนให้เอง/)).toBeVisible();
+    expect(screen.getByLabelText('หรือใส่เงินดาวน์ที่ลูกค้าวาง')).toHaveValue('2,500');
+    expect(screen.getByText('ตามดาวน์ 25% · พิมพ์เปลี่ยนเป็นจำนวนเงินได้')).toBeVisible();
     await userEvent.selectOptions(screen.getByLabelText('ดาวน์ตามสัญญา GFIN'), '30');
     await waitFor(() =>
       expect(mocks.post).toHaveBeenCalledWith(

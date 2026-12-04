@@ -142,6 +142,26 @@ describe('GFIN sale → receivable → ledger / reversal', () => {
     await receivables.recordReceive(record.id, { receivedAmount: 20750.00, receivedDate: new Date().toISOString() }, userId);
     expect(await balance(sale.id)).toBe('0.00');
   });
+  it('ใส่เงินดาวน์เป็นบาท: preview และบันทึกขายคิดจากเงินที่วาง (4/12/2569)', async () => {
+    const dto = await input({ gfinDownPct: undefined, gfinDownAmount: 5000, downPayment: 5000, gfinExpectedTransfer: 16489 });
+    const quote = await previewGfinSale(db as never, { productId: dto.productId, branchId, netAmount: 19400, downAmount: 5000 }, { role: 'OWNER' });
+    expect(quote).toMatchObject({
+      downAmountRange: { min: 0, max: 14200 },
+      calculation: { downPct: 44.31, downAmountActual: '5000.00', financedAmount: '14425.00', netTransferToShop: '16489.00' },
+    });
+    const sale = await writer.createExternalFinanceSale(dto, userId, 19400, 0, { role: 'OWNER' });
+    expect(sale.downPaymentAmount?.toFixed(2)).toBe('5000.00');
+    expect(sale.financeAmount?.toFixed(2)).toBe('14400.00');
+    expect(sale.gfinCalculation).toMatchObject({ downPct: 44.31, downAmountActual: '5000.00', netTransferToShop: '16489.00' });
+    expect(await balance(sale.id)).toBe('16589.00');
+  });
+  it('เงินดาวน์เป็นบาทเกินช่วงที่ GFIN รับ → ไม่ขาย ไม่ตัดสต๊อก', async () => {
+    const dto = await input({ gfinDownPct: undefined, gfinDownAmount: 14300, downPayment: 14300, gfinExpectedTransfer: 5794 });
+    await expect(writer.createExternalFinanceSale(dto, userId, 19400, 0, { role: 'OWNER' }))
+      .rejects.toThrow('เงินดาวน์ใส่ได้ 0 – 14,200 บาท');
+    expect(await db.sale.count({ where: { productId: dto.productId } })).toBe(0);
+    expect((await db.product.findUniqueOrThrow({ where: { id: dto.productId } })).status).toBe('IN_STOCK');
+  });
   it('managed sales can quote within their branch without finance settings permission', async () => {
     const staff = await db.user.create({ data: { email: 'gfin-staff@test.invalid', password: 'unused', name: 'TEST GFIN STAFF', role: 'SALES', accessManaged: true, branchId } });
     const position = await db.accessPosition.create({ data: { code: 'GFIN-QUOTE-TEST', name: 'GFIN sales test', permissions: ['sales.create', 'products.read'] } });

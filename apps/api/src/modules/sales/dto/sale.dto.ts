@@ -125,6 +125,12 @@ export class CreateSaleDto {
   @Max(80)
   gfinDownPct?: number;
 
+  /** เงินดาวน์ GFIN ที่ลูกค้าวางเป็นบาท — ส่งมาแล้วชนะ gfinDownPct (server คิดยอดเอง) */
+  @IsOptional()
+  @IsNumber({}, { message: 'กรุณาระบุเงินดาวน์ให้ถูกต้อง' })
+  @Min(0, { message: 'กรุณาระบุเงินดาวน์ให้ถูกต้อง' })
+  gfinDownAmount?: number;
+
   /** Preview total used only for stale-quote detection; the server calculates the money. */
   @IsOptional()
   @IsNumber()

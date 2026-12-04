@@ -25,6 +25,47 @@ describe('GFIN POS settlement', () => {
     expect(quoteGfinSale(tables, product, 26000).available).toBe(false);
     for (const down of [0, 24, 26, 85]) expect(quoteGfinSale(tables, product, 19400, down).available).toBe(false);
   });
+  describe('เงินดาวน์เป็นบาท (หน้าขาย 4/12/2569)', () => {
+    // ราคาส่ง 25,900 · ส่วนลดดาวน์ที่ใช้ 6,475 (เพดาน = ดาวน์แผนขั้นต่ำ 25%)
+    it('เงินที่ลูกค้าวาง = เงินดาวน์ที่ต้องรับ · ดาวน์ตามสัญญา = เงินนั้น + ส่วนลดดาวน์ที่ใช้', () => {
+      expect(quoteGfinSale(tables, product, 19400, { amount: 5000 })).toMatchObject({
+        available: true,
+        calculation: {
+          downPct: 44.31, downAmountByFormula: '11475.00', downAmountActual: '5000.00',
+          financedAmount: '14425.00', shopCommissionAmount: '2163.75', netTransferToShop: '16489.00',
+        },
+      });
+    });
+    it('ไม่ลงหลักร้อยปัดขึ้น (4,250 → 4,300)', () => {
+      expect(quoteGfinSale(tables, product, 19400, { amount: 4250 })).toMatchObject({
+        available: true, calculation: { downAmountActual: '4300.00', financedAmount: '15125.00', netTransferToShop: '17294.00' },
+      });
+    });
+    it('บอกช่วงเงินที่ใส่ได้ทั้งโหมดบาทและโหมดเปอร์เซ็นต์', () => {
+      expect(quoteGfinSale(tables, product, 19400)).toMatchObject({ available: true, downAmountRange: { min: 0, max: 14200 } });
+      expect(quoteGfinSale(tables, product, 19400, { amount: 14200 })).toMatchObject({ available: true, downAmountRange: { min: 0, max: 14200 } });
+    });
+    it('เกินดาวน์สูงสุดหรือต่ำกว่าแผนขั้นต่ำ → คิดไม่ได้ พร้อมบอกช่วงที่ใส่ได้', () => {
+      expect(quoteGfinSale(tables, product, 19400, { amount: 14201 })).toEqual({
+        available: false, reason: 'เงินดาวน์ใส่ได้ 0 – 14,200 บาท (ดาวน์ 25%–80% ตามเงื่อนไข GFIN)',
+      });
+      // ราคา 25,000 ส่วนลดดาวน์เหลือ 900 → ต้องวางอย่างน้อย 6,475 − 900 = 5,575 → 5,600
+      expect(quoteGfinSale(tables, product, 25000, { amount: 5500 })).toEqual({
+        available: false, reason: 'เงินดาวน์ใส่ได้ 5,600 – 19,800 บาท (ดาวน์ 25%–80% ตามเงื่อนไข GFIN)',
+      });
+      expect(quoteGfinSale(tables, product, 25000, { amount: 5600 })).toMatchObject({ available: true, calculation: { downAmountActual: '5600.00' } });
+    });
+    it('พิมพ์ศูนย์เกิน (50,000 แทน 5,000) → บอกช่วงเงินดาวน์ ไม่ใช่ "ตรวจสอบราคาขาย"', () => {
+      expect(quoteGfinSale(tables, product, 19400, { amount: 50000 })).toEqual({
+        available: false, reason: 'เงินดาวน์ใส่ได้ 0 – 14,200 บาท (ดาวน์ 25%–80% ตามเงื่อนไข GFIN)',
+      });
+    });
+    it('จำนวนเงินติดลบหรือไม่ใช่ตัวเลข → คิดไม่ได้', () => {
+      for (const amount of [-100, Number.NaN]) {
+        expect(quoteGfinSale(tables, product, 19400, { amount })).toEqual({ available: false, reason: 'กรุณาระบุเงินดาวน์ให้ถูกต้อง' });
+      }
+    });
+  });
   it('caps the applied subsidy at the minimum plan like stock and product detail', () => {
     const freeDownTables = {
       ...tables,

@@ -338,7 +338,7 @@ export class SaleWriterService {
     return this.runSaleTransaction(async (tx) => {
       const mainProduct = await this.verifyProductInStock(tx, dto.productId, dto.branchId, actor, dto.previouslyDamagedAcknowledged);
       const gfinCalculation = isGfinCompany(dto.financeCompany)
-        ? (await gfinSaleQuote(tx, mainProduct, netAmount, dto.gfinDownPct)).calculation
+        ? (await gfinSaleQuote(tx, mainProduct, netAmount, { pct: dto.gfinDownPct, amount: dto.gfinDownAmount })).calculation
         : undefined;
       if (gfinCalculation && (
         dto.gfinExpectedTransfer == null ||

@@ -40,7 +40,7 @@ describe('StaffNotifyController', () => {
     expect(res.deliveryIssues).toEqual([issue]);
     expect(res.webhookUrl).toMatch(/\/api\/webhooks\/line-staff$/);
     expect(res.catalog).toHaveLength(24);
-    expect(res.catalog.find(c => c.key === 'shop.product_edited')?.sampleBubble).toMatchObject({size: 'giga'});
+    expect(res.catalog.find(c => c.key === 'shop.product_edited')?.sampleBubble).toMatchObject({size: 'mega'});
     expect(res.catalog[0]).toMatchObject({ key: 'recurring_bill', group: 'บิลประจำ', defaults: { roles: ['OWNER', 'ACCOUNTANT'] } });
     expect(res.rules['stock.low']).toEqual(RULES['stock.low']);
     expect(res.unlinkedUsers).toEqual([{ id: 'u2', name: 'สมหญิง', role: 'ACCOUNTANT', branchName: null }]);

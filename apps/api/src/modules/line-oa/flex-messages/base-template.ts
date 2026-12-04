@@ -111,6 +111,16 @@ export interface FlexText {
   flex?: number;
   decoration?: string;
   offsetTop?: string;
+  /** LINE renders these instead of `text` when present; `text` stays as the plain fallback. */
+  contents?: FlexSpan[];
+}
+
+export interface FlexSpan {
+  type: 'span';
+  text: string;
+  size?: string;
+  weight?: string;
+  color?: string;
 }
 
 export interface FlexImage {

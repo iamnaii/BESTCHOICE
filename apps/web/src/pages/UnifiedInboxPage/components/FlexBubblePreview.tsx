@@ -161,7 +161,20 @@ function renderNode(node: FlexNode | undefined, key?: number, depth = 0): React.
           lineHeight: 1.4,
         }}
       >
-        {node.text}
+        {Array.isArray(node.contents) && node.contents.length > 0
+          ? node.contents.map((part, i) => (
+              <span
+                key={i}
+                style={{
+                  color: part.color,
+                  fontWeight: part.weight === 'bold' ? 700 : undefined,
+                  fontSize: part.size ? SIZE_MAP[part.size] : undefined,
+                }}
+              >
+                {part.text}
+              </span>
+            ))
+          : node.text}
       </span>
     );
   }

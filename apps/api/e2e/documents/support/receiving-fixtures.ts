@@ -86,7 +86,7 @@ export function poItemBody(spec: PoItemSpec): Record<string, unknown> {
   return { brand: spec.brand, model: spec.model, color: spec.color, storage: spec.storage, category: spec.category, accessoryType: spec.accessoryType, accessoryBrand: spec.accessoryBrand, quantity: spec.quantity, unitPrice: spec.unitPrice };
 }
 
-export interface ReceivingUnit { poItemId: string; imeiSerial?: string; serialNumber?: string; status: 'PASS' | 'REJECT'; rejectReason?: string; defectReason?: string }
+export interface ReceivingUnit { poItemId: string; imeiSerial?: string; serialNumber?: string; status: 'PASS' | 'REJECT'; rejectReason?: string; defectReason?: string; deviceOrigin?: 'THAI' | 'IMPORTED' }
 
 /** What one receiving must leave behind: PASS units become products, REJECT units never do. */
 export function receivingExpectation(units: ReceivingUnit[]): { passed: number; rejected: number; total: number; passedByPoItem: Record<string, number> } {

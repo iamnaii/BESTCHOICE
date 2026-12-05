@@ -1,52 +1,19 @@
 import { PayoutStatus, Prisma } from '@prisma/client';
-import { computeCommissionAmount } from '../../../utils/commission.util';
-import { bangkokDateString } from '../../../utils/date.util';
 import { clawBackCommissions } from '../../commission/commission-clawback.util';
 import { isCoveredByPayout, isLockedPayout } from '../../commission/commission-payout-cover.util';
 
 /**
- * ค่าคอมพนักงานขายของสัญญาผ่อน BESTCHOICE — คำตัดสินเจ้าของ 2026-09-20:
- *   "เหมือนขายสด · ตั้งตอนเปิดใช้สัญญา · ยกเลิกสัญญา = เรียกคืนค่าคอมที่ยังไม่จ่าย"
+ * ค่าคอมพนักงานขายของสัญญาผ่อน — **ไม่มีแล้ว** (คำตัดสินเจ้าของ 2026-12-05 "ไม่มีค่าคอมพนักงานต่อสัญญา"):
+ * 10% ของยอดจัดคือค่าคอมร้าน (`Contract.storeCommission`) ที่ FINANCE จ่าย SHOP ไม่ใช่ค่าคอมพนักงาน ⇒
+ * `ContractWorkflowService.activate` ไม่สร้าง `SalesCommission` อีก (เดิมคำตัดสิน 2026-09-20 ให้ตั้งตอนเปิดใช้สัญญา
+ * อัตราจากกฎ/3% — `ensureContractCommission` ถูกถอด).
  *
- * เดิมค่าคอมของสัญญาผ่อนเกิดได้ทางเดียวคือเส้นทางเก่า `POST /sales` แบบ INSTALLMENT (ถอดแล้ว 2026-09-20)
- * ซึ่งสร้างตั้งแต่สัญญายังเป็นร่าง — สัญญาที่ทำผ่านหน้าสัญญาไม่มีค่าคอมเลย. ตอนนี้ `ContractWorkflowService.activate`
- * เป็นผู้สร้างทางเดียว (สัญญาที่ไม่ถูกเปิดใช้ = ยังไม่ได้ขาย = ยังไม่มีค่าคอม).
- * สัญญาจากการเปลี่ยนเครื่อง (device swap) ไม่เข้าเส้นนี้ — ไม่ใช่การขายใหม่ของพนักงาน.
+ * ไฟล์นี้เหลือแค่การเรียกคืนตอนยกเลิกสัญญา — สำหรับค่าคอมที่สร้างไว้ก่อนคำตัดสินนี้ (เปิดใช้สัญญาช่วง
+ * 2026-09-20 – 2026-12-05 และร่างจากเส้นทางเก่า `POST /sales` แบบ INSTALLMENT) ⇒ ยกเลิกสัญญาที่ไม่มีค่าคอม = ไม่ทำอะไร.
  */
-const FALLBACK_RATE = 0.03;
 
 /** เรียกคืนได้ = ยังไม่ได้จ่าย (ชุดเดียวกับ SaleVoidService) */
 const CLAWABLE_STATUSES: readonly string[] = ['PENDING', 'APPROVED'];
-
-export async function ensureContractCommission(
-  tx: Prisma.TransactionClient,
-  input: { contractId: string; saleId: string; salespersonId: string; netAmount: Prisma.Decimal; now?: Date },
-): Promise<'CREATED' | 'EXISTS'> {
-  // ร่างจากเส้นทางเก่า (ถอดแล้ว — อาจยังค้างในฐาน) มีค่าคอมตั้งแต่ตอนร่างแล้ว — ห้ามสร้างซ้ำ
-  const existing = await tx.salesCommission.findFirst({ where: { contractId: input.contractId, deletedAt: null }, select: { id: true } });
-  if (existing) return 'EXISTS';
-
-  // กติกาเดียวกับขายสด (sale-writer.service.ts): อัตราจากกฎที่ active ล่าสุด · ไม่มีกฎ = 3%
-  const rule = await tx.commissionRule.findFirst({ where: { isActive: true, deletedAt: null }, orderBy: { createdAt: 'desc' } });
-  const commissionRate = rule?.rate ? Number(rule.rate) : FALLBACK_RATE;
-  const saleAmount = Number(input.netAmount);
-  await tx.salesCommission.create({
-    data: {
-      salespersonId: input.salespersonId,
-      // T4-C10: ผู้ได้ค่าคอม = พนักงานขายของสัญญา ณ วันเปิดใช้ — เปลี่ยนพนักงานขายทีหลังไม่ย้ายค่าคอม
-      snapshotSalespersonId: input.salespersonId,
-      contractId: input.contractId,
-      saleId: input.saleId,
-      // งวดจ่ายตามปฏิทินไทย — เปิดใช้สัญญาตี 1 ของวันที่ 1 ต้องเป็นงวดเดือนใหม่ (เซิร์ฟเวอร์เป็น UTC)
-      period: bangkokDateString(input.now ?? new Date()).slice(0, 7),
-      saleAmount,
-      commissionRate,
-      commissionAmount: computeCommissionAmount(saleAmount, commissionRate),
-      status: 'PENDING',
-    },
-  });
-  return 'CREATED';
-}
 
 export interface ContractCommissionClawback {
   clawedBackIds: string[];

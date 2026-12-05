@@ -321,6 +321,13 @@ describe('ContractWorkflowService', () => {
       await service.activate('contract-1', 'activation-actor');
       expect(prisma.sale.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ paymentMethod: 'BANK_TRANSFER' }) }));
     });
+    // เจ้าของ 2026-12-05: "ไม่มีค่าคอมพนักงานต่อสัญญา" — 10% ของยอดจัดคือค่าคอมร้าน (contract.storeCommission) ที่ฝั่งไฟแนนซ์จ่ายร้าน
+    // ไม่ใช่ค่าคอมพนักงานขาย ⇒ เปิดใช้สัญญาผ่อนแล้วสร้างใบขายตามเดิม แต่ไม่ตั้ง SalesCommission (แทนคำตัดสิน 2026-09-20)
+    it('does not create a staff sales commission when activating an installment contract', async () => {
+      await service.activate('contract-1', 'activation-actor');
+      expect(prisma.sale.create).toHaveBeenCalledTimes(1);
+      expect(prisma.salesCommission.create).not.toHaveBeenCalled();
+    });
     // review M2 (2026-10-31): the period rows locked FOR SHARE are the Bangkok-calendar month that validatePeriodOpen checks —
     // 17:30Z on 31 Oct is 00:30 on 1 Nov in Bangkok (a UTC process used to lock October rows and check November)
     it('locks the Bangkok-calendar accounting period rows before the period check', async () => {

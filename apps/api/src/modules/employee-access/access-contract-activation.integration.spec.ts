@@ -416,7 +416,8 @@ it('R103 authorized activation uses canonical money and stock without general re
     'SOLD_INSTALLMENT',
   );
   expect(await db.sale.count({ where: { contractId: row.id } })).toBe(1);
-  expect(await db.salesCommission.count({ where: { contractId: row.id } })).toBe(1);
+  // เจ้าของ 2026-12-05: ไม่มีค่าคอมพนักงานต่อสัญญาผ่อน (10% ของยอดจัด = ค่าคอมร้าน ไม่ใช่ค่าคอมพนักงาน)
+  expect(await db.salesCommission.count({ where: { contractId: row.id } })).toBe(0);
   expect(await db.installmentSchedule.count({ where: { contractId: row.id } })).toBe(10);
   expect(
     await db.journalEntry.count({ where: { metadata: { path: ['contractId'], equals: row.id } } }),
@@ -598,8 +599,8 @@ it('activation commits balanced canonical books, safe required audit and actual 
       ['S41-1201', '0.00', '1000.00'],
     ]),
   );
-  const commission = await db.salesCommission.findFirstOrThrow({ where: { contractId: row.id } });
-  expect(commission.commissionAmount.toFixed(2)).toBe('360.00');
+  // เจ้าของ 2026-12-05: เปิดใช้สัญญาผ่อนไม่ตั้งค่าคอมพนักงาน (เดิม 360.00 = 3% ของราคาขาย)
+  expect(await db.salesCommission.count({ where: { contractId: row.id } })).toBe(0);
   expect((await db.contract.findUniqueOrThrow({ where: { id: row.id } })).inputVatStatus).toBe(
     'NOT_ELIGIBLE',
   );

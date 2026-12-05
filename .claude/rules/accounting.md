@@ -2523,18 +2523,23 @@ template `journal/cpa-templates/shop-petty-cash.template.ts` · ตาราง 
 - ปัก: `shop-petty-cash.util.spec.ts` (jest) · `journal/__tests__/shop-petty-cash.template.spec.ts` (jest) · `shop-petty-cash.integration.spec.ts` (vitest DB —
   CI glob `PETTY_FILES`: วงเงิน · คงเหลือ · requestId/409 · หลักฐาน+ลบเมื่อล้ม · งวดปิด+Todo · กดพร้อมกัน · ตั้งวงเงิน)
 
-## ค่าคอมพนักงานขายของสัญญาผ่อน BESTCHOICE (คำตัดสินเจ้าของ 2026-09-20)
+## ค่าคอมพนักงานขายของสัญญาผ่อน BESTCHOICE — ไม่มีแล้ว (คำตัดสินเจ้าของ 2026-12-05 · แทน 2026-09-20)
 
-โค้ด: `apps/api/src/modules/contracts/services/contract-commission.util.ts` (ที่เดียว)
+โค้ด: `apps/api/src/modules/contracts/services/contract-commission.util.ts` (เหลือแค่ `clawbackContractCommission`)
 
-- **กติกา = เหมือนขายสด:** อัตราจาก `CommissionRule` ที่ active ล่าสุด (ไม่มีกฎ = 3%) × ราคาขายของสัญญา (`sellingPrice` —
-  หลังส่วนลด/โบนัสเทิร์น) · `status: PENDING` · ผู้ได้ = `contract.salespersonId` ณ วันเปิดใช้ (`snapshotSalespersonId`)
+- **2026-12-05 เจ้าของ: "ไม่มีค่าคอมพนักงานต่อสัญญา"** — 10% ของยอดจัดคือ**ค่าคอมร้าน** (`Contract.storeCommission` ·
+  `resolveStoreCommission` · FINANCE จ่าย SHOP ผ่าน 21-1102 / S11-3002) **ไม่ใช่ค่าคอมพนักงาน** ⇒ `ContractWorkflowService.activate`
+  **ไม่สร้าง `SalesCommission`** อีก · `ensureContractCommission` ถูกลบ · ขายสด/ไฟแนนซ์นอก/ใบจองที่แปลงเป็นใบขาย (`sale-writer` ·
+  `bookings.service`) **ไม่เปลี่ยน** · ค่าคอมของสัญญาที่สร้างไปแล้ว (เปิดใช้ 2026-09-20 – 2026-12-05) ไม่ถูกลบย้อนหลังโดยโค้ด —
+  ถ้าไม่ต้องจ่ายให้ไม่อนุมัติ (`PENDING` ไม่ถูกดึงเข้าใบเงินเดือน) · ปักที่ `contract-workflow.service.spec.ts` ("does not create a staff
+  sales commission…") + `access-contract-activation.integration.spec.ts` + `shop-tenders.integration.spec.ts` (นับค่าคอมของสัญญา = 0)
+- ข้อด้านล่างเป็น**ประวัติของคำตัดสิน 2026-09-20** — ยังจริงเฉพาะส่วนเรียกคืนตอนยกเลิกสัญญา (ใช้กับค่าคอมที่สร้างไว้ก่อน 2026-12-05):
+- ~~**กติกา = เหมือนขายสด:** อัตราจาก `CommissionRule` ที่ active ล่าสุด (ไม่มีกฎ = 3%) × ราคาขายของสัญญา (`sellingPrice` —
+  หลังส่วนลด/โบนัสเทิร์น) · `status: PENDING` · ผู้ได้ = `contract.salespersonId` ณ วันเปิดใช้ (`snapshotSalespersonId`)~~ (ถอดแล้ว 2026-12-05)
 - **จ่ายเงิน = ผ่านใบเงินเดือนเท่านั้น (D4 ส่วนที่ 2, 2026-10-27):** `PENDING` → อนุมัติ (`POST /commissions/:id/approve`) → `APPROVED` → ถูกดึงเข้าใบเงินเดือน SHOP → `PAID` ตอนลงบัญชีใบนั้น (`paidAt` = วันที่เอกสาร) · `POST /commissions/:id/pay` · `payouts/generate` · `payouts/:id/paid` ตอบ 410 · ค่าคอมที่จ่ายแล้วถูกเรียกคืน (ยกเลิกใบขาย · คืนเครดิตเทิร์น · cron ผิดนัด) หักในใบเงินเดือนถัดไปเพดานค่าคอมของงวด — กติกาเต็มที่หัวข้อ "ค่าคอม/หักคืนผ่านใบเงินเดือน (D4 ส่วนที่ 2)" ใต้ Payroll · **ยกเลิกสัญญาด้านล่างไม่เปลี่ยน (ที่จ่ายแล้วไม่เรียกคืน)**
-- **สร้างตอนเปิดใช้สัญญา** (`ContractWorkflowService.activate` → `ensureContractCommission`) ไม่ใช่ตอนร่าง —
-  สัญญาที่ไม่ถูกเปิดใช้ = ยังไม่ได้ขาย. เดิมสัญญาที่ทำผ่านหน้าสัญญา**ไม่มีค่าคอมเลย** (ค่าคอมเกิดได้ทางเดียวคือเส้นทางเก่า
-  `POST /sales` แบบ `INSTALLMENT` ที่สร้างตั้งแต่ตอนร่าง — **ถอดแล้ว 2026-09-20**, ดูข้อสุดท้าย) — helper ไม่สร้างซ้ำถ้าสัญญา
-  มีค่าคอมอยู่แล้ว (ร่างยุคเส้นทางเก่าที่อาจยังค้างในฐาน)
-- งวดจ่าย (`period`) คิดตามปฏิทินไทย (`bangkokDateString`) · สัญญาจากการเปลี่ยนเครื่อง (device swap) **ไม่เข้าเส้นนี้**
+- ~~**สร้างตอนเปิดใช้สัญญา** (`ContractWorkflowService.activate` → `ensureContractCommission`) ไม่ใช่ตอนร่าง~~ (ถอดแล้ว 2026-12-05 —
+  เปิดใช้สัญญาไม่สร้างค่าคอมพนักงาน) · ค่าคอมของสัญญาที่ยังอาจมีในฐาน: เปิดใช้ช่วง 2026-09-20 – 2026-12-05 และร่างยุคเส้นทางเก่า
+  `POST /sales` แบบ `INSTALLMENT` (ถอดแล้ว 2026-09-20, ดูข้อสุดท้าย)
 - **ยกเลิกสัญญา (C-1/C-2)** → `clawbackContractCommission`: `PENDING`/`APPROVED` → `CLAWED_BACK` 100% ·
   ที่**จ่ายไปแล้วไม่เรียกคืน** (คำตัดสินเจ้าของ) · รอบจ่าย `DRAFT` ที่นับค่าคอมนี้ถูก soft-delete (ค่าคอมที่เหลือเข้าใบเงินเดือน — สร้างรอบจ่ายตอบ 410) (กติกาเดียวกับ
   `SaleVoidService` G4b — `generatedAt = null` ถือว่าครอบ) · ตัว helper **ไม่บล็อกการยกเลิกสัญญา** แม้ค่าคอมถูกนับในรอบที่

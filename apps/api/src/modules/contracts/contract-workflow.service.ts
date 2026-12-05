@@ -28,7 +28,6 @@ import { ShopInventoryTransferTemplate } from '../journal/cpa-templates/shop-inv
 import { resolveStoreCommission } from '../../utils/store-commission.util';
 import { normalizeBundleIds, sellContractBundles } from './services/contract-bundle.util';
 import { findPaidBookingLock } from '../bookings/booking-lock.util';
-import { ensureContractCommission } from './services/contract-commission.util';
 import { loadInstallmentConfig } from '../../utils/config.util';
 import { ShopDownPaymentTemplate } from '../journal/cpa-templates/shop-down-payment.template';
 import { ShopAccountResolver } from '../journal/shop-account-resolver.service';
@@ -820,12 +819,8 @@ export class ContractWorkflowService {
           } });
         }
 
-        // ค่าคอมพนักงานขาย — เจ้าของเคาะ 2026-09-20: เหมือนขายสด ตั้งตอนเปิดใช้สัญญา
-        // (สัญญาจากเส้นทางเก่ามีค่าคอมตั้งแต่ตอนร่างแล้ว ⇒ helper ไม่สร้างซ้ำ)
-        if (contractSaleId) {
-          await ensureContractCommission(tx, { contractId: contract.id, saleId: contractSaleId,
-            salespersonId: contract.salespersonId, netAmount: new Decimal(contract.sellingPrice.toString()) });
-        }
+        // ไม่มีค่าคอมพนักงานขายต่อสัญญาผ่อน — เจ้าของเคาะ 2026-12-05 "ไม่มีค่าคอมพนักงานต่อสัญญา" (แทนคำตัดสิน 2026-09-20):
+        // 10% ของยอดจัดคือค่าคอมร้าน (`contract.storeCommission`) ที่ FINANCE จ่าย SHOP — ไม่ใช่ค่าคอมพนักงาน
 
         // Auto journal entry — record contract activation (HP receivable).
         // Wave 1 / Task 4: 1A JE now runs inside the outer $transaction by

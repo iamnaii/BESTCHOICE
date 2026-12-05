@@ -407,15 +407,23 @@ describe('approved credit → real create/sign/activate → partial/complete pay
   it('cancels an activated trade-credit contract even when its commission sits in an approved payout round or was already paid', async () => {
     // คำตัดสินเจ้าของ 2026-09-20: สัญญาเครดิตเทิร์นยกเลิกได้เหมือนสัญญาทั่วไป — ค่าคอมที่ยังไม่จ่ายถูกเรียกคืน · ที่จ่ายแล้วไม่แตะ ·
     // รอบจ่ายที่อนุมัติแล้วไม่บล็อก แต่ถูกรายงานใน audit (commissionLockedPayoutIds / commissionKeptPaidIds)
+    // เจ้าของ 2026-12-05 "ไม่มีค่าคอมพนักงานต่อสัญญา": เปิดใช้สัญญาไม่ตั้งค่าคอมแล้ว ⇒ จำลองค่าคอมที่สร้างไว้ก่อนคำตัดสินนี้
+    // (เปิดใช้ช่วง 2026-09-20 – 2026-12-05) ด้วยมือ — การเรียกคืนตอนยกเลิกสัญญายังต้องทำงานกับแถวเก่าเหล่านั้น
+    const legacyCommission = async (contractId: string) => {
+      expect(await db.salesCommission.count({ where: { contractId, deletedAt: null } })).toBe(0);
+      const sale = await db.sale.findFirstOrThrow({ where: { contractId, deletedAt: null } });
+      return db.salesCommission.create({ data: { salespersonId: sale.salespersonId, snapshotSalespersonId: sale.salespersonId, contractId,
+        saleId: sale.id, period: new Date().toLocaleDateString('en-CA').slice(0, 7), saleAmount: 14500, commissionRate: 0.03,
+        commissionAmount: 435, status: 'PENDING' } });
+    };
     const locked = await exchangeCase(); await approve(locked.customer.id);
     const lockedId = (await lifecycle.create(locked.dto, ownerId, 'OWNER')).id;
     await activate(lockedId, locked.customer.id);
-    const commission = await db.salesCommission.findFirstOrThrow({ where: { contractId: lockedId, deletedAt: null } });
-    expect(commission.status).toBe('PENDING'); expect(Number(commission.saleAmount)).toBe(14500);
+    const commission = await legacyCommission(lockedId);
     const paid = await exchangeCase(); await approve(paid.customer.id);
     const paidId = (await lifecycle.create(paid.dto, ownerId, 'OWNER')).id;
     await activate(paidId, paid.customer.id);
-    const paidCommission = await db.salesCommission.findFirstOrThrow({ where: { contractId: paidId, deletedAt: null } });
+    const paidCommission = await legacyCommission(paidId);
     await db.salesCommission.update({ where: { id: paidCommission.id }, data: { status: 'PAID', paidAt: new Date(), paidAmount: paidCommission.commissionAmount } });
     const payout = await db.commissionPayout.upsert({ where: { salespersonId_period: { salespersonId: commission.salespersonId, period: commission.period } },
       create: { salespersonId: commission.salespersonId, period: commission.period, totalSales: 29000, totalCommission: 870, commissionCount: 2, status: 'APPROVED', generatedAt: new Date() },
